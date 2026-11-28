@@ -37,6 +37,14 @@ struct ListGroupingMenu: View {
                 }
             }
             Divider()
+            // A property of the chosen tab's view, written to its saved filter at once.
+            Toggle("Starred on Top", isOn: Binding {
+                model.isStarredOnTop
+            } set: { on in
+                withAnimation { model.setStarredOnTop(on) }
+            })
+            .disabled(!model.canChangeSavedFilters)
+            Divider()
             let tree = model.listTree
             Button("Collapse All") { withAnimation { model.setAllGroups(closed: true) } }
                 .disabled(!tree.canCloseAll(closed: model.closedGroups))
@@ -167,6 +175,8 @@ struct ListGroupRow: View {
         .padding(.vertical, 3)
         .background(alignment: .leading) { ListTreeGuides(depth: group.depth, startsBelowTriangle: isOpen) }
         .contentShape(Rectangle())
+        // Dragged among its siblings into an order the chosen filter keeps.
+        .modifier(ListGroupDragging(model: model, group: group))
         .onHover { hovering = $0 }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(group.name.accessibilityLabel)\(repository.map { model.isStarred($0) } == true ? ", starred" : ""), \(group.count) pull request\(group.count == 1 ? "" : "s")")

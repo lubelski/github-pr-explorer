@@ -8,27 +8,35 @@ extension ControlCommand {
     static let filtersHelp = """
         \(name) filters <command> [--config <folder>] [--source mock|github]
 
-        Saved filters are tabs above the pull request list. "Everything" is always first and
-        cannot be changed. The rest are in saved-filters.json in the configuration folder, in
-        their order. A filter applies to the open pull requests in the index.
+        Saved filters are tabs above the pull request list. "Everything" is always first and its
+        name and conditions cannot be changed, though its view can: its grouping, Starred on Top
+        and order. The rest are in saved-filters.json in the configuration folder, in their
+        order. A filter applies to the open pull requests in the index.
 
         Commands:
           filters list [--json]               One line per filter: id, tab or hidden, how many
                                               open pull requests match, name, and the filter in
                                               plain words.
-          filters show <id> [--json]          One filter: its name, conditions, grouping and count.
+          filters show <id> [--json]          One filter: its name, conditions, grouping, Starred
+                                              on Top, order and count.
           filters evaluate <id> [--json] [--limit N]
           filters evaluate --filter <json> [--json] [--limit N]
                                               The count, the count by status, and the matching
                                               pull requests. With --filter, try a filter before
                                               saving it.
           filters add <id> --name <name> --filter <json> [--group-by <a[,b]>] [--hidden]
-                      [--position N]          Add a saved filter, last or at a position. 1 is
+                      [--starred-on-top true|false] [--position N]
+                                              Add a saved filter, last or at a position. 1 is
                                               first after Everything.
           filters change <id> [--name <name>] [--new-id <id>] [--filter <json>]
                       [--group-by <a[,b]>] [--tab true|false]
+                      [--starred-on-top true|false] [--group-order <kind>=<a,b,...>]
                                               Change a saved filter. --group-by "" turns
-                                              grouping off.
+                                              grouping off. --group-order sets the order of one
+                                              kind of group, such as
+                                              repository=acme/web,acme/api; with nothing after
+                                              = it drops that kind's order. Everything takes
+                                              --group-by, --starred-on-top and --group-order.
           filters move <id> <position>        Move a saved filter. 1 is first after Everything.
           filters remove <id>                 Remove a saved filter. History keeps it.
 
@@ -42,6 +50,7 @@ extension ControlCommand {
           \(name) filters evaluate --filter '{"sets": [{"conditions": [{"field": "status", "values": ["mergeConflicts", "checkFailed"]}, {"field": "repository", "values": ["acme/api"]}]}]}'
           \(name) filters add blocked-in-api --name "Blocked in api" --filter '{"sets": [{"conditions": [{"field": "status", "values": ["mergeConflicts", "checkFailed"]}, {"field": "repository", "values": ["acme/api"]}]}]}'
           \(name) filters change blocked-in-api --group-by author --tab false
+          \(name) filters change everything --starred-on-top true --group-order organization=globex,acme
           \(name) filters move blocked-in-api 1
         """
 
@@ -64,6 +73,10 @@ extension ControlCommand {
         var builtIn: Bool
         var showsAsTab: Bool
         var groupBy: [String]
+        /// Starred things first in the list while the filter is chosen.
+        var starredOnTop: Bool
+        /// The order title rows were dragged into, one list per kind of group.
+        var groupOrder: [String: [String]]
         var summary: String
         var filter: PullRequestFilter
         /// Missing when the index could not be read.
@@ -103,7 +116,8 @@ extension ControlCommand {
                 counts = Self.counts(saved.evaluate(choice.index.allPullRequests, context: context))
             }
             return SavedFilterReport(id: saved.id, name: saved.name, position: position, builtIn: saved.isEverything,
-                                     showsAsTab: saved.showsAsTab, groupBy: saved.groupBy, summary: saved.summary,
+                                     showsAsTab: saved.showsAsTab, groupBy: saved.groupBy,
+                                     starredOnTop: saved.starredOnTop, groupOrder: saved.groupOrder, summary: saved.summary,
                                      filter: saved.filter, counts: counts)
         }
     }
@@ -130,6 +144,24 @@ extension ControlCommand {
         } catch {
             return .failure(.init(error.description))
         }
+    }
+
+    /// `true` or `false`, for an option such as `--starred-on-top`.
+    static func parseFlag(_ text: String?, option: String) -> Result<Bool?, ControlCommandResultError> {
+        guard let text else { return .success(nil) }
+        guard let flag = ["true": true, "false": false][text.lowercased()] else { return .failure(.init("\(option) is true or false.")) }
+        return .success(flag)
+    }
+
+    /// `kind=a,b` as one kind of group and its order. Nothing after `=` is an empty order,
+    /// which drops that kind's order.
+    static func parseGroupOrder(_ text: String) -> Result<(kind: String, order: [String]), ControlCommandResultError> {
+        guard let equals = text.firstIndex(of: "=") else {
+            return .failure(.init("--group-order is a kind of group and its order, such as repository=acme/web,acme/api."))
+        }
+        let kind = text[..<equals].trimmingCharacters(in: .whitespaces)
+        guard !kind.isEmpty else { return .failure(.init("--group-order needs a kind of group before =, such as repository.")) }
+        return .success((kind, parseGrouping(String(text[text.index(after: equals)...]))))
     }
 
     /// `a,b` as grouping levels. Empty text is no grouping.
@@ -212,7 +244,7 @@ extension ControlCommand {
             return .success(text)
 
         case "add":
-            guard options.positional.count == 1, options.unknown(allowed: ["--name", "--filter", "--group-by", "--hidden", "--position"]) == nil else {
+            guard options.positional.count == 1, options.unknown(allowed: ["--name", "--filter", "--group-by", "--hidden", "--position", "--starred-on-top"]) == nil else {
                 return .failure("filters add needs an id, --name and --filter. \(usage)", exitCode: 2)
             }
             guard let name = options.values["--name"] else { return .failure("filters add needs --name <name>.\n", exitCode: 2) }
@@ -227,9 +259,15 @@ extension ControlCommand {
                 guard let number = Int(text) else { return .failure("--position needs a number, 1 for first after Everything.\n", exitCode: 2) }
                 position = number
             }
+            let starredOnTop: Bool?
+            switch parseFlag(options.values["--starred-on-top"], option: "--starred-on-top") {
+            case .success(let flag): starredOnTop = flag
+            case .failure(let error): return .failure(error.message + "\n", exitCode: 2)
+            }
             let saved = SavedFilter(id: options.positional[0], name: name, filter: filter,
                                     groupBy: parseGrouping(options.values["--group-by"] ?? ""),
-                                    showsAsTab: !options.flags.contains("--hidden"))
+                                    showsAsTab: !options.flags.contains("--hidden"),
+                                    starredOnTop: starredOnTop ?? false)
             do throws(ConfigurationError) {
                 try store.addSavedFilter(saved, at: position, author: .commandLine)
                 return .success("Added the saved filter \(saved.name): \(saved.summary)\n" + historyWarning(store))
@@ -239,7 +277,7 @@ extension ControlCommand {
 
         case "change":
             guard options.positional.count == 1,
-                  options.unknown(allowed: ["--name", "--new-id", "--filter", "--group-by", "--tab"]) == nil else {
+                  options.unknown(allowed: ["--name", "--new-id", "--filter", "--group-by", "--tab", "--starred-on-top", "--group-order"]) == nil else {
                 return .failure("filters change needs one id and what to change. \(usage)", exitCode: 2)
             }
             var filter: PullRequestFilter?
@@ -254,6 +292,18 @@ extension ControlCommand {
                 guard let flag = ["true": true, "false": false][text.lowercased()] else { return .failure("--tab is true or false.\n", exitCode: 2) }
                 tab = flag
             }
+            let starredOnTop: Bool?
+            switch parseFlag(options.values["--starred-on-top"], option: "--starred-on-top") {
+            case .success(let flag): starredOnTop = flag
+            case .failure(let error): return .failure(error.message + "\n", exitCode: 2)
+            }
+            var groupOrder: (kind: String, order: [String])?
+            if let text = options.values["--group-order"] {
+                switch parseGroupOrder(text) {
+                case .success(let parsed): groupOrder = parsed
+                case .failure(let error): return .failure(error.message + "\n", exitCode: 2)
+                }
+            }
             let grouping = options.values["--group-by"].map(parseGrouping)
             let name = options.values["--name"], newID = options.values["--new-id"]
             do throws(ConfigurationError) {
@@ -263,6 +313,8 @@ extension ControlCommand {
                     if let filter { saved.filter = filter }
                     if let grouping { saved.groupBy = grouping }
                     if let tab { saved.showsAsTab = tab }
+                    if let starredOnTop { saved.starredOnTop = starredOnTop }
+                    if let groupOrder { saved.groupOrder[groupOrder.kind] = groupOrder.order.isEmpty ? nil : groupOrder.order }
                 }
                 let summary = (try? store.versions(limit: 1).first?.summary) ?? nil
                 return .success((summary ?? "Changed the saved filter \(changed.name)") + ".\n" + historyWarning(store))
@@ -304,9 +356,13 @@ extension ControlCommand {
 
     static func filterText(_ report: SavedFilterReport) -> String {
         var text = "\(report.id)  \(report.name)\n"
-        text += report.builtIn ? "Built in, always first. It cannot be changed.\n"
+        text += report.builtIn ? "Built in, always first. Its name and conditions cannot be changed; its view can.\n"
             : "Position \(report.position) after Everything, \(report.showsAsTab ? "shown as a tab" : "not on the tab bar").\n"
         text += report.groupBy.isEmpty ? "No grouping.\n" : "Grouped by \(report.groupBy.joined(separator: ", then ")).\n"
+        text += report.starredOnTop ? "Starred on top.\n" : "Starred things are not put on top.\n"
+        for kind in report.groupOrder.keys.sorted() {
+            text += "Order of \(kind): \(report.groupOrder[kind]!.joined(separator: ", ")).\n"
+        }
         if let counts = report.counts { text += counts.text + "\n" }
         text += "\n\(report.summary)\n"
         for (number, set) in report.filter.sets.enumerated() {

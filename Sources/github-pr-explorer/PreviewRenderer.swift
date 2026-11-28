@@ -128,6 +128,7 @@ enum PreviewRenderer {
         }
         let configured = SettingsPreviews.mainWindowStates(model: makeModel)
         return window + configured + SettingsPreviews.states() + SavedFilterPreviews.states() + RowMenuPreviews.states(model: makeModel) + StarPreviews.states()
+            + ListOrderPreviews.states()
     }
 
     // MARK: States

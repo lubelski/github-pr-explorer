@@ -59,6 +59,15 @@ public struct ListGroup: Sendable, Identifiable {
     /// Every pull request inside, at any depth, in the order the list draws them.
     public var pullRequests: [PullRequest]
 
+    /// What a dragged order names this group by: an organization's name, a repository's
+    /// `owner/name`, an author's login, a status's or a review state's value.
+    public var orderKey: String
+    /// True for a starred repository. Only repositories can be starred.
+    public var isStarred: Bool = false
+    /// True when this row is the first of the rest after the starred rows among its
+    /// siblings, so the list draws a faint line above it. Only with Starred on Top.
+    public var startsAfterStarred: Bool = false
+
     /// How many pull requests are inside, at any depth.
     public var count: Int { pullRequests.count }
 }
@@ -76,6 +85,9 @@ public struct ListRow: Sendable, Identifiable {
     /// What the title rows above it already say, so a pull request row need not repeat it:
     /// inside a repository a row reads "#4715 · you".
     public var namedByAncestors: Set<ListGrouping.Property>
+    /// True when the row is the first after the starred rows among its siblings, so a faint
+    /// line is drawn above it. Only with Starred on Top.
+    public var startsAfterStarred: Bool = false
 
     public var id: ListSelection {
         switch content {
@@ -92,6 +104,8 @@ public struct ListRow: Sendable, Identifiable {
 /// row in this tree does nothing, so one set serves every grouping.
 public struct ListTree: Sendable {
     public let grouping: ListGrouping
+    /// Starred on Top and the dragged order the tree was built with.
+    public let ordering: ListOrdering
     /// The outermost title rows. Empty with no grouping.
     public let groups: [ListGroup]
     /// Every pull request, in the order the list draws them with every row open.
@@ -100,18 +114,33 @@ public struct ListTree: Sendable {
     private let groupsByID: [String: ListGroup]
     /// For each pull request, the ids of the title rows that hold it, outermost first.
     private let pathByPullRequest: [PullRequest.ID: [String]]
+    /// For each parent (`""` for the top), its title rows' order keys in the order the view
+    /// gives them before starred rows are put first. A drag writes from this.
+    private let unbandedKeys: [String: [String]]
+    /// The first pull request after the starred ones, in each leaf group and in a flat list.
+    private let firstAfterStarred: Set<PullRequest.ID>
 
     /// `status` is each pull request's status sentence, which the caller usually has already.
     /// Groups follow the filter menu's order for the same values, and rows keep their order
     /// inside a group. A group with no pull requests is never made. An organization's, a
     /// repository's or an author's title row is named by its shorthand when `shorthands` sets
     /// one, and is still ordered by the full name.
+    ///
+    /// `ordering` puts starred things on top and follows a dragged order. Its standard value
+    /// changes nothing.
     public init(grouping: ListGrouping, pullRequests: [PullRequest], viewer: Viewer,
-                status: (PullRequest) -> StatusSentence, shorthands: Shorthands = .none) {
+                status: (PullRequest) -> StatusSentence, shorthands: Shorthands = .none,
+                ordering: ListOrdering = .standard) {
         self.grouping = grouping
+        self.ordering = ordering
+        var unbanded: [String: [String]] = [:]
+        var afterStarred: Set<PullRequest.ID> = []
         let groups = Self.build(pullRequests, levels: grouping.levels[...], depth: 0, parent: nil,
-                                named: [], viewer: viewer, status: status, shorthands: shorthands)
+                                named: [], viewer: viewer, status: status, shorthands: shorthands,
+                                ordering: ordering, bandsPullRequests: ordering.bandsPullRequests(in: grouping),
+                                unbanded: &unbanded, afterStarred: &afterStarred)
         self.groups = groups
+        self.unbandedKeys = unbanded
         var byID: [String: ListGroup] = [:]
         var paths: [PullRequest.ID: [String]] = [:]
         var ordered: [PullRequest] = []
@@ -128,7 +157,24 @@ public struct ListTree: Sendable {
         for group in groups { walk(group, path: []) }
         self.groupsByID = byID
         self.pathByPullRequest = paths
-        self.ordered = grouping.isNone ? pullRequests : ordered
+        if grouping.isNone {
+            if ordering.bandsPullRequests(in: grouping) {
+                let banded = ListOrdering.starredFirst(pullRequests, isStarred: ordering.isStarred)
+                if let first = Self.firstAfterStarred(banded, isStarred: ordering.isStarred) { afterStarred.insert(first.id) }
+                self.ordered = banded
+            } else {
+                self.ordered = pullRequests
+            }
+        } else {
+            self.ordered = ordered
+        }
+        self.firstAfterStarred = afterStarred
+    }
+
+    /// The first unstarred item after at least one starred one, or nil.
+    private static func firstAfterStarred<Item>(_ items: [Item], isStarred: (Item) -> Bool) -> Item? {
+        guard let first = items.first, isStarred(first) else { return nil }
+        return items.first { !isStarred($0) }
     }
 
     /// Every title row, outermost first and in screen order.
@@ -173,17 +219,22 @@ public struct ListTree: Sendable {
     /// The rows on screen when the title rows in `closed` are closed, in order.
     public func rows(closed: Set<String>) -> [ListRow] {
         guard !grouping.isNone else {
-            return ordered.map { ListRow(content: .pullRequest($0), depth: 0, namedByAncestors: []) }
+            return ordered.map {
+                ListRow(content: .pullRequest($0), depth: 0, namedByAncestors: [],
+                        startsAfterStarred: firstAfterStarred.contains($0.id))
+            }
         }
         var rows: [ListRow] = []
         func add(_ group: ListGroup, named: Set<ListGrouping.Property>) {
             let isOpen = !closed.contains(group.id)
-            rows.append(ListRow(content: .group(group, isOpen: isOpen), depth: group.depth, namedByAncestors: named))
+            rows.append(ListRow(content: .group(group, isOpen: isOpen), depth: group.depth, namedByAncestors: named,
+                                startsAfterStarred: group.startsAfterStarred))
             guard isOpen else { return }
             let named = named.union([group.property])
             if group.children.isEmpty {
                 for pr in group.pullRequests {
-                    rows.append(ListRow(content: .pullRequest(pr), depth: group.depth + 1, namedByAncestors: named))
+                    rows.append(ListRow(content: .pullRequest(pr), depth: group.depth + 1, namedByAncestors: named,
+                                        startsAfterStarred: firstAfterStarred.contains(pr.id)))
                 }
             } else {
                 for child in group.children { add(child, named: named) }
@@ -245,21 +296,97 @@ public struct ListTree: Sendable {
         groupsByID.keys.contains { closed.contains($0) }
     }
 
+    // MARK: Dragging title rows
+
+    /// The title rows a row can be dragged among: those with the same parent, in screen order.
+    public func siblings(of id: String) -> [ListGroup] {
+        guard let group = groupsByID[id] else { return [] }
+        return group.parentID.flatMap { groupsByID[$0]?.children } ?? groups
+    }
+
+    /// Where a title row dropped at `destination` lands, or nil when that is no move or is not
+    /// allowed. `destination` counts among its siblings in screen order, before the move, from
+    /// 0 (before the first) to their count (after the last), as SwiftUI's `onMove` does. With
+    /// Starred on Top, a row stays in its band: starred rows among starred ones, the rest
+    /// among the rest.
+    public func placement(moving id: String, to destination: Int) -> ListOrdering.Placement? {
+        let siblings = siblings(of: id)
+        guard let from = siblings.firstIndex(where: { $0.id == id }), (0...siblings.count).contains(destination),
+              destination != from, destination != from + 1 else { return nil }
+        let moving = siblings[from]
+        var rest = siblings
+        rest.remove(at: from)
+        let insert = destination > from ? destination - 1 : destination
+        let bands = ordering.bandsGroups(by: moving.property)
+        func sameBand(_ other: ListGroup) -> Bool { !bands || other.isStarred == moving.isStarred }
+        if insert < rest.count, sameBand(rest[insert]) { return .before(rest[insert].orderKey) }
+        // At the end of a band the next row is in the other band, or there is none.
+        if insert > 0, sameBand(rest[insert - 1]) { return .after(rest[insert - 1].orderKey) }
+        return nil
+    }
+
+    /// Whether a title row can be dropped at `destination`. See `placement(moving:to:)`.
+    public func canMove(_ id: String, to destination: Int) -> Bool {
+        placement(moving: id, to: destination) != nil
+    }
+
+    /// The order of the dragged row's kind after dropping it at `destination`, to be written
+    /// to the filter's view, or nil when that is no move or not allowed. Only this kind's
+    /// list changes, and it may name groups under other parents too.
+    public func groupOrder(afterMoving id: String, to destination: Int) -> (property: ListGrouping.Property, order: [String])? {
+        guard let group = groupsByID[id], let placement = placement(moving: id, to: destination) else { return nil }
+        let order = ListOrdering.moving(group.orderKey, to: placement, in: ordering.groupOrder[group.property] ?? [],
+                                        siblingsInOrder: unbandedKeys[group.parentID ?? ""] ?? [])
+        return (group.property, order)
+    }
+
+    /// Where the landing line is drawn for a drop at `destination`: along the top of a
+    /// sibling's title row, or, after the last sibling, along the bottom of the last row on
+    /// screen that the last sibling holds. Nil when the drop is not allowed.
+    public func landingLine(moving id: String, to destination: Int, closed: Set<String>) -> (row: ListSelection, below: Bool)? {
+        guard canMove(id, to: destination) else { return nil }
+        let siblings = siblings(of: id)
+        if destination < siblings.count { return (.group(siblings[destination].id), false) }
+        guard let last = siblings.last else { return nil }
+        let rows = rows(closed: closed)
+        guard var index = rows.firstIndex(where: { $0.id == .group(last.id) }) else { return nil }
+        while index + 1 < rows.count, rows[index + 1].depth > last.depth { index += 1 }
+        return (rows[index].id, true)
+    }
+
     // MARK: Building
 
     private static func build(_ pullRequests: [PullRequest], levels: ArraySlice<ListGrouping.Property>, depth: Int,
                               parent: String?, named: Set<ListGrouping.Property>, viewer: Viewer,
-                              status: (PullRequest) -> StatusSentence, shorthands: Shorthands) -> [ListGroup] {
+                              status: (PullRequest) -> StatusSentence, shorthands: Shorthands,
+                              ordering: ListOrdering, bandsPullRequests: Bool,
+                              unbanded: inout [String: [String]], afterStarred: inout Set<PullRequest.ID>) -> [ListGroup] {
         guard let property = levels.first, !pullRequests.isEmpty else { return [] }
-        return buckets(pullRequests, by: property, named: named, viewer: viewer, status: status,
-                       shorthands: shorthands).map { bucket in
+        let usual = buckets(pullRequests, by: property, named: named, viewer: viewer, status: status, shorthands: shorthands)
+        var arranged = ordering.arranged(usual, by: property, key: \.orderKey)
+        unbanded[parent ?? ""] = arranged.map(\.orderKey)
+        let bands = ordering.bandsGroups(by: property)
+        func starred(_ bucket: Bucket) -> Bool {
+            property == .repository && bucket.rows.first.map(ordering.isStarred) == true
+        }
+        if bands { arranged = ListOrdering.starredFirst(arranged, isStarred: starred) }
+        let firstAfter = bands ? firstAfterStarred(arranged, isStarred: starred)?.key : nil
+        return arranged.map { bucket in
             let id = parent.map { "\($0)|\(bucket.key)" } ?? bucket.key
             let children = build(bucket.rows, levels: levels.dropFirst(), depth: depth + 1, parent: id,
                                  named: named.union([property]), viewer: viewer, status: status,
-                                 shorthands: shorthands)
+                                 shorthands: shorthands, ordering: ordering, bandsPullRequests: bandsPullRequests,
+                                 unbanded: &unbanded, afterStarred: &afterStarred)
+            var rows = bucket.rows
+            if children.isEmpty, bandsPullRequests {
+                rows = ListOrdering.starredFirst(rows, isStarred: ordering.isStarred)
+                if let first = firstAfterStarred(rows, isStarred: ordering.isStarred) { afterStarred.insert(first.id) }
+            }
             return ListGroup(id: id, property: property, name: bucket.name, depth: depth, parentID: parent,
                              children: children,
-                             pullRequests: children.isEmpty ? bucket.rows : children.flatMap(\.pullRequests))
+                             pullRequests: children.isEmpty ? rows : children.flatMap(\.pullRequests),
+                             orderKey: bucket.orderKey, isStarred: starred(bucket),
+                             startsAfterStarred: bucket.key == firstAfter)
         }
     }
 
@@ -267,6 +394,8 @@ public struct ListTree: Sendable {
         var key: String
         var name: DisplayName
         var rows: [PullRequest]
+        /// See `ListGroup.orderKey`.
+        var orderKey: String
     }
 
     /// The pull requests split by one property, in the filter menu's order for its values.
@@ -277,7 +406,7 @@ public struct ListTree: Sendable {
         case .organization:
             return grouped(pullRequests, key: \.repository.owner,
                            order: { $0.sorted { $0.localizedStandardCompare($1) == .orderedAscending } }) {
-                Bucket(key: "organization:\($0)", name: shorthands.name(forOrganization: $0), rows: $1)
+                Bucket(key: "organization:\($0)", name: shorthands.name(forOrganization: $0), rows: $1, orderKey: $0)
             }
         case .repository:
             let short = named.contains(.organization)
@@ -286,7 +415,7 @@ public struct ListTree: Sendable {
                 // its organization's row a repository without one goes by its own name.
                 var name = shorthands.name(for: $0)
                 if short && shorthands.shorthand(.repository, for: $0.fullName) == nil { name = DisplayName($0.name) }
-                return Bucket(key: "repository:\($0.fullName)", name: name, rows: $1)
+                return Bucket(key: "repository:\($0.fullName)", name: name, rows: $1, orderKey: $0.fullName)
             }
         case .author:
             var people: [String: Person] = [:]
@@ -299,17 +428,17 @@ public struct ListTree: Sendable {
                     name.text += " (you)"
                     if !name.isShortened { name.fullName = name.text }
                 }
-                return Bucket(key: "author:\(login)", name: name, rows: rows)
+                return Bucket(key: "author:\(login)", name: name, rows: rows, orderKey: login)
             }
         case .status:
             return grouped(pullRequests, key: { status($0).badge },
                            order: { badges in StatusSentence.Badge.allCases.filter(badges.contains) }) {
-                Bucket(key: "status:\($0.rawValue)", name: DisplayName($0.name), rows: $1)
+                Bucket(key: "status:\($0.rawValue)", name: DisplayName($0.name), rows: $1, orderKey: $0.rawValue)
             }
         case .reviewState:
             return grouped(pullRequests, key: { ListFilter.ReviewState($0.reviewDecision) },
                            order: { states in ListFilter.ReviewState.allCases.filter(states.contains) }) {
-                Bucket(key: "review:\($0.rawValue)", name: DisplayName($0.name), rows: $1)
+                Bucket(key: "review:\($0.rawValue)", name: DisplayName($0.name), rows: $1, orderKey: $0.rawValue)
             }
         }
     }

@@ -194,8 +194,10 @@ struct PullRequestList: View {
             } else {
                 ScrollViewReader { proxy in
                 List(selection: rendering ? .constant(nil) : $model.listSelection) {
+                    let landing = model.listLanding
                     ForEach(model.listTree.rows(closed: model.closedGroups)) { row in
                         rowView(row)
+                            .modifier(ListRowOrderMarks(model: model, row: row, landing: landing))
                             .modifier(ShorthandPopoverAnchor(row: row.id, request: $shorthandEditor, shorthands: model.shorthands))
                             .tag(row.id)
                             .id(row.id)

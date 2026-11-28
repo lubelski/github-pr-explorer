@@ -133,6 +133,8 @@ final class AppModel {
     /// The list's width, which the person sets by dragging its edge. Remembered across launches
     /// as window state when a drag ends, through `rememberListWidth()`.
     var listWidth: CGFloat
+    /// A title row being dragged into an order, while it is. See `AppModel+ListOrder.swift`.
+    var listDrag: ListGroupDrag?
 
     /// The version, build and commit shown at the right end of the title bar.
     let build: BuildInfo
@@ -187,7 +189,7 @@ final class AppModel {
     /// rows. A repository's or an author's title row is named by its shorthand when one is set.
     var listTree: ListTree {
         ListTree(grouping: listGrouping, pullRequests: listedPullRequests, viewer: index.viewer,
-                 status: status(for:), shorthands: shorthands)
+                 status: status(for:), shorthands: shorthands, ordering: listOrdering)
     }
 
     /// The title row selected, if a title row is.

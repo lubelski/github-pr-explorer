@@ -9,20 +9,34 @@ struct BlockContext {
 }
 
 /// A block as the page draws it: a rounded card with a title, an optional count, and the
-/// block's own view for its size.
+/// block's own view for its size. The header's two blocks have no title row, since they are
+/// the page's own title and buttons.
 struct BlockView: View {
     let placement: BlockPlacement
     let pullRequest: PullRequest
     let context: BlockContext
 
     var body: some View {
-        BlockCard(title: placement.kind.title,
-                  count: placement.kind.count(for: pullRequest)) {
-            content
+        if placement.kind.isHeader {
+            HeaderBlockCard {
+                BlockContent(placement: placement, pullRequest: pullRequest, context: context)
+            }
+        } else {
+            BlockCard(title: placement.kind.title,
+                      count: placement.kind.count(for: pullRequest)) {
+                BlockContent(placement: placement, pullRequest: pullRequest, context: context)
+            }
         }
     }
+}
 
-    @ViewBuilder private var content: some View {
+/// What a block shows inside its card, for its kind and size.
+struct BlockContent: View {
+    let placement: BlockPlacement
+    let pullRequest: PullRequest
+    let context: BlockContext
+
+    var body: some View {
         let pr = pullRequest, size = placement.size
         switch placement.kind {
         case .description: DescriptionBlock(pullRequest: pr, size: size)
@@ -34,6 +48,8 @@ struct BlockView: View {
         case .activity: ActivityBlock(pullRequest: pr, size: size, context: context)
         case .commits: CommitsBlock(pullRequest: pr, size: size, context: context)
         case .labelsAndMetadata: LabelsAndMetadataBlock(pullRequest: pr, size: size)
+        case .titleAndStatus: TitleAndStatusBlock(pullRequest: pr, size: size, context: context)
+        case .actions: ActionsBlock(pullRequest: pr, size: size)
         }
     }
 }
@@ -91,7 +107,7 @@ extension BlockKind {
         case .files: pr.files.isEmpty ? nil : pr.files.count
         case .threads: pr.unresolvedThreads.isEmpty ? nil : pr.unresolvedThreads.count
         case .commits: pr.commits.isEmpty ? nil : pr.commits.count
-        case .description, .reviewers, .ownersTouched, .activity, .labelsAndMetadata: nil
+        case .description, .reviewers, .ownersTouched, .activity, .labelsAndMetadata, .titleAndStatus, .actions: nil
         }
     }
 }

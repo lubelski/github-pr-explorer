@@ -42,6 +42,8 @@ struct GitHubPRExplorerApp: App {
         model.savedFilterStore = configuration
         // Stars, and Watch Repository from the "starred, not watched" mark, too.
         model.starStore = configuration
+        // And a layout edited on the page.
+        model.layoutWriter = configuration
         configuration.start()
         _model = State(initialValue: model)
         _configuration = State(initialValue: configuration)
@@ -80,6 +82,8 @@ struct GitHubPRExplorerApp: App {
                     withAnimation(.snappy) { model.showsList.toggle() }
                 }
                 .keyboardShortcut("s", modifiers: [.control, .command])
+                Divider()
+                LayoutEditMenuItems(model: model, withShortcut: true)
             }
         }
 
@@ -88,6 +92,8 @@ struct GitHubPRExplorerApp: App {
             SettingsRootView(configuration: configuration,
                              context: SettingsContext(build: .current, world: .standard, updater: updater, sync: sync,
                                                       index: { [model] in model.index }, now: { [model] in model.now }))
+                // Settings, Layouts' Edit on a Pull Request… opens the main window in edit mode.
+                .environment(\.editLayoutOnPage, { [model] id in model.beginEditingLayout(id: id) })
         }
         .windowResizability(.contentMinSize)
         .defaultSize(width: SettingsRootView.size.width, height: SettingsRootView.size.height)

@@ -1,9 +1,10 @@
 import GitHubPRExplorerCore
 import SwiftUI
 
-/// One pull request: a fixed header, then a stack of panes down to the window's bottom edge.
+/// One pull request: the header, then a stack of panes down to the window's bottom edge.
 /// The page's blocks, tab strip included, are the stack's base. A file's diff slides in over
-/// them, and a review thread over the diff. The header is never covered. Freshness and the
+/// them, and a review thread over the diff. A header fixed above the tabs is never covered; a
+/// layout that places the header as blocks has them in the base, under the panes. Freshness and the
 /// layout menu are in the title bar, in `TitleBarStatus`.
 struct PullRequestPage: View {
     @Bindable var model: AppModel
@@ -13,7 +14,29 @@ struct PullRequestPage: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            PageHeader(model: model, pullRequest: pullRequest)
+            if model.isEditingLayout {
+                // Edit Layout: the page is its own editor. Panes were closed on the way in.
+                LayoutEditorPage(model: model, pullRequest: pullRequest)
+            } else {
+                page
+            }
+        }
+        .background(Style.pageBackground)
+        .environment(\.shorthands, model.shorthands)
+        .environment(\.pageActions, PageActions(
+            openFilePath: model.panePath.openFilePath,
+            openFile: { path in change { model.openFile(path) } },
+            showThread: { id in change { model.showThread(id, in: pullRequest) } }))
+    }
+
+    /// The page as it is outside Edit Layout. A layout that places neither header block has
+    /// the header fixed above the panes, as it always had, and panes never cover it. A layout
+    /// that places them draws them as blocks, so they are part of what a pane covers.
+    @ViewBuilder private var page: some View {
+        VStack(spacing: 0) {
+            if model.layout.headerIsFixed {
+                PageHeader(model: model, pullRequest: pullRequest)
+            }
             PaneStackView(
                 path: model.panePath,
                 stripWidths: { available in
@@ -25,12 +48,6 @@ struct PullRequestPage: View {
                 pane(level, available: available)
             }
         }
-        .background(Style.pageBackground)
-        .environment(\.shorthands, model.shorthands)
-        .environment(\.pageActions, PageActions(
-            openFilePath: model.panePath.openFilePath,
-            openFile: { path in change { model.openFile(path) } },
-            showThread: { id in change { model.showThread(id, in: pullRequest) } }))
     }
 
     @ViewBuilder private func pane(_ level: PaneLevel, available: CGFloat) -> some View {
@@ -189,7 +206,7 @@ struct TabStrip: View {
                     VStack(spacing: 6) {
                         HStack(spacing: 4) {
                             Text(tab.name).fontWeight(selected ? .semibold : .regular)
-                            if let count = tab.placements.first.flatMap({ $0.kind.count(for: pullRequest) }) {
+                            if let count = tab.placements.first(where: { !$0.kind.isHeader }).flatMap({ $0.kind.count(for: pullRequest) }) {
                                 Text("\(count)").foregroundStyle(.secondary)
                             }
                         }

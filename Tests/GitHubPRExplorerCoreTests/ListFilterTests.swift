@@ -34,11 +34,11 @@ import Testing
     }
 
     @Test func facetsAllHaveToPass() {
-        let filter = ListFilter(repositories: [MockCast.api], statuses: [.blocked])
+        let filter = ListFilter(repositories: [MockCast.api], statuses: [.checkFailed])
         let kept = filtered(filter)
         #expect(!kept.isEmpty)
-        #expect(kept.allSatisfy { $0.repository == MockCast.api && status($0).badge == .blocked })
-        #expect(kept.count == open.count { $0.repository == MockCast.api && status($0).badge == .blocked })
+        #expect(kept.allSatisfy { $0.repository == MockCast.api && status($0).badge == .checkFailed })
+        #expect(kept.count == open.count { $0.repository == MockCast.api && status($0).badge == .checkFailed })
         #expect(filter.activeCount == 2)
     }
 
@@ -81,11 +81,11 @@ import Testing
 
     @Test func clausesSayEachConditionInAFixedOrder() {
         let filter = ListFilter(repositories: [MockCast.web, MockCast.api], authors: ["sam-rivera", "ada-park"],
-                                statuses: [.ready, .blocked], drafts: .hidden, reviewStates: [.reviewRequired, .approved])
+                                statuses: [.ready, .checkFailed], drafts: .hidden, reviewStates: [.reviewRequired, .approved])
         #expect(filter.clauses == [
             .init(field: .repository, values: ["acme/api", "acme/web"]),
             .init(field: .author, values: ["ada-park", "sam-rivera"]),
-            .init(field: .status, values: ["blocked", "ready"]),
+            .init(field: .status, values: ["checkFailed", "ready"]),
             .init(field: .draft, values: ["false"]),
             .init(field: .reviewState, values: ["approved", "reviewRequired"]),
         ])
@@ -101,7 +101,7 @@ import Testing
     }
 
     @Test func roundTripsThroughJSON() throws {
-        let filter = ListFilter(repositories: [MockCast.api], authors: ["ada-park"], statuses: [.waiting], drafts: .only,
+        let filter = ListFilter(repositories: [MockCast.api], authors: ["ada-park"], statuses: [.waitingOnReview], drafts: .only,
                                 reviewStates: [.noDecision])
         let data = try JSONEncoder().encode(filter)
         #expect(try JSONDecoder().decode(ListFilter.self, from: data) == filter)

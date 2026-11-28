@@ -228,7 +228,7 @@ public struct FilterValueChoices: Sendable {
     }
 }
 
-/// How the window names a filter value: a status by its badge's long name, a review state in
+/// How the window names a filter value: a status by its name, a review state in
 /// words, a draft as Yes or No, `@me` as "me", and a person by their display name.
 public struct FilterValueNames: Sendable {
     /// Display names by login, lowercased.

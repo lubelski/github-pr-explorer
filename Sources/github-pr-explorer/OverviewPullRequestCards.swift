@@ -62,7 +62,7 @@ private struct SectionHeading: View {
                 .foregroundStyle(.secondary)
             if showsCounts {
                 HStack(spacing: 5) {
-                    ForEach(section.statusCounts) { CountBadge(count: $0.count, label: $0.badge.label, color: $0.badge.tone.color) }
+                    ForEach(section.statusCounts) { CountBadge(count: $0.count, label: $0.badge.name, color: $0.badge.tone.color) }
                 }
                 .padding(.leading, 6)
                 .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 3 }
@@ -105,10 +105,7 @@ struct PullRequestCard: View {
                 .padding(.bottom, 4)
                 referenceLine
                 if size == .large {
-                    Text(card.status.detail)
-                        .font(Style.secondary)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                    StatusDetailText(status: card.status)
                     Spacer(minLength: 6)
                     footer
                 }

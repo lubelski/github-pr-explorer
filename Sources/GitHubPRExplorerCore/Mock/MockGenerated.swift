@@ -227,7 +227,10 @@ enum MockGenerated {
                 repository: work.0, number: 0, title: work.1, author: MockCast.agents[offset % 2], scenario: work.5,
                 body: "Small fix found while working on something else.\n\nOpened by an agent. A person reviews before merging.",
                 createdAt: daysAgo(0.3 + Double(offset) * 1.7),
-                files: [MockFileSpec(path: work.2, additions: work.3, deletions: work.4)], commitCount: 1
+                files: [MockFileSpec(path: work.2, additions: work.3, deletions: work.4)], commitCount: 1,
+                // The draft has sat long enough for its base to move under it, so a draft with
+                // merge conflicts is in the world.
+                hasMergeConflicts: work.5 == .draft ? true : nil
             ))
         }
 

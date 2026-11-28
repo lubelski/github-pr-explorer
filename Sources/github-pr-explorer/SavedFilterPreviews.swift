@@ -18,7 +18,7 @@ enum SavedFilterPreviews {
 
     static let blockedInAPI = SavedFilter(
         id: "blocked-in-api", name: "Blocked in api",
-        filter: PullRequestFilter([FilterCondition(field: .status, values: ["blocked"]),
+        filter: PullRequestFilter([FilterCondition(field: .status, values: ["mergeConflicts", "checkFailed"]),
                                    FilterCondition(field: .repository, values: ["acme/api"])]),
         groupBy: ["author"])
     static let agents = SavedFilter(
@@ -37,7 +37,7 @@ enum SavedFilterPreviews {
     /// The filter Figma row 11 draws: blocked or changes requested in api or web, not by a bot,
     /// or waiting on me and not a draft.
     static let figmaFilter = PullRequestFilter(sets: [
-        FilterConditionSet([FilterCondition(field: .status, values: ["blocked", "changesRequested"]),
+        FilterConditionSet([FilterCondition(field: .status, values: ["mergeConflicts", "checkFailed", "changesRequested"]),
                             FilterCondition(field: .repository, values: ["acme/api", "acme/web"]),
                             FilterCondition(field: .author, .isNot, values: [MockCast.deployPreviewBot.login])]),
         FilterConditionSet([FilterCondition(field: .reviewState, values: [FilterValues.waitingOnMe]),
@@ -149,7 +149,7 @@ enum SavedFilterPreviews {
                 let app = app { $0.chooseFilter(SavedFilter.mine.id) }
                 var draft = FilterDraft(app.currentFilter)
                 let line = draft.addCondition(toSet: draft.sets.first?.id, field: .status)
-                draft.addValue("blocked", to: line)
+                draft.addValue("checkFailed", to: line)
                 draft.addValue("failing", to: line)
                 return window(app, popover: FilterPopover(model: app, draft: draft), at: filterPopoverOrigin)
             },
@@ -196,7 +196,7 @@ enum SavedFilterPreviews {
                     app.chooseFilter(SavedFilter.mine.id)
                     var draft = FilterDraft(app.currentFilter)
                     let line = draft.addCondition(toSet: draft.sets.first?.id, field: .status)
-                    draft.addValue("blocked", to: line)
+                    draft.addValue("checkFailed", to: line)
                     draft.addValue("changesRequested", to: line)
                     app.applyFilter(draft.filter)
                 })
@@ -222,7 +222,7 @@ enum SavedFilterPreviews {
                 let app = app { app in
                     app.chooseFilter(SavedFilter.mine.id)
                     app.applyFilter(PullRequestFilter([FilterCondition(field: .author, values: [FilterValues.me]),
-                                                       FilterCondition(field: .status, values: ["blocked", "changesRequested"])]))
+                                                       FilterCondition(field: .status, values: ["mergeConflicts", "checkFailed", "changesRequested"])]))
                 }
                 return window(app, popover: SaveFilterPopover(model: app, filter: app.currentFilter) {}, at: CGPoint(x: 150, y: 112))
             },
@@ -234,7 +234,7 @@ enum SavedFilterPreviews {
                     saved.filter = PullRequestFilter(sets: [
                         FilterConditionSet([FilterCondition(field: .reviewState, values: [FilterValues.waitingOnMe]),
                                             FilterCondition(field: .draft, values: ["false"])]),
-                        FilterConditionSet([FilterCondition(field: .status, values: ["blocked"]),
+                        FilterConditionSet([FilterCondition(field: .status, values: ["mergeConflicts", "checkFailed"]),
                                             FilterCondition(field: .repository, values: ["acme/api"])]),
                     ])
                     saved.groupBy = ["organization", "repository"]

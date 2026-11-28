@@ -104,8 +104,9 @@ struct FilterStarter: View {
     private var suggestions: [(title: String, field: FilterField, value: String)] {
         [("Waiting on me", .reviewState, FilterValues.waitingOnMe),
          ("By me", .author, FilterValues.me),
-         ("Blocked", .status, StatusSentence.Badge.blocked.rawValue),
-         ("Changes requested", .status, StatusSentence.Badge.changesRequested.rawValue),
+         (StatusSentence.Badge.mergeConflicts.name, .status, StatusSentence.Badge.mergeConflicts.rawValue),
+         (StatusSentence.Badge.checkFailed.name, .status, StatusSentence.Badge.checkFailed.rawValue),
+         (StatusSentence.Badge.changesRequested.name, .status, StatusSentence.Badge.changesRequested.rawValue),
          ("Not a draft", .draft, "false")]
     }
 

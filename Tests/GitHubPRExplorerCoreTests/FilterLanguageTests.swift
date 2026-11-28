@@ -23,11 +23,11 @@ import Testing
         let filters: [ListFilter] = [
             .none,
             ListFilter(repositories: [MockCast.api]),
-            ListFilter(repositories: [MockCast.api, MockCast.web], statuses: [.blocked, .changesRequested]),
+            ListFilter(repositories: [MockCast.api, MockCast.web], statuses: [.mergeConflicts, .checkFailed, .changesRequested]),
             ListFilter(authors: [MockCast.adaPark.login, MockCast.samRivera.login], drafts: .hidden),
             ListFilter(drafts: .only),
             ListFilter(statuses: [.running], reviewStates: [.reviewRequired, .noDecision]),
-            ListFilter(repositories: [MockCast.web], authors: [MockCast.maxChen.login], statuses: [.waiting], drafts: .hidden, reviewStates: [.approved]),
+            ListFilter(repositories: [MockCast.web], authors: [MockCast.maxChen.login], statuses: [.waitingOnReview, .needsReviewer], drafts: .hidden, reviewStates: [.approved]),
         ]
         for filter in filters {
             let byMenu = filter.pullRequests(in: open, status: status).map(\.id)
@@ -55,13 +55,13 @@ import Testing
     // MARK: Matching
 
     @Test func setsAreOrAndConditionsAreAnd() {
-        let blockedInAPI = [condition(.status, .is, "blocked"), condition(.repository, .is, "acme/api")]
+        let blockedInAPI = [condition(.status, .is, "mergeConflicts", "checkFailed"), condition(.repository, .is, "acme/api")]
         let drafts = [condition(.draft, .is, "true")]
         let both = kept(PullRequestFilter(sets: [FilterConditionSet(blockedInAPI), FilterConditionSet(drafts)]))
         let first = kept(PullRequestFilter(blockedInAPI))
         let second = kept(PullRequestFilter(drafts))
         #expect(!first.isEmpty && !second.isEmpty)
-        #expect(first.allSatisfy { status($0).badge == .blocked && $0.repository == MockCast.api })
+        #expect(first.allSatisfy { [.mergeConflicts, .checkFailed].contains(status($0).badge) && $0.repository == MockCast.api })
         #expect(Set(both.map(\.id)) == Set(first.map(\.id)).union(second.map(\.id)))
     }
 
@@ -130,9 +130,9 @@ import Testing
 
     @Test func countWords() {
         let evaluation = FilterEvaluation(matches: [], total: 218, byStatus: [
-            .init(status: .blocked, count: 3), .init(status: .changesRequested, count: 1), .init(status: .waiting, count: 2), .init(status: .ready, count: 2),
+            .init(status: .mergeConflicts, count: 3), .init(status: .changesRequested, count: 1), .init(status: .waitingOnReview, count: 2), .init(status: .ready, count: 2),
         ])
-        #expect(evaluation.breakdownText == "3 blocked · 1 changes requested · 2 waiting · 2 ready")
+        #expect(evaluation.breakdownText == "3 merge conflicts · 1 changes requested · 2 waiting on review · 2 ready to merge")
         #expect(FilterEvaluation(matches: [], total: 5, byStatus: []).text == "0 of 5 match")
     }
 
@@ -140,12 +140,12 @@ import Testing
 
     @Test func summaryInPlainWords() {
         let filter = PullRequestFilter(sets: [
-            FilterConditionSet([condition(.status, .is, "blocked", "changesRequested"),
+            FilterConditionSet([condition(.status, .is, "mergeConflicts", "checkFailed", "changesRequested"),
                                 condition(.repository, .is, "acme/api", "acme/web"),
                                 condition(.author, .isNot, "dependabot")]),
             FilterConditionSet([condition(.reviewState, .is, FilterValues.waitingOnMe), condition(.draft, .is, "false")]),
         ])
-        #expect(filter.summary == "Blocked or changes requested, in acme/api or acme/web, not by dependabot. Or waiting on me and not a draft.")
+        #expect(filter.summary == "Merge conflicts, check failed or changes requested, in acme/api or acme/web, not by dependabot. Or waiting on me and not a draft.")
         #expect(PullRequestFilter.everything.summary == "Every open pull request.")
         #expect(SavedFilter.mine.summary == "By me.")
         #expect(SavedFilter.needsMyReview.summary == "Waiting on me.")
@@ -153,17 +153,35 @@ import Testing
         #expect(PullRequestFilter([condition(.organization, .is, "acme"), condition(.reviewState, .isNot, "approved", "noDecision")]).summary
                 == "In acme and not approved or no review decision.")
         #expect(PullRequestFilter([condition(.status, .is, "ready", "behind", "running")]).summary
-                == "Ready to merge, behind the base branch or CI running or queued.")
+                == "Ready to merge, behind base or checks running.")
     }
 
     // MARK: Reading
 
     @Test func decodesWithOperatorDefaultingToIs() throws {
-        let text = #"{"sets": [{"conditions": [{"field": "status", "values": ["blocked"]}, {"field": "author", "operator": "isNot", "values": ["ci-bot"]}]}]}"#
+        let text = #"{"sets": [{"conditions": [{"field": "status", "values": ["ready"]}, {"field": "author", "operator": "isNot", "values": ["ci-bot"]}]}]}"#
         let filter = try PullRequestFilter.decode(Data(text.utf8))
-        #expect(filter == PullRequestFilter([condition(.status, .is, "blocked"), condition(.author, .isNot, "ci-bot")]))
+        #expect(filter == PullRequestFilter([condition(.status, .is, "ready"), condition(.author, .isNot, "ci-bot")]))
         let again = try PullRequestFilter.decode(try filter.encoded())
         #expect(again == filter)
+    }
+
+    /// "blocked" and "waiting" were status values before each status named its reason. A filter
+    /// written with them keeps working and means either status each was split into.
+    @Test func formerStatusValuesStillReadAndMeanEither() throws {
+        let text = #"{"sets": [{"conditions": [{"field": "status", "values": ["blocked", "ready", "waiting", "checkFailed"]}]}]}"#
+        let filter = try PullRequestFilter.decode(Data(text.utf8))
+        #expect(filter == PullRequestFilter([condition(.status, .is, "mergeConflicts", "checkFailed", "ready", "waitingOnReview", "needsReviewer")]))
+        #expect(filter.summary == "Merge conflicts, check failed, ready to merge, waiting on review or needs a reviewer.")
+
+        let blocked = try PullRequestFilter.decode(Data(#"{"sets": [{"conditions": [{"field": "status", "values": ["blocked"]}]}]}"#.utf8))
+        #expect(kept(blocked).map(\.id) == open.filter { [.mergeConflicts, .checkFailed].contains(status($0).badge) }.map(\.id))
+        #expect(!kept(blocked).isEmpty)
+        let notWaiting = try PullRequestFilter.decode(Data(#"{"sets": [{"conditions": [{"field": "status", "operator": "isNot", "values": ["waiting"]}]}]}"#.utf8))
+        #expect(kept(notWaiting).map(\.id) == open.filter { ![.waitingOnReview, .needsReviewer].contains(status($0).badge) }.map(\.id))
+        // Not a second way to write a condition: the former values are not offered or written.
+        #expect(!(FilterValues.fixed(for: .status) ?? []).contains("blocked"))
+        #expect(!(String(decoding: try blocked.encoded(), as: UTF8.self)).contains("blocked"))
     }
 
     @Test(arguments: [

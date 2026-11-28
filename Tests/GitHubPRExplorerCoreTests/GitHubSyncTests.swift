@@ -67,7 +67,7 @@ import Testing
         #expect(pr.reviewDecision == .changesRequested)
         #expect(pr.mergeState.mergeability == .mergeable)
         #expect(pr.mergeState.blockedReasons.contains(.requiredChecksFailing))
-        #expect(pr.statusSentence(for: index.viewer, now: clock.now).state == .blocked)
+        #expect(pr.statusSentence(for: index.viewer, now: clock.now).state == .requiredChecksFailed)
 
         // Files from REST, with code owners from CODEOWNERS.
         #expect(pr.files.map(\.path) == ["auth/session.ts", "auth/logo.png", "auth/new-name.ts"])

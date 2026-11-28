@@ -80,13 +80,13 @@ import Testing
     /// A status row, or a row inside one, is not split by status again.
     @Test func aStatusIsNotSplitByStatus() throws {
         let byStatus = tree(ListGrouping(.status), open)
-        let blocked = try overview("status:blocked", in: byStatus)
+        let blocked = try overview("status:checkFailed", in: byStatus)
         #expect(blocked.sections.count == 1)
         #expect(blocked.sections[0].name == nil)
-        #expect(blocked.statusCounts.map(\.badge) == [.blocked])
+        #expect(blocked.statusCounts.map(\.badge) == [.checkFailed])
 
         let statusThenRepository = tree(ListGrouping(.status, then: .repository), open)
-        let inner = try #require(statusThenRepository.group(id: "status:blocked")?.children.first)
+        let inner = try #require(statusThenRepository.group(id: "status:checkFailed")?.children.first)
         let overview = GroupOverview(group: inner, in: statusThenRepository, viewer: world.viewer, status: status)
         #expect(overview.sections.map(\.id) == ["all"])
         #expect(overview.ancestorProperties == [.status])
@@ -95,13 +95,13 @@ import Testing
     /// The overview reads the tree the list draws, so the search and the filters narrow it the
     /// same way.
     @Test func theOverviewFollowsWhatTheListHolds() throws {
-        let filter = ListFilter(statuses: [.blocked])
+        let filter = ListFilter(statuses: [.checkFailed])
         let narrowed = filter.pullRequests(in: open, status: status)
         let full = try overview("organization:acme", in: tree(orgThenRepository, open))
         let few = try overview("organization:acme", in: tree(orgThenRepository, narrowed))
         #expect(few.group.count < full.group.count)
-        #expect(few.statusCounts.map(\.badge) == [.blocked])
-        #expect(few.sections.flatMap(\.cards).allSatisfy { $0.status.badge == .blocked })
+        #expect(few.statusCounts.map(\.badge) == [.checkFailed])
+        #expect(few.sections.flatMap(\.cards).allSatisfy { $0.status.badge == .checkFailed })
     }
 
     /// A group of one pull request, as acme/docs is in "Mine".
@@ -120,7 +120,7 @@ import Testing
             let sentence = status(pr)
             let move = GroupOverview.nextMove(pr, status: sentence)
             switch sentence.badge {
-            case .waiting:
+            case .waitingOnReview, .needsReviewer:
                 #expect(move == .reviewers(pr.reviewRequests.map(\.reviewer)), "\(pr.reference)")
             case .running:
                 #expect(move == .checks)
@@ -128,7 +128,7 @@ import Testing
                 #expect(move == .mergeQueue)
             case .checking:
                 #expect(move == .github)
-            case .draft, .blocked, .changesRequested, .failing, .threads, .behind, .ready:
+            case .draft, .mergeConflicts, .checkFailed, .changesRequested, .failing, .threads, .behind, .ready:
                 #expect(move == .author(pr.author), "\(pr.reference)")
             case .merged, .closed:
                 Issue.record("an open pull request is never merged or closed")

@@ -8,7 +8,7 @@ import Testing
 
     var blockedInAPI: SavedFilter {
         SavedFilter(id: "blocked-in-api", name: "Blocked in api",
-                    filter: PullRequestFilter([FilterCondition(field: .status, values: ["blocked"]),
+                    filter: PullRequestFilter([FilterCondition(field: .status, values: ["mergeConflicts", "checkFailed"]),
                                                FilterCondition(field: .repository, values: ["acme/api"])]),
                     groupBy: ["author"])
     }
@@ -95,6 +95,19 @@ import Testing
             }
         }
         #expect(store.snapshot.savedFilters.map(\.id) == ["needs-my-review", "mine", "blocked-in-api"])
+    }
+
+    /// A file saved before "blocked" and "waiting" were each split in two still loads, with no
+    /// problem, and each means either status it was split into.
+    @Test func aFileWithFormerStatusValuesStillLoads() throws {
+        let store = config.store
+        try store.prepare(author: .app)
+        try config.write(#"{"formatVersion": 1, "savedFilters": [{"id": "stuck", "name": "Stuck", "filter": {"sets": [{"conditions": [{"field": "status", "values": ["blocked", "waiting"]}]}]}}]}"#,
+                         to: "saved-filters.json")
+        let snapshot = store.reload(committingAs: .editedOnDisk)
+        #expect(snapshot.problems.isEmpty, "\(snapshot.problems)")
+        let stuck = try #require(snapshot.savedFilters.first { $0.id == "stuck" })
+        #expect(stuck.filter == PullRequestFilter([FilterCondition(field: .status, values: ["mergeConflicts", "checkFailed", "waitingOnReview", "needsReviewer"])]))
     }
 
     @Test func aBrokenFileKeepsTheLastGoodVersionAndRefusesChanges() throws {

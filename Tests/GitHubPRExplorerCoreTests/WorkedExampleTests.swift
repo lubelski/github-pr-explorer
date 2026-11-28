@@ -182,8 +182,10 @@ import Testing
     @Test func statusSentence() {
         let status = pr.statusSentence(for: world.viewer, now: world.now)
         #expect(status.symbol == .cross)
-        #expect(status.state == .blocked)
-        #expect(status.sentence == "Blocked: e2e-chrome failed, 3 threads unresolved. Review requested from you.")
-        #expect(status.text == "✕ Blocked: e2e-chrome failed, 3 threads unresolved. Review requested from you.")
+        #expect(status.state == .requiredChecksFailed)
+        #expect(status.badge.name == "Check failed")
+        #expect(status.detail == "e2e-chrome, 3 threads unresolved")
+        #expect(status.sentence == "e2e-chrome failed, 3 threads unresolved. Review requested from you.")
+        #expect(status.text == "✕ e2e-chrome failed, 3 threads unresolved. Review requested from you.")
     }
 }

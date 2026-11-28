@@ -145,28 +145,33 @@ struct PageHeader: View {
     }
 }
 
-/// The status symbol and sentence. The headline, up to a colon, is bold in the status's color.
+/// The status symbol, the status's name in its tone's color, then what the name does not say
+/// in secondary text: "✕ Merge conflicts · 1 thread unresolved".
 struct StatusLine: View {
     let status: StatusSentence
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 5) {
-            StatusMark(systemName: status.symbol.systemName, color: status.symbol.color, size: 12)
-            sentence
+            StatusMark(systemName: status.symbol.systemName, color: status.badge.tone.color, size: 12)
+            words
                 .font(.system(size: 14))
                 .fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .combine)
+        .help(status.sentence)
     }
 
-    private var sentence: Text {
-        let words = status.sentence
-        if let colon = words.firstIndex(of: ":") {
-            let head = String(words[...colon])
-            let rest = String(words[words.index(after: colon)...])
-            return Text("\(Text(head).fontWeight(.semibold).foregroundStyle(status.symbol.color))\(rest)")
+    private var words: Text {
+        let badge = status.badge
+        let name = Text(badge.name).fontWeight(.semibold).foregroundStyle(badge.tone.color)
+        let detail = status.headerDetail
+        guard !detail.isEmpty else { return name }
+        var rest = Text(" · \(detail)").foregroundStyle(.secondary)
+        if let lead = status.detailLeadBadge, detail.hasPrefix(lead.name) {
+            let after = String(detail.dropFirst(lead.name.count))
+            rest = Text("\(Text(" · ").foregroundStyle(.secondary))\(Text(lead.name).foregroundStyle(lead.tone.color))\(Text(after).foregroundStyle(.secondary))")
         }
-        return Text(words)
+        return Text("\(name)\(rest)")
     }
 }
 

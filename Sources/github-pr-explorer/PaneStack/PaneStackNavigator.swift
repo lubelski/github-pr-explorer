@@ -4,33 +4,54 @@ import Observation
 import SwiftUI
 
 /// Where the window's stack of panes is, behind the `paneStackWindow` experiment, and the
-/// choices that move it. See `WindowNavigation` in the core library for the model and
-/// `PaneStackWindowView` for the window.
+/// selections that move it. See `WindowNavigation` in the core library for the model,
+/// `PaneStackWindowView` for the window, and `planning/window-principles.md` for why.
 ///
-/// The stack's own state is `navigation`. What a saved filter's list shows is the `AppModel`'s
-/// list state (the chosen saved filter, the grouping, the closed rows, the selection), which
-/// the model keeps under keys of its own while the experiment is on. The open pull request is
-/// the model's selection, so the page's own panes, a diff and a thread, work as they do today.
+/// The stack is one chain of selections. The window's part is `navigation`; over an open page,
+/// the page's own part (a diff, a thread) is `AppModel.panePath`, as with the experiment off.
+/// What a saved filter's list shows is the `AppModel`'s list (the chosen saved filter, the
+/// grouping, the closed rows), and its selection, `AppModel.listSelection`, is kept equal to
+/// the chain: it is set from `navigation`, and a change to it from the list's own logic (the
+/// arrow keys in the search field, a title row closing over the selection, a card in an
+/// overview) is read back into `navigation` by `listSelectionChanged`.
+///
+/// Nothing here animates. The window picks the motion from the stack before and after a change
+/// (`WindowStackMotion`), so every change takes the right one however it was made.
 @MainActor
 @Observable
 final class PaneStackNavigator {
     let model: AppModel
     private(set) var navigation: WindowNavigation
-    /// Fades in place of sliding, from the window's Reduce Motion setting.
-    var reduceMotion = false
+    /// What the person set by dragging the stack's edges.
+    private(set) var geometry: WindowGeometry
     /// The height of the open page's fixed header, so a diff beside the file list starts below
     /// it. Measured by the page.
     var pageHeaderHeight: CGFloat = 0
+    /// Where the arrow keys are in each list, by depth, while it differs from the list's
+    /// selection. Not remembered: it is where the keyboard is, not a selection.
+    private(set) var keyCursors: [Int: String] = [:]
 
     @ObservationIgnored private let windowState: UserDefaults?
     /// Window state, not configuration, apart from the keys the window uses with the
     /// experiment off.
     static let windowStateKey = AppModel.WindowState.paneStackPrefix + "navigation"
+    /// The widths and peeks are kept one key per kind, such as `PaneStackWindow.width.pullRequestList`.
+    static let geometryPrefix = AppModel.WindowState.paneStackPrefix
 
     init(model: AppModel, windowState: UserDefaults? = nil) {
         self.model = model
         self.windowState = windowState
         navigation = windowState?.string(forKey: Self.windowStateKey).flatMap(WindowNavigation.init(storedValue:)) ?? WindowNavigation()
+        var widths: [WindowGeometry.Kind: CGFloat] = [:], peeks: [WindowGeometry.Kind: CGFloat] = [:]
+        for kind in WindowGeometry.Kind.allCases {
+            if let width = windowState?.object(forKey: WindowGeometry.widthKey(kind, prefix: Self.geometryPrefix)) as? Double {
+                widths[kind] = width
+            }
+            if let peek = windowState?.object(forKey: WindowGeometry.peekKey(kind, prefix: Self.geometryPrefix)) as? Double {
+                peeks[kind] = peek
+            }
+        }
+        geometry = WindowGeometry(widths: widths, peeks: peeks)
     }
 
     // MARK: What the stack holds
@@ -38,140 +59,246 @@ final class PaneStackNavigator {
     /// The page's depth in the whole stack, and so the depth its diff and thread sit above.
     var pageDepth: Int? { navigation.pageDepth }
 
-    /// The whole stack's depth: the navigation panes, then the page's own panes over the page.
-    var depth: Int { navigation.depth + (pageDepth != nil ? model.panePath.depth : 0) }
+    /// Every pane over the navigation list, oldest first: the window's selections, then the
+    /// page's own panes when a page is open. What the motion is chosen from.
+    var stack: [String] {
+        pageDepth != nil ? navigation.entries + model.panePath.entries : navigation.entries
+    }
+
+    /// The whole stack's depth.
+    var depth: Int { stack.count }
 
     /// The saved filter a pane shows, or nil when it is gone.
     func savedFilter(_ id: String) -> SavedFilter? { model.savedFilters.first { $0.id == id } }
 
-    // MARK: Choosing
+    /// What the pane at a depth of the whole stack has selected, as a path entry.
+    func selection(at depth: Int) -> String? {
+        let all = stack
+        return depth >= 0 && depth < all.count ? all[depth] : nil
+    }
 
-    /// A row of the navigation list. Settings opens the Settings window and opens no pane.
-    func choose(_ row: NavigationRow, openSettings: () -> Void) {
+    /// Where the arrow keys are in the list at a depth: where they were left, or else the
+    /// list's selection.
+    func cursor(at depth: Int) -> String? { keyCursors[depth] ?? selection(at: depth) }
+
+    func setCursor(_ row: String?, at depth: Int) { keyCursors[depth] = row }
+
+    // MARK: Selecting
+
+    /// A click on a row of the navigation list: it selects the row, or releases it when it is
+    /// the selected one. Settings opens the Settings window and selects nothing.
+    func click(_ row: NavigationRow, openSettings: () -> Void) {
         guard let pane = row.pane else {
             openSettings()
             return
         }
-        open(pane, from: 0)
-        change { $0.setCursor(row.id, at: 0) }
+        toggle(pane, at: 0)
     }
 
-    /// Opens a pane from the pane at a depth, closing what was above it.
-    func open(_ pane: WindowPane, from depth: Int) {
-        switch pane {
-        case .savedFilter(let id):
-            // A saved filter's list is the model's list. Reopening the one it shows keeps its
-            // selection; another starts with nothing selected, beside its overview.
-            if model.selectedFilterID != id || navigation.pane(at: depth + 1) != pane {
-                if model.selectedFilterID != id { model.chooseFilter(id) }
-                model.listSelection = nil
-            }
-        case .pullRequest(let id):
-            if model.selection != id { model.selection = id }
-        default:
-            break
+    /// Selects a row of the pane at a depth, opening its pane over it in place of a sibling's.
+    /// A row already selected stays selected, and what is above its pane closes.
+    func select(_ pane: WindowPane, at depth: Int) {
+        if navigation.selection(at: depth) == pane.entry {
+            release(at: depth + 1)
+            return
         }
-        change { $0.open(pane, from: depth) }
+        var next = navigation
+        next.select(pane, at: depth)
+        prepare(opening: pane)
+        commit(next)
     }
 
-    /// The selection of the list in a saved filter's pane changed, by a click, the arrow keys,
-    /// a card in its overview or a row closing over it: a pull request opens its page over the
-    /// list, and a title row or nothing closes the page, so the overview shows beside the list.
-    func listSelectionChanged(to selection: ListSelection?, listAt depth: Int) {
-        guard navigation.depth >= depth else { return }
-        if case .pullRequest(let id)? = selection {
-            if navigation.pane(at: depth + 1) != .pullRequest(id: id) {
-                change { $0.open(.pullRequest(id: id), from: depth) }
-            }
-        } else if navigation.depth > depth {
-            goBack(to: depth)
+    /// A click on a row of the pane at a depth: selects it, or releases it when it is the
+    /// selected row.
+    func toggle(_ pane: WindowPane, at depth: Int) {
+        if navigation.selection(at: depth) == pane.entry {
+            setCursor(pane.entry, at: depth)
+            release(at: depth)
+        } else {
+            setCursor(nil, at: depth)
+            select(pane, at: depth)
         }
     }
 
-    /// Marks a row of a pane without opening it, as the up and down keys do in a list of
-    /// things.
-    func setCursor(_ row: String?, at depth: Int) {
-        change(animated: false) { $0.setCursor(row, at: depth) }
+    /// Clears the selection of the pane at a depth of the whole stack: its pane and every pane
+    /// above close. A click on the selected row, on empty space in a list, or Escape.
+    func release(at depth: Int) {
+        if let pageDepth, depth >= pageDepth {
+            model.panePath.goBack(to: depth - pageDepth)
+            return
+        }
+        var next = navigation
+        next.release(at: depth)
+        commit(next)
     }
 
-    // MARK: Going back
-
-    /// Escape: closes the frontmost pane, the page's own panes first. False at the
-    /// navigation list, so Escape means what it meant before.
+    /// Escape: releases the topmost selection, the page's own panes first. False at the
+    /// navigation list with nothing selected, so Escape means what it meant before.
     @discardableResult
-    func goBack() -> Bool {
-        if pageDepth != nil, !model.panePath.isAtBase {
-            animate { _ = self.model.panePath.goBack() }
-            return true
-        }
-        guard !navigation.isAtBase else { return false }
-        goBack(to: navigation.depth - 1)
+    func releaseTop() -> Bool {
+        guard depth > 0 else { return false }
+        release(at: depth - 1)
         return true
     }
 
-    /// A click on a pane's peek, or its back button: every pane above it closes.
-    func goBack(to depth: Int) {
-        if let pageDepth, depth >= pageDepth {
-            animate { self.model.panePath.goBack(to: depth - pageDepth) }
-            return
+    /// A pull request's selection changed in the list of a saved filter's pane, by the list's
+    /// own logic: the arrow keys in the search field, a title row closing over the selected
+    /// row, a change of grouping, or a card in an overview. The chain follows it.
+    func listSelectionChanged(to selection: ListSelection?, listAt depth: Int) {
+        guard case .savedFilter? = navigation.pane(at: depth), selection != listSelection(at: depth) else { return }
+        switch selection {
+        case .pullRequest(let id)?: select(.pullRequest(id: id), at: depth)
+        case .group(let id)?: select(.groupOverview(id: id), at: depth)
+        case nil:
+            // The Overview row is not a row of the tree, so the tree selecting nothing leaves it.
+            if navigation.pane(at: depth + 1) != .listOverview { release(at: depth) }
         }
-        animate {
-            // The page's own panes belong to the page.
-            self.model.panePath = PaneStackPath()
-            self.navigation.goBack(to: depth)
+    }
+
+    /// What a saved filter's list at a depth has selected, as the list's own selection.
+    func listSelection(at depth: Int) -> ListSelection? {
+        switch navigation.pane(at: depth + 1) {
+        case .pullRequest(let id)?: .pullRequest(id)
+        case .groupOverview(let id)?: .group(id)
+        default: nil
         }
-        remember()
+    }
+
+    // MARK: The page's own panes
+
+    /// A click on a file in the file list, or in the Files block: opens its diff, swaps the
+    /// diff to it, or releases the diff when it is the open file.
+    func toggleFile(_ path: String) {
+        if model.panePath.openFilePath == path {
+            model.panePath = PaneStackPath()
+        } else {
+            model.openFile(path)
+        }
+    }
+
+    /// The arrow keys in the file list: the diff follows, as a swap.
+    func openFile(_ path: String) {
+        model.openFile(path)
+    }
+
+    /// A click on a thread in the diff: opens it, swaps to it, or releases it when it is open.
+    func toggleThread(_ id: String) {
+        if model.panePath.openThreadID == id {
+            model.panePath.goBack(to: 1)
+        } else {
+            model.openThread(id)
+        }
+    }
+
+    /// A click on a thread in the Threads block: its file's diff with the thread on top, or
+    /// back to the page when it is the open thread.
+    func toggleThread(_ id: String, from pullRequest: PullRequest) {
+        if model.panePath.openThreadID == id {
+            model.panePath = PaneStackPath()
+        } else {
+            model.showThread(id, in: pullRequest)
+        }
+    }
+
+    // MARK: The edges
+
+    /// A drag on a top list's trailing edge. Remembered when the drag ends.
+    func setWidth(_ width: CGFloat, for kind: WindowGeometry.Kind) {
+        geometry.setWidth(width, for: kind)
+    }
+
+    /// A drag on the edge where a pane lies on one of this kind.
+    func setPeek(_ peek: CGFloat, for kind: WindowGeometry.Kind, fullWidth: CGFloat) {
+        geometry.setPeek(peek, for: kind, fullWidth: fullWidth)
+    }
+
+    func resetWidth(_ kind: WindowGeometry.Kind) {
+        geometry.resetWidth(kind)
+        rememberGeometry()
+    }
+
+    func resetPeek(_ kind: WindowGeometry.Kind) {
+        geometry.resetPeek(kind)
+        rememberGeometry()
+    }
+
+    func rememberGeometry() {
+        guard let windowState else { return }
+        for kind in WindowGeometry.Kind.allCases {
+            let widthKey = WindowGeometry.widthKey(kind, prefix: Self.geometryPrefix)
+            if let width = geometry.widths[kind] { windowState.set(Double(width), forKey: widthKey) } else { windowState.removeObject(forKey: widthKey) }
+            let peekKey = WindowGeometry.peekKey(kind, prefix: Self.geometryPrefix)
+            if let peek = geometry.peeks[kind] { windowState.set(Double(peek), forKey: peekKey) } else { windowState.removeObject(forKey: peekKey) }
+        }
+    }
+
+    /// Sets what a drag sets, all at once, for renders that show a drag's result.
+    func setGeometry(_ geometry: WindowGeometry) {
+        self.geometry = geometry
+        rememberGeometry()
     }
 
     // MARK: Keeping it valid
 
-    /// Drops the panes of a saved filter that is gone, and whatever was above them. A pull
-    /// request missing from the index keeps its pane, which says so, because in GitHub mode
-    /// the window opens on the mock world before the saved index arrives.
+    /// Drops the panes that are gone, and whatever was above them: a saved filter deleted
+    /// since, or a title row no longer in its list's tree. A pull request missing from the
+    /// index keeps its pane, which says so, because in GitHub mode the window opens on the
+    /// mock world before the saved index arrives.
     func validate() {
         let ids = Set(model.savedFilters.map(\.id))
-        let checked = navigation.validated { pane in
-            if case .savedFilter(let id) = pane { return ids.contains(id) }
-            return true
-        }
-        if checked != navigation {
-            navigation = checked
-            if pageDepth == nil { model.panePath = PaneStackPath() }
-            remember()
-        }
         // A saved filter's pane shows the model's list, so the two agree after a launch.
         for depth in stride(from: 1, through: navigation.depth, by: 1) {
-            if case .savedFilter(let id)? = navigation.pane(at: depth), model.selectedFilterID != id {
-                model.chooseFilter(id)
+            guard case .savedFilter(let id)? = navigation.pane(at: depth) else { continue }
+            if ids.contains(id), model.selectedFilterID != id { model.chooseFilter(id) }
+            break
+        }
+        let current = navigation
+        let checked = current.validated { pane, depth in
+            switch pane {
+            case .savedFilter(let id): return ids.contains(id)
+            case .groupOverview(let id):
+                guard case .savedFilter? = current.pane(at: depth - 1) else { return false }
+                return model.listTree.group(id: id) != nil
+            case .listOverview:
+                return WindowNavigation.listsOfferOverviewRow && current.pane(at: depth - 1)?.isPullRequestList == true
+            default: return true
             }
         }
-        // The page shows the model's selection, so the two agree after a launch.
-        if let id = navigation.openPullRequestID, model.selection != id, model.index.pullRequest(id: id) != nil {
-            model.selection = id
-        }
+        if checked != navigation { commit(checked) } else { syncModel() }
     }
 
     // MARK: Helpers
 
-    private func change(animated: Bool = true, _ body: @escaping (inout WindowNavigation) -> Void) {
-        let before = navigation
-        if animated {
-            animate { body(&self.navigation) }
-        } else {
-            body(&navigation)
+    /// What the model needs before a pane opens.
+    private func prepare(opening pane: WindowPane) {
+        if case .savedFilter(let id) = pane, model.selectedFilterID != id {
+            model.chooseFilter(id)
         }
-        // The page's panes close with the page.
-        if before.openPullRequestID != navigation.openPullRequestID, !model.panePath.isAtBase {
+    }
+
+    private func commit(_ next: WindowNavigation) {
+        let before = navigation
+        navigation = next
+        // The page's panes belong to the page.
+        if before.openPullRequestID != next.openPullRequestID || next.pageDepth == nil, !model.panePath.isAtBase {
             model.panePath = PaneStackPath()
         }
-        remember()
-    }
-
-    private func animate(_ body: @escaping () -> Void) {
-        withAnimation(PaneMotion.animation(reduceMotion: reduceMotion), body)
-    }
-
-    private func remember() {
+        keyCursors = keyCursors.filter { $0.key <= next.depth }
+        syncModel()
         windowState?.set(navigation.storedValue, forKey: Self.windowStateKey)
+    }
+
+    /// Keeps the model's list selection equal to the chain: the saved filter's list shows the
+    /// row the chain has selected, and the page the model draws is the open one.
+    private func syncModel() {
+        let listDepth = (1...max(1, navigation.depth)).first {
+            if case .savedFilter = navigation.pane(at: $0) { true } else { false }
+        }
+        let wanted: ListSelection? = if let listDepth {
+            listSelection(at: listDepth)
+        } else {
+            navigation.openPullRequestID.map(ListSelection.pullRequest)
+        }
+        if model.listSelection != wanted { model.listSelection = wanted }
     }
 }

@@ -10,6 +10,9 @@ struct DiffPane: View {
     let path: String
     let treeIsRail: Bool
     let change: (_ body: @escaping () -> Void) -> Void
+    /// What a click on a thread in the diff does. Nil opens it, as it always has; the pane
+    /// stack passes its own, where a click on the open thread releases it.
+    var openThread: ((String) -> Void)?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -44,7 +47,7 @@ struct DiffPane: View {
         // Renders build the document before drawing (`PreviewRenderer`), so they never wait here.
         if let document = model.cachedDocument(for: pullRequest, path: path) {
             DiffFileView(document: document, mode: model.diffMode, openThreadID: model.panePath.openThreadID,
-                         openThread: { id in change { model.openThread(id) } })
+                         openThread: openThread ?? { id in change { model.openThread(id) } })
                 .id(path)
         } else {
             ProgressView()

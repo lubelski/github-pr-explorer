@@ -2,7 +2,7 @@
 
 What the main window's stack of panes is judged against. [decided.md](decided.md) records what was built. This file says why, so that a change to the window can be checked against a principle before a symptom is patched.
 
-The owner asked for this on 2026-11-28, after using the first build of the `paneStackWindow` experiment: "lets discuss a bunch of features but then try to back out some axioms rather than make tactical fixes." The metaphor and the quoted lines are his. The five principles are the session's wording of what he described, and he agreed to them the same day. The numbers are defaults, and he expects to change them.
+The owner asked for this on 2026-11-28, after using the first build of the `paneStackWindow` experiment: "lets discuss a bunch of features but then try to back out some axioms rather than make tactical fixes." The metaphor and the quoted lines are his. The principles are the session's wording of what he described, and he agreed to them the same day. The numbers are defaults, and he expects to change them.
 
 These apply to the window while the `paneStackWindow` experiment is on. They are the direction for the window, not yet the only way it draws.
 
@@ -48,18 +48,33 @@ Every part of a covered pane that still shows is live, as the visible part of a 
 
 The owner's earlier words for this were "UI shouldn't change just because a pane has slid over top of it." The first build took that to forbid dimming. Dimming is emphasis, not content, and the shadow is part of the metaphor.
 
+**Hooked and unhooked.** How a pane is drawn says whether it lies on another. The owner, on 2026-11-28: "in the more unfurled version I'd like the pane to be fully pushed up and aligned to the top in a fairly classic configuration. it does not have a round rect upper left corner in this case. if space is limited or I drag a divider, then the pane will 'unhook' from that position and move down to let a little content peek over the top. it will also develop a round rect in that corner."
+
+- A pane is **hooked** when the pane under it shows whole. It sits flush at the top with square corners, beside its neighbor, as in a classic window of columns. Nothing is dimmed.
+- A pane is **unhooked** the moment it covers any part of the pane under it, by a drag or for lack of room. Four things change together, since they say one thing: it drops 10 points, its top leading corner rounds, it casts its shadow, and the pane under it dims.
+- Dragged back to within a few points of flush, it snaps and hooks again.
+- The steps count only the overlaps. An unhooked pane sits 10 points below the pane it covers, and a hooked pane takes the height of the pane it is hooked to.
+- Nothing inside the pane moves when it hooks or unhooks. Only its frame changes.
+- The navigation list is the table the sheets lie on, and is never unhooked.
+
+**Lines between panes.** Every pane, the navigation list included, owns one hairline on its trailing edge, and no pane draws one on its leading edge. Side by side, two panes share that single line, so there is never a double border. When a pane unhooks, the pane under it keeps its own line, which shows above and beside the lifted pane, and the lifted pane has its shadow and no line. The owner asked for the navigation list's border "when the detachment occurs" and no double border otherwise. The one rule for every pane is the session's wording.
+
 ### 4. Geometry belongs to the person
 
 One edge drives: the leading edge of the top pane. The owner, after dragging the first handles: "the stacked pane widths are tricky. what I want to do is have the left edge of the currently top pane be the 'driving' drag handle."
 
-What a drag there does depends on what kind of pane is on top.
+Every view has a least and a greatest width (see the sixth principle), so one rule covers every pane.
 
-- **A pane that fills**, such as a page, a diff or a Settings section, runs from its leading edge to the window's trailing edge. Dragging its leading edge resizes it. The panes under it share what is left, and their peeks "try to keep their relative proportions (pursuant to min widths)".
-- **A pane with a fixed width**, such as a list, keeps its width. Dragging its leading edge moves it over the panes under it, whose peeks keep their proportions the same way. What is left on its trailing side is dead space. It is emptier than an empty state: nothing is drawn there but the quiet line of the first empty selection.
-
-A fixed-width pane's own width is set at its trailing edge, with a least width and no greatest. That part is the session's wording: the owner named only the driving edge.
+- A tug on the driving edge first **resizes** the top pane, within its range.
+- Once the pane is at its greatest width, the same tug **moves** it, and what is left on its trailing side is dead space.
+- A view with no greatest width, such as a diff, only resizes. A view with a single width, such as a thread, only moves.
+- The panes under the top pane share the room on its leading side, and their peeks "try to keep their relative proportions (pursuant to min widths)".
 
 The same proportions hold when nobody is dragging. When a pane is added or the window narrows, the peeks under the top pane shrink together, in proportion, each no further than the floor. The floor is 48 points today. The owner: "48 is a current min but we'll probably massage that behavior over time."
+
+A list's own width is set at its trailing edge, within its range. That part is the session's wording: the owner named only the driving edge.
+
+Under a thread, the diff runs on to the window's edge, so a thread moved to the leading side shows the diff on its trailing side, as a sheet of paper would.
 
 The app supplies defaults and floors. What the person sets is window state, remembered for each kind of pane. The rule is one function in one place, with its numbers named.
 
@@ -69,13 +84,27 @@ Empty space is allowed to be empty, with one quiet line that says what would go 
 
 A dashboard or an overview is content, so it is something to select, and it gets its pane by the first principle. A title row's overview is the model: select the row, and the overview is its pane. An overview of a whole list, if it earns its place, is the first row of that list. The owner: "the 'empty state is a dashboard' thing is kind of a bust … the dashboards may still be interesting, but as a 'first item' of a list maybe."
 
+### 6. The layout responds, the views do not
+
+The owner, on 2026-11-28: "the overall motif here seems to [be] experimenting with making the layout do the responsive handling, but the individual data views are more rigidly specific widths or width ranges."
+
+- Every view has a width, or a range of widths, of its own. It is drawn at a width in that range and never has to cope with any other.
+- The layout does the responding. Sheets slide, cover one another down to the floor, and leave dead space. A view is never stretched to fill a window, and never drawn narrower than its least width.
+- A sheet is as wide as its view, so it has a trailing edge too. A lower sheet ends where its view ends and does not run on to the window's edge, which is what left stray lines above the sheets over it.
+- When there is room to spare, a pane sits hooked to the pane under it, at the leading side. The dead space is all on the trailing side.
+- **Dead space** is the table the sheets lie on: the window's plain background, with nothing drawn and nothing to click.
+- A corner is round when the sheet is lifted and that corner shows. Leading: when the sheet lies on another. Trailing: when the sheet's own trailing edge shows inside the window.
+
+This replaces an earlier line in the fourth principle, that a list has a least width and no greatest. That came from the owner's "it's (quite literally, lol) not zero sum", which still holds: the widths do not have to add up to the window. A greatest width is about the view, not about the room.
+
 ## The title bar
 
 Every pane that slides has a title bar. The base does not, since it does not slide. The owner: "each sliding pane should have some kind of title bar. this should be muted … the title is left justified as we want it to have a good chance of being visible when the pane is covered."
 
 - **Muted.** It names the pane and stays out of the way of the content under it.
 - **Title at the leading end.** A covered pane shows its leading edge, so that is where its name goes.
-- **A very faint grab handle** at the leading end, before the title. It marks the driving edge of the fourth principle. On the top pane a drag that starts on it is a drag on that edge. On a covered pane it is only drawn.
+- **A very faint grab handle** at the leading end, before the title. It marks the driving edge of the fourth principle. On the top pane a drag that starts on it is a drag on that edge. On a covered pane it is only drawn. It is always the same six dots. Leaving out the corner dot under a round corner was tried and the owner called it "too cute by half".
+- **As wide as its sheet.** The bar is part of the sheet and ends where the sheet ends.
 - **Nothing in it closes the pane.** The owner first asked for "a subtle [x] for closing", then the same day: "I don't think we need the close [x] at all. but let's put a very faint grab handle visual there instead." A pane closes when its selection is released, by the first principle: a second click on the selected row, a click on empty space in its list, or Escape.
 
 ## Defaults
@@ -87,7 +116,13 @@ Starting values, not rules. Each one lives in one named place in the code.
 | Least peek of a covered pane | 48 points |
 | Dimming of a covered pane | slight, and no stronger for being deeper in the stack |
 | Navigation list width | 200 points |
-| List width | wider than the first build's 300, and set by dragging |
+| List width | 380 points, in a range of 260 to 520, set by dragging |
+| Pull request page width | 760 to 1,040 points |
+| Settings section width | 560 to 720 points |
+| Thread width | 420 points |
+| Diff width | at least 720 points of code, and no greatest |
+| Drop of an unhooked pane | 10 points |
+| Snap back to hooked | within 8 points of flush |
 
 ## What these replaced
 
@@ -103,6 +138,11 @@ The first build of the experiment, on the same day, did these. Each is supersede
 - Lower panes giving way oldest first. They give way together, in proportion.
 - A back button in a pane's own header. Releasing the selection closes the pane.
 - Settings as a separate window, opened from its row.
+- Every pane drawn lifted, stepped down with a round corner and a shadow, whether or not it covered anything.
+- Sheets that ran to the window's trailing edge whatever their view's width.
+- A list with no greatest width.
+- Two rules for the driving edge, one for a pane that fills and one for a pane with a fixed width.
+- A navigation list with no border.
 
 ## Still open
 
@@ -110,4 +150,5 @@ The first build of the experiment, on the same day, did these. Each is supersede
 - Folders in favorites, one level deep, in manual order.
 - The numbers in the function that makes lower panes give way, and whether proportion is the right rule once it is felt.
 - What, if anything, dead space is for.
+- The numbers in each view's range.
 - Whether these principles replace the window as it draws with the experiment off.

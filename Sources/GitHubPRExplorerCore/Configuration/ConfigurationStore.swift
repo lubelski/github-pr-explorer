@@ -39,31 +39,11 @@ public struct ConfigurationProblem: Sendable, Hashable, CustomStringConvertible,
     }
 }
 
-/// Where a layout in the library came from.
-public enum LayoutSource: Sendable, Hashable {
-    /// Ships with the app and cannot be changed. Duplicate it to edit.
-    case builtIn
-    /// A file in the configuration folder, relative to it, such as `layouts/mine.json`.
-    /// `overridesBuiltIn` is true when its id is a built-in layout's, which it replaces.
-    case file(String, overridesBuiltIn: Bool)
-
-    public var file: String? {
-        if case .file(let path, _) = self { return path }
-        return nil
-    }
-}
-
-public struct LayoutEntry: Sendable, Hashable, Identifiable {
-    public var layout: PageLayout
-    public var source: LayoutSource
-    public var id: String { layout.id }
-}
-
 /// Everything the configuration folder says, as one value, and what is wrong with it.
 public struct ConfigurationSnapshot: Sendable, Hashable {
     public var settings: ConfigurationSettings
-    /// Built-in layouts first, in their order, each replaced by a file with its id, then the
-    /// person's own layouts by name.
+    /// Every layout, by name. The layouts that ship with the app are among them like any
+    /// other. See `ConfigurationStore+Layouts.swift`.
     public var layouts: [LayoutEntry]
     /// From `shorthands.json`. None when the file is missing.
     public var shorthands: Shorthands
@@ -86,10 +66,12 @@ public struct ConfigurationSnapshot: Sendable, Hashable {
     /// A filter by id, Everything included.
     public func filter(id: String) -> SavedFilter? { filters.first { $0.id == id } }
 
-    /// The built-in layouts and nothing else, as before there is a folder.
+    /// The default layouts and nothing else, as before there is a folder.
     public static var builtIn: ConfigurationSnapshot {
         let library = LayoutLibrary.builtIn()
-        return ConfigurationSnapshot(layouts: library.layouts.map { LayoutEntry(layout: $0, source: .builtIn) },
+        return ConfigurationSnapshot(layouts: ConfigurationStore.sortedByName(library.layouts.map {
+                                         LayoutEntry(layout: $0, file: ConfigurationStore.layoutFile(id: $0.id), isWritten: false)
+                                     }),
                                      problems: library.problems.map { ConfigurationProblem($0, file: "built in: \($0.fileName)", lastGoodInUse: false) })
     }
 
@@ -100,7 +82,8 @@ public struct ConfigurationSnapshot: Sendable, Hashable {
                           .map { LayoutFileError(fileName: $0.file, path: $0.path, problem: $0.problem + ($0.consequence.isEmpty ? "" : " " + $0.consequence)) })
     }
 
-    /// The layout pages open with: the default, or Decision first when no layout has its id.
+    /// The layout pages open with: the default, or another when no layout has its id (see
+    /// `LayoutLibrary.layout(id:)`).
     public var defaultLayout: PageLayout { library.layout(id: settings.defaultLayout) }
 
     public func entry(id: String) -> LayoutEntry? { layouts.first { $0.id == id } }
@@ -144,7 +127,8 @@ public final class ConfigurationStore {
     private var lastGoodShorthands: ShorthandsFile?
     private var lastGoodSavedFilters: SavedFilterFile?
     private var lastGoodLayouts: [String: PageLayout] = [:]
-    private let builtIn = LayoutLibrary.builtIn()
+    /// The layouts that ship with the app, as the package's files give them.
+    let builtIn = LayoutLibrary.builtIn()
 
     public init(folder: URL, gitPath: String = ConfigurationHistory.defaultGitPath, commitDate: (() -> Date)? = nil) {
         self.folder = folder
@@ -161,10 +145,11 @@ public final class ConfigurationStore {
 
     // MARK: Loading
 
-    /// Makes the folder if it is not there: `settings.json` with the defaults, an empty
-    /// `layouts/`, the README, and the history's first version, recorded as made by `author`.
-    /// Then reads it, recording any change made on disk since the last version as "edited on
-    /// disk". Copies of the built-in layouts are not written: Duplicate to Edit makes one.
+    /// Makes the folder if it is not there: `settings.json` with the defaults, the default
+    /// layouts in `layouts/`, the README, and the history's first version, recorded as made by
+    /// `author`. Then reads it, recording any change made on disk since the last version as
+    /// "edited on disk". A folder made before the default layouts were files is not given them
+    /// here: see `ConfigurationStore+Layouts.swift`.
     @discardableResult
     public func prepare(author: ChangeAuthor) throws(ConfigurationError) -> ConfigurationSnapshot {
         let manager = FileManager.default
@@ -187,6 +172,10 @@ public final class ConfigurationStore {
             // defaults, and gets one with the first change to them.
             if isNew, !manager.fileExists(atPath: savedFiltersURL.path) {
                 try SavedFilterFile.defaults.encoded().write(to: savedFiltersURL, options: .atomic)
+            }
+            // A new folder starts with the default layouts as ordinary files.
+            if isNew {
+                try writeDefaultLayoutFiles()
             }
         } catch {
             throw ConfigurationError("Could not create the configuration folder at \(folder.path): \(error.localizedDescription)")
@@ -288,22 +277,17 @@ public final class ConfigurationStore {
         }
         lastGoodLayouts = lastGoodLayouts.filter { names.contains(String($0.key.dropFirst(Self.layoutsFolderName.count + 1))) }
 
-        // Built-ins in order, each replaced by a file with its id, then the rest by name.
-        var entries: [LayoutEntry] = builtIn.layouts.map { builtInLayout in
-            if let (file, layout) = fileLayouts.first(where: { $0.value.id == builtInLayout.id }) {
-                return LayoutEntry(layout: layout, source: .file(file, overridesBuiltIn: true))
-            }
-            return LayoutEntry(layout: builtInLayout, source: .builtIn)
-        }
-        let builtInIDs = Set(builtIn.layouts.map(\.id))
-        entries += fileLayouts.filter { !builtInIDs.contains($0.value.id) }
-            .sorted { ($0.value.name.localizedLowercase, $0.key) < ($1.value.name.localizedLowercase, $1.key) }
-            .map { LayoutEntry(layout: $0.value, source: .file($0.key, overridesBuiltIn: false)) }
+        // Every layout file, and in a folder from before the default layouts were files, the
+        // defaults it has not written yet. By name.
+        let entries = layoutEntries(fileLayouts)
 
-        if !entries.contains(where: { $0.id == settings.defaultLayout }) {
+        // With no layouts at all, pages use the copy of Decision first compiled into the app,
+        // and Settings says so. That is not a problem with settings.json.
+        if !entries.isEmpty, !entries.contains(where: { $0.id == settings.defaultLayout }) {
+            let used = LayoutLibrary(layouts: entries.map(\.layout), problems: []).layout(id: settings.defaultLayout)
             problems.append(ConfigurationProblem(
                 file: ConfigurationSettings.fileName, path: "defaultLayout",
-                problem: "no layout has the id \"\(settings.defaultLayout)\", so Decision first is used instead. Layouts: \(entries.map(\.id).joined(separator: ", ")).",
+                problem: "no layout has the id \"\(settings.defaultLayout)\", so \(used.name) is used instead. Layouts: \(entries.map(\.id).joined(separator: ", ")).",
                 refusesFile: false))
         }
 
@@ -503,58 +487,6 @@ public final class ConfigurationStore {
         reload(committingAs: author, summary: summary)
     }
 
-    /// Writes a copy of a layout to `layouts/<newID>.json`, for editing. The copy is named after
-    /// the original with " copy", unless a name is given.
-    @discardableResult
-    public func duplicateLayout(id: String, as newID: String? = nil, name: String? = nil, author: ChangeAuthor) throws(ConfigurationError) -> LayoutEntry {
-        try prepare(author: author)
-        guard let original = snapshot.entry(id: id) else {
-            throw ConfigurationError("No layout has the id \"\(id)\". Layouts: \(snapshot.layouts.map(\.id).joined(separator: ", ")).")
-        }
-        let chosen = newID ?? freeID(for: "\(id)-copy")
-        guard PageLayout.isValidID(chosen) else {
-            throw ConfigurationError("\"\(chosen)\" cannot be a layout id. Use lowercase letters, digits and hyphens, such as \"my-layout\".")
-        }
-        let file = Self.layoutFile(id: chosen)
-        if snapshot.layouts.contains(where: { $0.id == chosen }) || FileManager.default.fileExists(atPath: url(for: file).path) {
-            throw ConfigurationError("A layout with the id \"\(chosen)\" already exists. Pick another id.")
-        }
-        var copy = original.layout
-        copy.id = chosen
-        copy.name = name ?? "\(original.layout.name) copy"
-        let data: Data
-        do { data = try copy.encoded() + Data([0x0A]) } catch { throw ConfigurationError("Could not encode the layout: \(error)") }
-        try write(data, to: file)
-        reload(committingAs: author, summary: "Duplicated \(original.layout.name) to \(file)")
-        return snapshot.entry(id: chosen) ?? LayoutEntry(layout: copy, source: .file(file, overridesBuiltIn: false))
-    }
-
-    private func freeID(for base: String) -> String {
-        var candidate = base
-        var number = 2
-        while snapshot.layouts.contains(where: { $0.id == candidate })
-            || FileManager.default.fileExists(atPath: url(for: Self.layoutFile(id: candidate)).path) {
-            candidate = "\(base)-\(number)"
-            number += 1
-        }
-        return candidate
-    }
-
-    /// Deletes one of the person's layout files. A built-in layout cannot be deleted. The file
-    /// stays in History and can be restored.
-    public func deleteLayout(file: String, author: ChangeAuthor) throws(ConfigurationError) {
-        guard file.hasPrefix(Self.layoutsFolderName + "/"), file.hasSuffix(".json"), !file.contains("..") else {
-            throw ConfigurationError("\(file) is not a layout file.")
-        }
-        let name = snapshot.layouts.first { $0.source.file == file }?.layout.name
-        do {
-            try FileManager.default.removeItem(at: url(for: file))
-        } catch {
-            throw ConfigurationError("Could not delete \(file): \(error.localizedDescription)")
-        }
-        reload(committingAs: author, summary: "Deleted \(name.map { "the layout \($0), " } ?? "")\(file)")
-    }
-
     // MARK: History
 
     /// The versions, newest first.
@@ -609,13 +541,11 @@ public final class ConfigurationStore {
 }
 
 extension LayoutLibrary {
-    /// A library of layouts already read, such as the configuration folder's.
+    /// A library of layouts already read, such as the configuration folder's. When there are
+    /// none, it holds the copy of Decision first compiled into the app, so a page always has a
+    /// layout.
     public init(layouts: [PageLayout], problems: [LayoutFileError]) {
-        var layouts = layouts
-        if !layouts.contains(where: { $0.id == Self.fallbackID }) {
-            layouts.insert(.decisionFirst, at: 0)
-        }
-        self.layouts = layouts
+        self.layouts = layouts.isEmpty ? [.decisionFirst] : layouts
         self.problems = problems
     }
 }

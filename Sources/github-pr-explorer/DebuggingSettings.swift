@@ -71,8 +71,8 @@ struct DiagnosticsReport {
         let world = context.world
         let snapshot = configuration.snapshot
         func count(_ state: PullRequestState) -> Int { world.pullRequests.count { $0.state == state } }
-        let builtIn = snapshot.layouts.count { $0.source == .builtIn }
-        let fromFiles = snapshot.layouts.count - builtIn
+        let notWritten = snapshot.layouts.count { !$0.isWritten }
+        let fromFiles = snapshot.layouts.count - notWritten
         let history: String = if let problem = configuration.historyProblem {
             "Not working: \(problem)"
         } else {
@@ -96,7 +96,7 @@ struct DiagnosticsReport {
                 Row(label: "Folder", value: configuration.displayPath),
                 Row(label: "Watching for changes", value: configuration.isWatching ? "Yes" : "No"),
                 Row(label: "History", value: history),
-                Row(label: "Layouts", value: "\(builtIn) built in, \(fromFiles) from files"),
+                Row(label: "Layouts", value: notWritten == 0 ? "\(fromFiles) from files" : "\(fromFiles) from files, \(notWritten) defaults not written yet"),
                 Row(label: "Default layout", value: snapshot.defaultLayout.id),
                 Row(label: "Files with problems", value: snapshot.problems.isEmpty ? "None" : snapshot.problems.map(\.file).joined(separator: ", ")),
             ]),

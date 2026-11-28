@@ -29,7 +29,7 @@ import Testing
         try config.store.prepare(author: .app)
         result = run("config", "validate")
         #expect(result.exitCode == 0)
-        #expect(result.output == "ok\tsettings.json\nok\tsaved-filters.json\n")
+        #expect(result.output == "ok\tsettings.json\nok\tsaved-filters.json\nok\tlayouts/decision-first.json\nok\tlayouts/tabbed.json\n")
 
         try config.write(myLayout, to: "layouts/mine.json")
         try config.write(#"{"formatVersion": 1, "id": "broken", "name": "B", "tabs": []}"#, to: "layouts/broken.json")
@@ -39,7 +39,9 @@ import Testing
             ok\tsettings.json
             ok\tsaved-filters.json
             invalid\tlayouts/broken.json, at tabs: a layout needs at least one tab. It is not in use.
+            ok\tlayouts/decision-first.json
             ok\tlayouts/mine.json
+            ok\tlayouts/tabbed.json
 
             """)
         #expect(result.errorOutput == "1 problem found.\n")
@@ -59,7 +61,7 @@ import Testing
 
         result = run("config", "show")
         #expect(result.output.contains("  appearance                dark\n"))
-        #expect(result.output.contains("  tabbed\tTabbed\tbuilt in\tdefault\n"))
+        #expect(result.output.contains("  tabbed\tTabbed\tlayouts/tabbed.json\tdefault\n"))
 
         result = run("config", "show", "--json")
         let report = try GitHubPRExplorerJSON.decoder().decode(ControlCommand.ConfigurationReport.self, from: Data(result.output.utf8))
@@ -99,7 +101,7 @@ import Testing
 
     @Test func layoutsListShowAndDuplicate() throws {
         var result = run("layouts", "list")
-        #expect(result.output == "decision-first\tDecision first\tbuilt in\tdefault\ntabbed\tTabbed\tbuilt in\n")
+        #expect(result.output == "decision-first\tDecision first\tlayouts/decision-first.json\tdefault\ntabbed\tTabbed\tlayouts/tabbed.json\n")
         #expect(!config.store.exists)
 
         result = run("layouts", "show", "tabbed")
@@ -114,10 +116,10 @@ import Testing
         result = run("layouts", "list")
         #expect(result.output.contains("review\tReview\tlayouts/review.json\n"))
         #expect(run("layouts", "duplicate", "tabbed", "review").exitCode == 1)
-        #expect(run("layouts", "duplicate", "tabbed").exitCode == 2)
+        #expect(run("layouts", "duplicate").exitCode == 2)
         let latest = try #require(try config.versions().first)
         #expect(latest.author == "ctl")
-        #expect(latest.summary == "Duplicated Tabbed to layouts/review.json")
+        #expect(latest.summary == "Duplicated Tabbed as Review")
     }
 
     @Test(arguments: [["config", "--help"], ["layouts", "--help"], ["config", "set", "--help"]])

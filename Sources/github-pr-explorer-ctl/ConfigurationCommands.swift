@@ -39,14 +39,21 @@ extension ControlCommand {
         \(name) layouts <command> [--config <folder>]
 
         Commands:
-          layouts list                          One line per layout: id, name, where it comes from,
+          layouts list [--json]                 One line per layout, by name: id, name, file,
                                                 and "default" for the default.
           layouts show <id> [--json]            A layout's tabs, columns and blocks, or its JSON.
-          layouts duplicate <id> <new-id> [--name <name>]
-                                                Copy a layout to layouts/<new-id>.json to edit it.
+          layouts rename <id> <name>            Give a layout a new name. Its id and file stay.
+          layouts duplicate <id> [<new-id>] [--name <name>]
+                                                Copy a layout to layouts/<new-id>.json.
+          layouts delete <id>                   Delete a layout. History keeps it. When it was the
+                                                default, the first layout left becomes the default.
+          layouts set-default <id>              Pull request pages open with this layout.
+          layouts restore-defaults [--dry-run]  Add back the layouts that ship with the app,
+                                                decision-first and tabbed. Nothing is overwritten:
+                                                a changed one is kept under a new id and name.
 
-        The built-in layouts are decision-first and tabbed. A file in layouts/ with a built-in
-        layout's id replaces it.
+        No layout is special. The ones that ship with the app are where a folder starts, and
+        can be changed and deleted like any other.
         """
 
     /// Takes `--config <folder>` out of the arguments, wherever it is.
@@ -166,10 +173,14 @@ extension ControlCommand {
         struct Layout: Codable {
             var id: String
             var name: String
-            /// "built in", or the file it was read from.
-            var source: String
-            var overridesBuiltIn: Bool
+            /// `layouts/<id>.json`, relative to the folder.
+            var file: String
+            /// False for a default layout a folder made before the defaults were files has not
+            /// written yet. It is in use all the same.
+            var isWritten: Bool
             var isDefault: Bool
+            /// "1 tab, 7 blocks".
+            var shape: String
         }
         var folder: String
         var folderExists: Bool
@@ -186,12 +197,7 @@ extension ControlCommand {
         let defaultID = snapshot.defaultLayout.id
         return ConfigurationReport(
             folder: store.folder.path, folderExists: store.exists, settings: snapshot.settings,
-            layouts: snapshot.layouts.map { entry in
-                var overrides = false
-                if case .file(_, let flag) = entry.source { overrides = flag }
-                return .init(id: entry.id, name: entry.layout.name, source: entry.source.file ?? "built in",
-                             overridesBuiltIn: overrides, isDefault: entry.id == defaultID)
-            },
+            layouts: layoutReports(snapshot, defaultID: defaultID),
             shorthands: ShorthandsReport(snapshot.shorthands),
             savedFilters: snapshot.filters,
             problems: snapshot.problems)
@@ -222,9 +228,9 @@ extension ControlCommand {
             text += "  \(saved.id)\t\(saved.name)\t\(saved.isEverything ? "fixed" : saved.showsAsTab ? "tab" : "hidden")\t\(saved.summary)\n"
         }
         text += "\nLayouts\n"
+        if report.layouts.isEmpty { text += "  none: pages use the copy of Decision first in the app\n" }
         for layout in report.layouts {
-            let source = layout.overridesBuiltIn ? "\(layout.source), replaces the built-in" : layout.source
-            text += "  \(layout.id)\t\(layout.name)\t\(source)\(layout.isDefault ? "\tdefault" : "")\n"
+            text += "  " + layoutLine(layout)
         }
         text += "\nShorthands (shorthands.json)\n"
         let shorthands = (store.exists ? store.snapshot : .builtIn).shorthands
@@ -279,23 +285,33 @@ extension ControlCommand {
         switch command {
         case "list":
             let report = report(store)
-            return .success(report.layouts.map { layout in
-                let source = layout.overridesBuiltIn ? "\(layout.source) (replaces the built-in)" : layout.source
-                return "\(layout.id)\t\(layout.name)\t\(source)\(layout.isDefault ? "\tdefault" : "")\n"
-            }.joined())
+            if rest.contains("--json") { return encodeJSON(report.layouts) }
+            if report.layouts.isEmpty {
+                return .success("No layouts. Pages use the copy of Decision first in the app. `\(Self.name) layouts restore-defaults` adds the defaults back.\n")
+            }
+            return .success(report.layouts.map(layoutLine).joined())
         case "show":
             let json = rest.contains("--json")
             rest.removeAll { $0 == "--json" }
             guard rest.count == 1 else { return .failure("layouts show needs one layout id, such as `layouts show tabbed`.\n", exitCode: 2) }
             let snapshot = store.exists ? store.reload() : .builtIn
             guard let entry = snapshot.entry(id: rest[0]) else {
-                return .failure("No layout has the id \"\(rest[0])\". Layouts: \(snapshot.layouts.map(\.id).joined(separator: ", ")).\n")
+                return .failure(noLayout(rest[0], snapshot))
             }
             if json {
                 guard let data = try? entry.layout.encoded() else { return .failure("Could not encode the layout.\n") }
                 return .success(String(decoding: data, as: UTF8.self) + "\n")
             }
-            return .success(layoutText(entry))
+            return .success(layoutText(entry, isDefault: entry.id == snapshot.defaultLayout.id))
+        case "rename":
+            guard rest.count == 2 else {
+                return .failure("layouts rename needs a layout id and a name, such as `layouts rename tabbed \"Review\"`.\n", exitCode: 2)
+            }
+            do throws(ConfigurationError) {
+                return .success(try store.renameLayout(id: rest[0], to: rest[1], author: .commandLine) + ".\n" + historyWarning(store))
+            } catch {
+                return .failure(error.message + "\n")
+            }
         case "duplicate":
             var name: String?
             if let index = rest.firstIndex(of: "--name") {
@@ -303,13 +319,40 @@ extension ControlCommand {
                 name = rest[index + 1]
                 rest.removeSubrange(index...index + 1)
             }
-            guard rest.count == 2 else {
-                return .failure("layouts duplicate needs a layout id and a new id, such as `layouts duplicate tabbed my-tabbed`.\n", exitCode: 2)
+            guard (1...2).contains(rest.count) else {
+                return .failure("layouts duplicate needs a layout id, and optionally a new id, such as `layouts duplicate tabbed my-tabbed`.\n", exitCode: 2)
             }
             do throws(ConfigurationError) {
-                let entry = try store.duplicateLayout(id: rest[0], as: rest[1], name: name, author: .commandLine)
-                let file = entry.source.file ?? ConfigurationStore.layoutFile(id: rest[1])
-                return .success("Wrote \(store.url(for: file).path)\nas \"\(entry.layout.name)\". Edit it, then run `\(Self.name) config validate`.\n" + historyWarning(store))
+                let entry = try store.duplicateLayout(id: rest[0], as: rest.count == 2 ? rest[1] : nil, name: name, author: .commandLine)
+                return .success("Wrote \(store.url(for: entry.file).path)\nas \"\(entry.layout.name)\". Edit it, then run `\(Self.name) config validate`.\n" + historyWarning(store))
+            } catch {
+                return .failure(error.message + "\n")
+            }
+        case "delete":
+            guard rest.count == 1 else { return .failure("layouts delete needs one layout id, such as `layouts delete tabbed`.\n", exitCode: 2) }
+            do throws(ConfigurationError) {
+                return .success(try store.deleteLayout(id: rest[0], author: .commandLine) + ". History keeps it.\n" + historyWarning(store))
+            } catch {
+                return .failure(error.message + "\n")
+            }
+        case "set-default":
+            guard rest.count == 1 else { return .failure("layouts set-default needs one layout id, such as `layouts set-default tabbed`.\n", exitCode: 2) }
+            do throws(ConfigurationError) {
+                return .success(try store.set(key: "defaultLayout", value: rest[0], author: .commandLine) + ".\n" + historyWarning(store))
+            } catch {
+                return .failure(error.message + "\n")
+            }
+        case "restore-defaults":
+            let dryRun = rest.contains("--dry-run")
+            rest.removeAll { $0 == "--dry-run" }
+            guard rest.isEmpty else { return .failure("layouts restore-defaults takes only --dry-run.\n", exitCode: 2) }
+            if dryRun {
+                if store.exists { store.reload() } else { return .success("No configuration folder yet. It starts with the default layouts.\n") }
+                return .success(restoreText(store.defaultLayoutsRestorePlan()))
+            }
+            do throws(ConfigurationError) {
+                let plan = try store.restoreDefaultLayouts(author: .commandLine)
+                return .success(plan.summary + ".\n" + restoreText(plan) + historyWarning(store))
             } catch {
                 return .failure(error.message + "\n")
             }
@@ -318,13 +361,32 @@ extension ControlCommand {
         }
     }
 
-    static func layoutText(_ entry: LayoutEntry) -> String {
-        let layout = entry.layout
-        var text = "\(layout.id)  \(layout.name)\n"
-        switch entry.source {
-        case .builtIn: text += "Built in. Duplicate it to edit.\n"
-        case .file(let file, let overrides): text += "From \(file)\(overrides ? ", replacing the built-in layout" : "").\n"
+    static func layoutReports(_ snapshot: ConfigurationSnapshot, defaultID: String) -> [ConfigurationReport.Layout] {
+        snapshot.layouts.map { entry in
+            .init(id: entry.id, name: entry.layout.name, file: entry.file, isWritten: entry.isWritten,
+                  isDefault: entry.id == defaultID, shape: entry.shape)
         }
+    }
+
+    static func layoutLine(_ layout: ConfigurationReport.Layout) -> String {
+        "\(layout.id)\t\(layout.name)\t\(layout.file)\(layout.isDefault ? "\tdefault" : "")\n"
+    }
+
+    static func noLayout(_ id: String, _ snapshot: ConfigurationSnapshot) -> String {
+        let ids = snapshot.layouts.map(\.id)
+        return "No layout has the id \"\(id)\". Layouts: \(ids.isEmpty ? "none" : ids.joined(separator: ", ")).\n"
+    }
+
+    static func restoreText(_ plan: DefaultLayoutsRestore) -> String {
+        var text = plan.lines.map { "  \($0)\n" }.joined()
+        if let id = plan.newDefaultLayout { text += "  The default layout setting follows the changed one to \(id).\n" }
+        return text
+    }
+
+    static func layoutText(_ entry: LayoutEntry, isDefault: Bool = false) -> String {
+        let layout = entry.layout
+        var text = "\(layout.id)  \(layout.name)\(isDefault ? "  (default)" : "")\n"
+        text += "\(entry.file)\(entry.isWritten ? "" : ", not written yet: it ships with the app, and the first change to a layout writes it").\n"
         for tab in layout.tabs {
             text += "\nTab \"\(tab.name)\"\n"
             if tab.columns.isEmpty { text += "  (no columns)\n" }

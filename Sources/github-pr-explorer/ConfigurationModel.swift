@@ -181,8 +181,19 @@ final class ConfigurationModel {
         change { try store.duplicateLayout(id: id, author: .settingsWindow) }
     }
 
-    func delete(file: String) {
-        change { try store.deleteLayout(file: file, author: .settingsWindow) }
+    func renameLayout(_ id: String, to name: String) {
+        change { try store.renameLayout(id: id, to: name, author: .settingsWindow) }
+    }
+
+    func deleteLayout(_ id: String) {
+        change { try store.deleteLayout(id: id, author: .settingsWindow) }
+    }
+
+    /// What Restore Default Layouts would do, for the question it asks first.
+    var defaultLayoutsRestorePlan: DefaultLayoutsRestore { store.defaultLayoutsRestorePlan() }
+
+    func restoreDefaultLayouts() {
+        change { try store.restoreDefaultLayouts(author: .settingsWindow) }
     }
 
     func restore(_ version: ConfigurationVersion, file: String? = nil) {

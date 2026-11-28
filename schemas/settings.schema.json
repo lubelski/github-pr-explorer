@@ -23,7 +23,7 @@
       "default": "system"
     },
     "defaultLayout": {
-      "description": "The id of the layout every pull request page opens with: a built-in layout (decision-first, tabbed) or the id of a file in layouts/. When no layout has this id, Decision first is used and the problem is reported. The layout menu in the window changes the open window only. Default: decision-first.",
+      "description": "The id of the layout every pull request page opens with: the id of a file in layouts/, such as decision-first or tabbed. When no layout has this id, Decision first is used, or else the first layout by name, and the problem is reported. With no layouts at all, a copy of Decision first kept in the app is used. The layout menu in the window changes the open window only. Default: decision-first.",
       "type": "string",
       "minLength": 1,
       "default": "decision-first"

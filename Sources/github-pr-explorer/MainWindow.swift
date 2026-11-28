@@ -134,6 +134,10 @@ struct ListResizeHandle: View {
 
 struct PullRequestList: View {
     @Bindable var model: AppModel
+    /// The pane stack's list (the `paneStackWindow` experiment) has no tab row: it is titled
+    /// with its saved filter's name, beside the group by and filter buttons. Nil is the list
+    /// as it has always been, with its tabs.
+    var title: String?
     @Environment(\.isRenderingPreview) private var rendering
     @FocusState private var searchFocused: Bool
     /// The Set Shorthand popover, when a row's right-click menu asked for it.
@@ -148,7 +152,16 @@ struct PullRequestList: View {
                 .padding(.bottom, 8)
 
             HStack(spacing: 4) {
-                SavedFilterTabBar(model: model)
+                if let title {
+                    Text(title)
+                        .font(.system(size: 13, weight: .semibold))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityAddTraits(.isHeader)
+                } else {
+                    SavedFilterTabBar(model: model)
+                }
                 ListGroupingMenu(model: model)
                 FilterButton(model: model)
             }

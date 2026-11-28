@@ -14,6 +14,8 @@ struct GitHubPRExplorerApp: App {
     @State private var configuration: ConfigurationModel
     @State private var updater: AppUpdater
     @State private var sync: SyncModel
+    /// The window's stack of panes, for the `paneStackWindow` experiment.
+    @State private var navigator: PaneStackNavigator
 
     init() {
         let model = AppModel(
@@ -25,6 +27,7 @@ struct GitHubPRExplorerApp: App {
         let configuration = ConfigurationModel(store: ConfigurationStore(folder: ConfigurationStore.defaultFolder))
         let updater = AppUpdater()
         let sync = SyncModel(app: model)
+        let navigator = PaneStackNavigator(model: model, windowState: .standard)
         // Opening a pull request asks the sync to fetch it sooner. It is never a fetch.
         model.onSelect = { [weak sync] id in sync?.requestSooner(id) }
         model.onSyncNow = { [weak sync] in sync?.syncNow() }
@@ -49,11 +52,22 @@ struct GitHubPRExplorerApp: App {
         _configuration = State(initialValue: configuration)
         _updater = State(initialValue: updater)
         _sync = State(initialValue: sync)
+        _navigator = State(initialValue: navigator)
+    }
+
+    /// The window as it has always been, or with the `paneStackWindow` experiment on, one
+    /// stack of panes over a navigation list.
+    @ViewBuilder private var mainWindow: some View {
+        if model.usesPaneStack {
+            PaneStackWindowView(model: model, navigator: navigator, updater: updater)
+        } else {
+            MainWindowView(model: model, updater: updater)
+        }
     }
 
     var body: some Scene {
         Window(AppName.display, id: "main") {
-            MainWindowView(model: model, updater: updater)
+            mainWindow
                 .environment(\.hidesBotEventsInActivity, model.hidesBotEventsInActivity)
                 // Set Shorthand on a row of the list writes the same file Settings does.
                 .environment(\.shorthandWriter, ShorthandWriter { [configuration] kind, target, text in
@@ -78,10 +92,13 @@ struct GitHubPRExplorerApp: App {
                 }
             }
             CommandGroup(after: .sidebar) {
-                Button(model.showsList ? "Hide Pull Request List" : "Show Pull Request List") {
-                    withAnimation(.snappy) { model.showsList.toggle() }
+                // The pane stack has no list to hide: the list is not toggled any more.
+                if !model.usesPaneStack {
+                    Button(model.showsList ? "Hide Pull Request List" : "Show Pull Request List") {
+                        withAnimation(.snappy) { model.showsList.toggle() }
+                    }
+                    .keyboardShortcut("s", modifiers: [.control, .command])
                 }
-                .keyboardShortcut("s", modifiers: [.control, .command])
                 Divider()
                 LayoutEditMenuItems(model: model, withShortcut: true)
             }

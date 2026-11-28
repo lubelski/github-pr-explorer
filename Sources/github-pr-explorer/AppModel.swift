@@ -95,6 +95,12 @@ final class AppModel {
     /// temporary folder. Without one, Save does nothing.
     @ObservationIgnored var layoutWriter: (any LayoutWriter)?
 
+    /// The `paneStackWindow` experiment: the window is one stack of panes over a navigation
+    /// list, drawn by `PaneStackWindowView`. Off by default, and then the window is as it was.
+    /// Turning it on or off swaps the remembered window state, so each mode keeps its own: the
+    /// list's choices made in one never change the other's. See `switchWindowState`.
+    private(set) var usesPaneStack = false
+
     /// The saved filter the list shows, by id. Choosing one drops a filter applied on the tab
     /// before, and a saved filter with a grouping sets the list's grouping. Remembered across
     /// launches as window state.
@@ -152,13 +158,13 @@ final class AppModel {
         self.build = build
         self.windowState = windowState
         self.layoutID = LayoutLibrary.fallbackID
-        self.selectedFilterID = Self.rememberedFilterID(windowState)
+        self.selectedFilterID = Self.rememberedFilterID(windowState, prefix: WindowState.mainPrefix)
         // A value saved by the one-level grouping, such as `repository`, reads as that level.
-        self.listGrouping = windowState?.string(forKey: WindowState.listGrouping).map(ListGrouping.init(storedValue:)) ?? .standard
-        self.closedGroups = Set(windowState?.stringArray(forKey: WindowState.closedGroups) ?? [])
-        let width = windowState?.double(forKey: WindowState.listWidth) ?? 0
+        self.listGrouping = windowState?.string(forKey: WindowState.mainPrefix + WindowState.listGrouping).map(ListGrouping.init(storedValue:)) ?? .standard
+        self.closedGroups = Set(windowState?.stringArray(forKey: WindowState.mainPrefix + WindowState.closedGroups) ?? [])
+        let width = windowState?.double(forKey: WindowState.mainPrefix + WindowState.listWidth) ?? 0
         self.listWidth = width > 0 ? Self.clampedListWidth(width) : Self.defaultListWidth
-        self.rememberedSelection = windowState?.string(forKey: WindowState.selection).flatMap(ListSelection.init(storedValue:))
+        self.rememberedSelection = windowState?.string(forKey: WindowState.mainPrefix + WindowState.selection).flatMap(ListSelection.init(storedValue:))
         let fallback = selection.flatMap { index.pullRequest($0)?.id } ?? index.allPullRequests.first { $0.state == .open }?.id
         self.listSelection = fallback.map(ListSelection.pullRequest)
         restoreRememberedSelection()
@@ -301,30 +307,39 @@ final class AppModel {
 
     func resetListWidth() {
         listWidth = Self.defaultListWidth
-        windowState?.removeObject(forKey: WindowState.listWidth)
+        windowState?.removeObject(forKey: windowStatePrefix + WindowState.listWidth)
     }
 
     /// Window state, not configuration: where the window was left, kept in `UserDefaults`.
     /// Settings that change what the app does belong in the configuration folder instead.
-    private enum WindowState {
+    ///
+    /// Each key is a prefix and a name. The window as it has always been uses `MainWindow.`,
+    /// so its keys are the ones it always had. The `paneStackWindow` experiment uses
+    /// `PaneStackWindow.`, so the two modes never change each other's state.
+    enum WindowState {
+        static let mainPrefix = "MainWindow."
+        static let paneStackPrefix = "PaneStackWindow."
         /// Where the three fixed views kept their choice before saved filters. Read once, so
         /// the list opens where it was left.
-        static let listView = "MainWindow.listView"
-        static let selectedFilter = "MainWindow.selectedFilter"
-        static let listWidth = "MainWindow.listWidth"
-        static let listGrouping = "MainWindow.listGrouping"
+        static let listView = "listView"
+        static let selectedFilter = "selectedFilter"
+        static let listWidth = "listWidth"
+        static let listGrouping = "listGrouping"
         /// The key the one-level grouping used for its collapsed sections. Their ids are the
         /// tree's ids for the same rows, so the set is kept under its old name.
-        static let closedGroups = "MainWindow.collapsedSections"
-        static let selection = "MainWindow.selection"
+        static let closedGroups = "collapsedSections"
+        static let selection = "selection"
     }
+
+    /// The prefix of the window state keys in use: `MainWindow.` unless the pane stack is on.
+    @ObservationIgnored private var windowStatePrefix = WindowState.mainPrefix
 
     /// The saved filter chosen at the last launch. Before saved filters, the list kept one of
     /// three fixed views, which are now Everything and the two default saved filters. With
     /// nothing remembered, the list opens on Everything.
-    private static func rememberedFilterID(_ windowState: UserDefaults?) -> String {
-        if let id = windowState?.string(forKey: WindowState.selectedFilter) { return id }
-        switch windowState?.string(forKey: WindowState.listView) {
+    private static func rememberedFilterID(_ windowState: UserDefaults?, prefix: String) -> String {
+        if let id = windowState?.string(forKey: prefix + WindowState.selectedFilter) { return id }
+        switch windowState?.string(forKey: prefix + WindowState.listView) {
         case "needsMyReview": return SavedFilter.needsMyReview.id
         case "mine": return SavedFilter.mine.id
         default: return SavedFilter.everythingID
@@ -332,7 +347,33 @@ final class AppModel {
     }
 
     private func remember(_ value: Any?, for key: String) {
+        let key = windowStatePrefix + key
         if let value { windowState?.set(value, forKey: key) } else { windowState?.removeObject(forKey: key) }
+    }
+
+    /// Turns the pane stack on or off, from `settings.json`. The window state of the mode left
+    /// is kept where it is, and the other mode's is read back: the chosen saved filter, the
+    /// grouping, the closed rows, the selection and the list's width. With the pane stack on,
+    /// nothing is selected until the stack opens a pull request.
+    func setUsesPaneStack(_ on: Bool) {
+        guard on != usesPaneStack else { return }
+        usesPaneStack = on
+        switchWindowState(to: on ? WindowState.paneStackPrefix : WindowState.mainPrefix)
+    }
+
+    private func switchWindowState(to prefix: String) {
+        windowStatePrefix = prefix
+        let stored = windowState
+        selectedFilterID = Self.rememberedFilterID(stored, prefix: prefix)
+        appliedFilter = nil
+        listGrouping = stored?.string(forKey: prefix + WindowState.listGrouping).map(ListGrouping.init(storedValue:)) ?? .standard
+        closedGroups = Set(stored?.stringArray(forKey: prefix + WindowState.closedGroups) ?? [])
+        let width = stored?.double(forKey: prefix + WindowState.listWidth) ?? 0
+        listWidth = width > 0 ? Self.clampedListWidth(width) : Self.defaultListWidth
+        rememberedSelection = stored?.string(forKey: prefix + WindowState.selection).flatMap(ListSelection.init(storedValue:))
+        let fallback = usesPaneStack ? nil : index.allPullRequests.first { $0.state == .open }.map { ListSelection.pullRequest($0.id) }
+        listSelection = fallback
+        restoreRememberedSelection()
     }
 
     var selectedPullRequest: PullRequest? {
@@ -356,6 +397,7 @@ final class AppModel {
         pullRequestsComeFromGitHub = configuration.settings.pullRequestSource == .github
         applySavedFilters(configuration.filters)
         noticeLayoutOnDisk()
+        setUsesPaneStack(configuration.settings.isOn(.paneStackWindow))
         let defaultID = configuration.defaultLayout.id
         // A layout the window chose that is gone, deleted or renamed away, gives way to the
         // default, so the menu always has the shown layout checked.
@@ -370,6 +412,8 @@ final class AppModel {
     func showMock() {
         replaceIndex(MockWorld.standard.index, now: MockWorld.now)
         syncSummary = nil
+        // The pane stack opens a page only when one is chosen.
+        guard !usesPaneStack else { return }
         selection = MockWorld.standard.index.pullRequest(MockWorld.workedExample)?.id ?? selection
     }
 
@@ -384,7 +428,7 @@ final class AppModel {
         if let listSelection, tree.contains(listSelection) || listSelection.pullRequestID.flatMap(index.pullRequest(id:)) != nil {
             // The sync moved the selected pull request under another title row.
             if tree.ancestorIDs(of: listSelection) != pathBefore { revealSelection() }
-        } else {
+        } else if !usesPaneStack {
             // The first row on screen, which changing the selection then reveals if need be.
             let first = tree.visiblePullRequests(closed: closedGroups).first ?? listedPullRequests.first
             selection = first?.id ?? index.allPullRequests.first { $0.state == .open }?.id

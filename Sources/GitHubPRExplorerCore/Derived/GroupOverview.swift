@@ -76,12 +76,14 @@ public struct GroupOverview: Sendable {
     public let viewersMoveCount: Int
     public let sections: [Section]
 
+    /// `named`, when given, is what the overview's heading already says, in place of the row's
+    /// kind and the rows above it, for an overview of a whole list (`wholeList`).
     public init(group: ListGroup, in tree: ListTree, viewer: Viewer,
-                status: (PullRequest) -> StatusSentence) {
+                status: (PullRequest) -> StatusSentence, named given: Set<ListGrouping.Property>? = nil) {
         self.group = group
         let ancestors = tree.ancestorIDs(of: .group(group.id)).compactMap { tree.group(id: $0)?.property }
         self.ancestorProperties = ancestors
-        let named = Set(ancestors).union([group.property])
+        let named = given ?? Set(ancestors).union([group.property])
 
         func card(_ pr: PullRequest) -> Card {
             let sentence = status(pr)
@@ -142,5 +144,25 @@ public struct GroupOverview: Sendable {
         return StatusSentence.Badge.allCases.compactMap { badge in
             counts[badge].map { StatusCount(badge: badge, count: $0) }
         }
+    }
+}
+
+extension GroupOverview {
+    /// The id of the made-up row a whole list's overview stands for. No row of a tree has it.
+    public static let wholeListID = "list"
+
+    /// An overview of a whole list rather than one title row: everything the tree holds, in
+    /// sections by its outermost title rows, or by status when it has none. It is what the pane
+    /// stack (the `paneStackWindow` experiment) shows beside a list with nothing selected.
+    ///
+    /// - Parameters:
+    ///   - name: The heading, such as the saved filter's name or the repository's.
+    ///   - property: The kind of thing the list is of, when it is one repository's or one
+    ///     author's pull requests, so its cards do not repeat it. Nil for a saved filter.
+    public static func wholeList(_ tree: ListTree, name: DisplayName, property: ListGrouping.Property? = nil,
+                                 viewer: Viewer, status: (PullRequest) -> StatusSentence) -> GroupOverview {
+        let group = ListGroup(id: wholeListID, property: property ?? .organization, name: name, depth: 0, parentID: nil,
+                              children: tree.groups, pullRequests: tree.ordered, orderKey: wholeListID)
+        return GroupOverview(group: group, in: tree, viewer: viewer, status: status, named: property.map { [$0] } ?? [])
     }
 }

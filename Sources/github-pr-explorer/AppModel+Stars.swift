@@ -11,6 +11,8 @@ protocol StarStore: AnyObject {
     @discardableResult func setStarred(_ kind: StarKind, _ target: String, _ starred: Bool, fromSettings: Bool) -> Bool
     /// Adds a repository to `watchedRepositories`, so every open pull request in it is synced.
     @discardableResult func watchRepository(_ fullName: String) -> Bool
+    /// Moves a star to a position in `stars.json`, 1 first, as a drag of the favorites does.
+    @discardableResult func moveStar(_ star: Star, to position: Int) -> Bool
 }
 
 /// Stars in the window: a star is a fact about a thing, so the list, the menus and Settings

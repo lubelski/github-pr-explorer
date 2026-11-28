@@ -53,6 +53,15 @@ struct OverviewContext {
     let narrowedBy: String
     /// Selects a row of the list: a pull request, which opens its page, or a title row.
     let select: (ListSelection) -> Void
+    /// For an overview of a whole list (the pane stack's empty state), what the summary calls
+    /// the list and its symbol, in place of the title row's kind. Nil for a title row.
+    var listHeading: OverviewListHeading? = nil
+}
+
+/// What an overview of a whole list says it is: "Saved filter", with its symbol.
+struct OverviewListHeading {
+    let kind: String
+    let symbol: String
 }
 
 /// One block of the overview, as its layout places it.
@@ -157,13 +166,15 @@ struct OverviewSummaryBlock: View {
     /// "Organization · 8 open pull requests in 3 repositories", or "Status · 4 open pull requests".
     private var summary: String {
         let count = "\(group.count) open pull request\(group.count == 1 ? "" : "s")"
-        guard let level = overview.sectionProperty else { return "\(group.property.name) · \(count)" }
+        let kind = context.listHeading?.kind ?? group.property.name
+        guard let level = overview.sectionProperty else { return "\(kind) · \(count)" }
         let children = group.children.count
-        return "\(group.property.name) · \(count) in \(children) \(level.countedName(children))"
+        return "\(kind) · \(count) in \(children) \(level.countedName(children))"
     }
 
     private var symbol: String {
-        switch group.property {
+        if let heading = context.listHeading { return heading.symbol }
+        return switch group.property {
         case .organization: "building.2"
         case .repository: "folder"
         case .author: "person"

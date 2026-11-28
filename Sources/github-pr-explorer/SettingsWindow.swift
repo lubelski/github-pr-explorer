@@ -171,6 +171,10 @@ struct GeneralSettingsView: View {
                 } label: {
                     Text("Default layout")
                     Text("Every pull request page opens with it. The Layout menu under the cog in the title bar changes only the window you are in.")
+                    // Only with the pane stack experiment on and the default still Decision first.
+                    if configuration.snapshot.pageDefaultLayout.id != configuration.snapshot.defaultLayout.id {
+                        Text("While the experiment Panes over a navigation list is on, pages open with \(configuration.snapshot.pageDefaultLayout.name) instead, so the diff can use its Files tab as navigation. Choose another layout here to use that one.")
+                    }
                 }
                 Toggle(isOn: Binding(get: { settings.hidesBotEventsInActivity }, set: { configuration.setHidesBotEvents($0) })) {
                     Text("Hide bot events in Activity at first")

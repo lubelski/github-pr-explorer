@@ -323,6 +323,13 @@ public enum Favorites {
 /// The diff's wish for 720 points never pushes a strip below the peek: where the two meet, the
 /// 48-point peek wins. This replaces, in this mode, `DiffPaneLayout`'s 24-point sliver and
 /// `PaneStackLayout`'s strips that go away.
+///
+/// When the page shows a tab whose Files block is drawn as the file list at its leading edge
+/// (`LayoutTab.fileListSplit`), the page is `.fileListPage` and the diff over it `.fileListDiff`.
+/// The file list is then the diff's navigation: the page asks for the file list's width as its
+/// strip, in either diff mode, and the diff has no file tree of its own, so it asks for its 720
+/// points of code alone. The same steps apply, so the file list narrows only after every older
+/// strip is a peek, and never below the peek.
 public enum WindowStackLayout {
     /// The least of a covered pane that shows. The owner: "min 'peek out' of previous views
     /// should be like 48px."
@@ -334,6 +341,10 @@ public enum WindowStackLayout {
     public static let pageMinimumWidth: CGFloat = 600
     public static let diffMinimumWidth: CGFloat = DiffPaneLayout.minimumDiffWidth + DiffPaneLayout.treeWidth
     public static let threadWidth: CGFloat = DiffPaneLayout.threadPaneWidth
+    /// The file list at a page's leading edge, in a tab where it is the diff's navigation.
+    public static let fileListWidth: CGFloat = 260
+    /// The diff beside that file list, with no tree of its own.
+    public static let fileListDiffMinimumWidth: CGFloat = DiffPaneLayout.minimumDiffWidth
     /// How far each pane sits below the one under it.
     public static let drop: CGFloat = PaneStackLayout.drop
 
@@ -346,6 +357,10 @@ public enum WindowStackLayout {
         case page
         case diff
         case thread
+        /// A page showing a tab whose file list is the diff's navigation.
+        case fileListPage
+        /// The diff over that page, beside its file list, with no file tree of its own.
+        case fileListDiff
     }
 
     public struct Widths: Sendable, Equatable {
@@ -397,6 +412,9 @@ public enum WindowStackLayout {
         // The diff keeps beside a thread what makes up its minimum with the thread.
         case .diff: diffMinimumWidth - threadWidth
         case .thread: threadWidth
+        // The file list stays whole beside the diff, in either mode: it is the navigation.
+        case .fileListPage: fileListWidth
+        case .fileListDiff: fileListDiffMinimumWidth - threadWidth
         }
     }
 
@@ -405,9 +423,10 @@ public enum WindowStackLayout {
         switch pane {
         case .navigation: navigationWidth
         case .list: listWidth
-        case .page: pageMinimumWidth
+        case .page, .fileListPage: pageMinimumWidth
         case .diff: diffMinimumWidth
         case .thread: threadWidth
+        case .fileListDiff: fileListDiffMinimumWidth
         }
     }
 

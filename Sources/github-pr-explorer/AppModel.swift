@@ -398,10 +398,12 @@ final class AppModel {
         applySavedFilters(configuration.filters)
         noticeLayoutOnDisk()
         setUsesPaneStack(configuration.settings.isOn(.paneStackWindow))
-        let defaultID = configuration.defaultLayout.id
+        // With the pane stack on, a default still at "Decision first" opens pages with
+        // "Tabbed" (`pageDefaultLayout`). Off, it is `defaultLayout`, as it always was.
+        let defaultID = configuration.pageDefaultLayout.id
         // A layout the window chose that is gone, deleted or renamed away, gives way to the
         // default, so the menu always has the shown layout checked.
-        if previous == nil || previous?.defaultLayout.id != defaultID || !library.layouts.contains(where: { $0.id == layoutID }) {
+        if previous == nil || previous?.pageDefaultLayout.id != defaultID || !library.layouts.contains(where: { $0.id == layoutID }) {
             layoutID = defaultID
         }
     }

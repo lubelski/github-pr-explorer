@@ -63,20 +63,23 @@ struct PaneStackWindowView: View {
         let content: Content
         let id: String
 
-        var layoutPane: WindowStackLayout.Pane {
+        /// How the stack's layout treats it. With `fileList`, the page shows a tab whose file
+        /// list is the diff's navigation, so the page and the diff take their file list widths.
+        func layoutPane(fileList: Bool) -> WindowStackLayout.Pane {
             switch content {
             case .navigation: .navigation
-            case .pane(let pane): pane.layoutKind
-            case .diff: .diff
+            case .pane(let pane): fileList && pane.layoutKind == .page ? .fileListPage : pane.layoutKind
+            case .diff: fileList ? .fileListDiff : .diff
             case .thread: .thread
             }
         }
 
-        /// A list's strip stays live while its whole list shows.
-        var isList: Bool {
+        /// A list's strip stays live while its whole list shows. So does a page whose file list
+        /// is the diff's navigation, so a click in the file list swaps the diff.
+        func isList(fileList: Bool) -> Bool {
             switch content {
             case .navigation: true
-            case .pane(let pane): pane.layoutKind == .list
+            case .pane(let pane): pane.layoutKind == .list || (fileList && pane.layoutKind == .page)
             case .diff, .thread: false
             }
         }
@@ -104,11 +107,21 @@ struct PaneStackWindowView: View {
         return levels
     }
 
+    /// The shown tab's split into its file list and the rest, when the open page shows a tab
+    /// whose file list is the diff's navigation (`LayoutTab.fileListSplit`).
+    private var fileListSplit: FileListSplit? {
+        guard navigator.navigation.pageDepth != nil, !model.isEditingLayout else { return nil }
+        let layout = model.layout, index = model.currentTabIndex
+        return layout.tabs.indices.contains(index) ? layout.tabs[index].fileListSplit : nil
+    }
+
     private func stack(size: CGSize) -> some View {
         let levels = levels
-        let widths = WindowStackLayout.widths(levels.map(\.layoutPane), available: size.width, diffMode: model.diffMode)
+        let fileList = fileListSplit != nil
+        let widths = WindowStackLayout.widths(levels.map { $0.layoutPane(fileList: fileList) }, available: size.width,
+                                              diffMode: model.diffMode)
         let edges = widths.leadingEdges
-        let tops = widths.topEdges
+        let tops = topEdges(widths, fileList: fileList)
         let topDepth = levels.count - 1
         return ZStack(alignment: .topLeading) {
             ForEach(levels) { level in
@@ -117,7 +130,7 @@ struct PaneStackWindowView: View {
                 let peeking = covered && (widths.peeking.indices.contains(depth) ? widths.peeking[depth] : false)
                 // A list whose whole list shows stays live under the pane over it. A peek, a
                 // covered page and a covered diff go back to their pane when clicked.
-                let goesBack = covered && (peeking || !level.isList)
+                let goesBack = covered && (peeking || !level.isList(fileList: fileList))
                 paneContent(level, widths: widths)
                     .environment(\.paneStackActions, PaneStackActions(goBack: { navigator.goBack(to: depth - 1) }))
                     .environment(\.paneIsCovered, goesBack)
@@ -153,7 +166,12 @@ struct PaneStackWindowView: View {
             }
         case .diff(let path):
             if let pr = model.selectedPullRequest {
-                DiffPane(model: model, pullRequest: pr, path: path, treeIsRail: widths.treeIsRail, change: animate)
+                if fileListSplit != nil {
+                    // The file list under it is the navigation, so it has no tree of its own.
+                    FileListDiffPane(model: model, pullRequest: pr, path: path, change: animate)
+                } else {
+                    DiffPane(model: model, pullRequest: pr, path: path, treeIsRail: widths.treeIsRail, change: animate)
+                }
             }
         case .thread(let id):
             if let pr = model.selectedPullRequest, let thread = pr.reviewThreads.first(where: { $0.id == id }) {
@@ -162,6 +180,18 @@ struct PaneStackWindowView: View {
                     .frame(maxWidth: .infinity, alignment: .topLeading)
             }
         }
+    }
+
+    /// Where each pane's top edge sits. Every pane sits `drop` below the one under it, except
+    /// that a diff beside the file list starts below a fixed header, which no pane covers, and
+    /// a thread over it sits `drop` below that.
+    private func topEdges(_ widths: WindowStackLayout.Widths, fileList: Bool) -> [CGFloat] {
+        var tops = widths.topEdges
+        guard fileList, model.layout.headerIsFixed, let page = navigator.pageDepth, page < tops.count else { return tops }
+        for depth in tops.indices where depth > page {
+            tops[depth] = tops[page] + navigator.pageHeaderHeight + CGFloat(depth - page - 1) * WindowStackLayout.drop
+        }
+        return tops
     }
 
     private func backLabel(_ level: Level) -> String {
@@ -260,8 +290,10 @@ struct StackPullRequestPage: View {
                     // A layout that places the header as blocks draws it among them.
                     if model.layout.headerIsFixed {
                         PageHeader(model: model, pullRequest: pr)
+                            // A diff beside the file list starts below it.
+                            .onGeometryChange(for: CGFloat.self, of: \.size.height) { navigator.pageHeaderHeight = $0 }
                     }
-                    PageBlocks(model: model, pullRequest: pr)
+                    StackPageBlocks(model: model, pullRequest: pr)
                 }
             }
             .id(pr.id)

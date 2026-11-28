@@ -18,6 +18,9 @@ final class PaneStackNavigator {
     private(set) var navigation: WindowNavigation
     /// Fades in place of sliding, from the window's Reduce Motion setting.
     var reduceMotion = false
+    /// The height of the open page's fixed header, so a diff beside the file list starts below
+    /// it. Measured by the page.
+    var pageHeaderHeight: CGFloat = 0
 
     @ObservationIgnored private let windowState: UserDefaults?
     /// Window state, not configuration, apart from the keys the window uses with the

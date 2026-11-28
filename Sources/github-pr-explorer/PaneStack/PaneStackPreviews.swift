@@ -4,8 +4,8 @@ import SwiftUI
 /// Render states for the `paneStackWindow` experiment, after `planning/window-principles.md`:
 /// nothing selected, a list open with nothing selected, the Overview row and a title row with
 /// their panes, a pull request open over its dimmed list, three and four panes deep with the
-/// lower panes giving way, a list and a peek dragged wide, the file list with a diff, and the
-/// smallest window. Each uses a temporary configuration folder of its own, with the experiment
+/// lower panes giving way, a list and a peek dragged wide, the file list with a diff, Settings
+/// and its sections as panes, and the smallest window. Each uses a temporary configuration folder of its own, with the experiment
 /// turned on in its `settings.json`.
 ///
 /// Hover, dragging, clicks, keys and motion cannot be drawn offscreen. A dragged width is drawn
@@ -41,8 +41,13 @@ enum PaneStackPreviews {
         app.apply(configuration.snapshot, previous: nil)
         let navigator = PaneStackNavigator(model: app)
         configure(app, navigator)
-        return AnyView(PaneStackWindowView(model: app, navigator: navigator, updater: .unavailable())
-            .environment(\.hidesBotEventsInActivity, app.hidesBotEventsInActivity))
+        let settings = SettingsPaneContext(
+            configuration: configuration,
+            context: SettingsContext(build: .preview, world: world, updater: .unavailable(), sync: SettingsPreviews.previewSync(),
+                                     index: { [app] in app.index }, now: { [app] in app.now }))
+        return AnyView(PaneStackWindowView(model: app, navigator: navigator, updater: .unavailable(), settings: settings)
+            .environment(\.hidesBotEventsInActivity, app.hidesBotEventsInActivity)
+            .environment(\.historyNow, MockWorld.now))
     }
 
     static func states() -> [SettingsPreviews.State] {
@@ -130,7 +135,26 @@ enum PaneStackPreviews {
                 }
             },
         ]
-        return fileListStates + [
+        /// Settings selected in the navigation list, and a section when one is given.
+        func settings(_ section: SettingsSection?) -> (AppModel, PaneStackNavigator) -> Void {
+            { _, navigator in navigator.openSettings(section) }
+        }
+        let settingsStates: [SettingsPreviews.State] = [
+            // Settings is a row like the others: its list of sections, with nothing chosen.
+            SettingsPreviews.State(name: "stack-settings", size: figmaSize) { window(configure: settings(nil)) },
+            // Each section is the view the Settings window shows, as a pane.
+            SettingsPreviews.State(name: "stack-settings-general", size: figmaSize) { window(configure: settings(.general)) },
+            SettingsPreviews.State(name: "stack-settings-layouts", size: figmaSize) { window(configure: settings(.layouts)) },
+            SettingsPreviews.State(name: "stack-settings-saved-filters", size: figmaSize) {
+                window(configure: settings(.savedFilters))
+            },
+            SettingsPreviews.State(name: "stack-settings-experiments", size: figmaSize) {
+                window(configure: settings(.experiments))
+            },
+            // The smallest window: the navigation list gives way, and the section keeps its least.
+            SettingsPreviews.State(name: "stack-settings-smallest", size: smallest) { window(configure: settings(.layouts)) },
+        ]
+        return fileListStates + settingsStates + [
             // Nothing selected: the navigation list at its own width, and one quiet line.
             SettingsPreviews.State(name: "stack-nothing-chosen", size: figmaSize) { window() },
             // No favorites yet: one quiet line says how to add one.

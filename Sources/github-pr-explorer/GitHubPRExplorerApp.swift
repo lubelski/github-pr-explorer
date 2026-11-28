@@ -59,10 +59,17 @@ struct GitHubPRExplorerApp: App {
     /// stack of panes over a navigation list.
     @ViewBuilder private var mainWindow: some View {
         if model.usesPaneStack {
-            PaneStackWindowView(model: model, navigator: navigator, updater: updater)
+            PaneStackWindowView(model: model, navigator: navigator, updater: updater,
+                                settings: SettingsPaneContext(configuration: configuration, context: settingsContext))
         } else {
             MainWindowView(model: model, updater: updater)
         }
+    }
+
+    /// What Settings needs besides the configuration, in its window and in its panes.
+    private var settingsContext: SettingsContext {
+        SettingsContext(build: .current, world: .standard, updater: updater, sync: sync,
+                        index: { [model] in model.index }, now: { [model] in model.now })
     }
 
     var body: some Scene {
@@ -91,6 +98,13 @@ struct GitHubPRExplorerApp: App {
                         .disabled(!updater.canCheck)
                 }
             }
+            // With the pane stack on, Settings… and Command-comma open Settings as panes of the
+            // main window. Off, the Settings scene's own item opens the Settings window.
+            if model.usesPaneStack {
+                CommandGroup(replacing: .appSettings) {
+                    PaneStackSettingsMenuItem(navigator: navigator)
+                }
+            }
             CommandGroup(after: .sidebar) {
                 // The pane stack has no list to hide: the list is not toggled any more.
                 if !model.usesPaneStack {
@@ -106,9 +120,7 @@ struct GitHubPRExplorerApp: App {
 
         // The Settings scene puts Settings… in the app menu, with Command-comma.
         Settings {
-            SettingsRootView(configuration: configuration,
-                             context: SettingsContext(build: .current, world: .standard, updater: updater, sync: sync,
-                                                      index: { [model] in model.index }, now: { [model] in model.now }))
+            SettingsRootView(configuration: configuration, context: settingsContext)
                 // Settings, Layouts' Edit on a Pull Request… opens the main window in edit mode.
                 .environment(\.editLayoutOnPage, { [model] id in model.beginEditingLayout(id: id) })
         }

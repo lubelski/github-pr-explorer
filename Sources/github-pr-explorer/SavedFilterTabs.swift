@@ -12,6 +12,8 @@ import SwiftUI
 struct SavedFilterTabBar: View {
     @Bindable var model: AppModel
     @Environment(\.openSettings) private var openSettings
+    /// Set while Settings is a pane of the window (the `paneStackWindow` experiment).
+    @Environment(\.openSettingsSection) private var openSettingsSection
     @State private var renaming: SavedFilter?
     @State private var newName = ""
     @State private var deleting: SavedFilter?
@@ -135,7 +137,11 @@ struct SavedFilterTabBar: View {
     }
 
     private func manage() {
-        SavedFiltersSettingsView.open(openSettings)
+        if let openSettingsSection {
+            openSettingsSection(.savedFilters)
+        } else {
+            SavedFiltersSettingsView.open(openSettings)
+        }
     }
 
     /// Command-1 to Command-9 choose the tabs in order.

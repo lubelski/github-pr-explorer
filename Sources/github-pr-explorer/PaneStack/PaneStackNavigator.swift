@@ -52,6 +52,7 @@ final class PaneStackNavigator {
             }
         }
         geometry = WindowGeometry(widths: widths, peeks: peeks)
+        if let page = navigation.pageDepth { lastPageChain = Array(navigation.entries.prefix(page)) }
     }
 
     // MARK: What the stack holds
@@ -86,14 +87,61 @@ final class PaneStackNavigator {
     // MARK: Selecting
 
     /// A click on a row of the navigation list: it selects the row, or releases it when it is
-    /// the selected one. Settings opens the Settings window and selects nothing.
-    func click(_ row: NavigationRow, openSettings: () -> Void) {
-        guard let pane = row.pane else {
-            openSettings()
-            return
-        }
-        toggle(pane, at: 0)
+    /// the selected one. Settings is a row like the others: its pane is its list of sections.
+    func click(_ row: NavigationRow) {
+        toggle(row.pane, at: 0)
     }
+
+    // MARK: Settings
+
+    /// Command-comma, Settings… in the app menu and under the cog, and the places that open
+    /// Settings on a section (Manage Layouts…, Manage Saved Filters…): selects Settings in the
+    /// navigation list, and the section when one is given. With no section, a section already
+    /// open stays open, so Command-comma never closes what is shown; with Settings not yet
+    /// selected, its list opens with nothing chosen. Never a release.
+    func openSettings(_ section: SettingsSection? = nil) {
+        var next = navigation
+        if next.selection(at: 0) != WindowPane.settings.entry {
+            next.select(.settings, at: 0)
+        }
+        if let section {
+            let pane = WindowPane.settingsSection(id: section.rawValue)
+            if next.selection(at: 1) != pane.entry { next.select(pane, at: 1) }
+        }
+        if next != navigation { commit(next) }
+    }
+
+    /// The section a Settings section pane shows, or nil for a name the app does not have.
+    static func settingsSection(_ pane: WindowPane?) -> SettingsSection? {
+        guard case .settingsSection(let id)? = pane else { return nil }
+        return SettingsSection(rawValue: id)
+    }
+
+    /// Settings, Layouts' Edit on a Pull Request…: leaves the Settings panes for a pull request's
+    /// page, in Edit Layout on the layout `id`. The page is the one last open, over the lists it
+    /// was opened from; or, when none was open since launch, the first pull request of the saved
+    /// filter the list shows. Settings is one click away again: its row, Command-comma, or Manage
+    /// Layouts… under the cog, which opens Layouts.
+    func editLayoutOnPage(_ id: String) {
+        var entries = lastPageChain ?? []
+        if entries.isEmpty {
+            let open = model.listedPullRequests.first?.id
+                ?? model.index.allPullRequests.first { $0.state == .open }?.id
+            if let open {
+                entries = [WindowPane.savedFilter(id: model.selectedFilterID).entry, WindowPane.pullRequest(id: open).entry]
+            }
+        }
+        if !entries.isEmpty {
+            prepareChain(entries)
+            commit(WindowNavigation(entries: entries))
+            validate()
+        }
+        model.beginEditingLayout(id: id)
+    }
+
+    /// The window's selections up to the last page that was open, for Edit on a Pull Request….
+    /// Not remembered across launches.
+    private(set) var lastPageChain: [String]?
 
     /// Selects a row of the pane at a depth, opening its pane over it in place of a sibling's.
     /// A row already selected stays selected, and what is above its pane closes.
@@ -261,6 +309,10 @@ final class PaneStackNavigator {
                 return model.listTree.group(id: id) != nil
             case .listOverview:
                 return WindowNavigation.listsOfferOverviewRow && current.pane(at: depth - 1)?.isPullRequestList == true
+            // Settings is selected in the navigation list only, and a section only over it.
+            case .settings: return depth == 1
+            case .settingsSection:
+                return current.pane(at: depth - 1) == .settings && Self.settingsSection(pane) != nil
             default: return true
             }
         }
@@ -268,6 +320,11 @@ final class PaneStackNavigator {
     }
 
     // MARK: Helpers
+
+    /// What the model needs before a chain of panes opens at once.
+    private func prepareChain(_ entries: [String]) {
+        for entry in entries { if let pane = WindowPane(entry: entry) { prepare(opening: pane) } }
+    }
 
     /// What the model needs before a pane opens.
     private func prepare(opening pane: WindowPane) {
@@ -284,6 +341,7 @@ final class PaneStackNavigator {
             model.panePath = PaneStackPath()
         }
         keyCursors = keyCursors.filter { $0.key <= next.depth }
+        if let page = next.pageDepth { lastPageChain = Array(next.entries.prefix(page)) }
         syncModel()
         windowState?.set(navigation.storedValue, forKey: Self.windowStateKey)
     }

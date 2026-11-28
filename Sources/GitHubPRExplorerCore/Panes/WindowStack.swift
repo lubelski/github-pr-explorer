@@ -36,6 +36,12 @@ public enum WindowPane: Sendable, Hashable {
     /// A title row's overview, opened by selecting the title row. The id is the row's
     /// `ListGroup.id`, such as `repository:acme/api`.
     case groupOverview(id: String)
+    /// Settings: the list of its sections, in the order the Settings window has them. Opened by
+    /// the navigation list's Settings row.
+    case settings
+    /// One section of Settings, the pane over that list. The id is the section's name, such as
+    /// `general` or `layouts`; the app knows which names there are.
+    case settingsSection(id: String)
 
     /// Reads a path entry, such as `filter:needs-my-review`. Nil for anything else.
     public init?(entry: String) {
@@ -54,6 +60,10 @@ public enum WindowPane: Sendable, Hashable {
             guard value == "list" else { return nil }
             self = .listOverview
         case "group": self = .groupOverview(id: value)
+        case "settings":
+            guard value == "sections" else { return nil }
+            self = .settings
+        case "settingsSection": self = .settingsSection(id: value)
         default: return nil
         }
     }
@@ -68,6 +78,8 @@ public enum WindowPane: Sendable, Hashable {
         case .pullRequest(let id): "pullRequest:\(id)"
         case .listOverview: "overview:list"
         case .groupOverview(let id): "group:\(id)"
+        case .settings: "settings:sections"
+        case .settingsSection(let id): "settingsSection:\(id)"
         }
     }
 
@@ -75,7 +87,7 @@ public enum WindowPane: Sendable, Hashable {
     public var isPullRequestList: Bool {
         switch self {
         case .savedFilter, .repository, .author: true
-        case .collection, .pullRequest, .listOverview, .groupOverview: false
+        case .collection, .pullRequest, .listOverview, .groupOverview, .settings, .settingsSection: false
         }
     }
 
@@ -90,6 +102,8 @@ public enum WindowPane: Sendable, Hashable {
         case .savedFilter, .repository, .author: .pullRequestList
         case .pullRequest: .page
         case .listOverview, .groupOverview: .overview
+        case .settings: .settingsList
+        case .settingsSection: .settingsSection
         }
     }
 }
@@ -116,8 +130,8 @@ public enum NavigationRow: Sendable, Hashable, Identifiable {
     /// Every open pull request: the built-in Everything filter.
     case allPullRequests
     case collection(WindowCollection)
-    /// Opens the Settings window, as Command-comma does. It opens no pane, so it is never the
-    /// navigation list's selection.
+    /// Settings, as a list of its sections. Selecting it opens that list as a pane, as any
+    /// other row does; Command-comma selects it too.
     case settings
 
     public var id: String {
@@ -134,8 +148,8 @@ public enum NavigationRow: Sendable, Hashable, Identifiable {
         .allPullRequests, .collection(.savedFilters), .collection(.repositories), .collection(.people), .settings,
     ]
 
-    /// The pane selecting the row opens, or nil for Settings.
-    public var pane: WindowPane? {
+    /// The pane selecting the row opens.
+    public var pane: WindowPane {
         switch self {
         case .favorite(let star):
             switch star.kind {
@@ -144,7 +158,7 @@ public enum NavigationRow: Sendable, Hashable, Identifiable {
             }
         case .allPullRequests: .savedFilter(id: SavedFilter.everythingID)
         case .collection(let collection): .collection(collection)
-        case .settings: nil
+        case .settings: .settings
         }
     }
 
@@ -153,7 +167,7 @@ public enum NavigationRow: Sendable, Hashable, Identifiable {
     /// one marked.
     public static func selected(in rows: [NavigationRow], navigation: WindowNavigation) -> NavigationRow? {
         guard let entry = navigation.selection(at: 0) else { return nil }
-        return rows.first { $0.pane?.entry == entry }
+        return rows.first { $0.pane.entry == entry }
     }
 }
 

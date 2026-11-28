@@ -23,11 +23,13 @@ struct PaneStackWindowView: View {
     @Bindable var model: AppModel
     @Bindable var navigator: PaneStackNavigator
     var updater: AppUpdater
+    /// What Settings' panes draw: Settings is a row of the navigation list, and each of its
+    /// sections a pane.
+    let settings: SettingsPaneContext
 
     @State private var windowWidth: CGFloat = 0
     /// The stack as last drawn, so the motion can be chosen from it and the stack now.
     @State private var drawnStack: [String] = []
-    @Environment(\.openSettings) private var openSettings
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var focusedDepth: Int?
 
@@ -39,9 +41,15 @@ struct PaneStackWindowView: View {
         .onGeometryChange(for: CGFloat.self, of: \.size.width) { windowWidth = $0 }
         // No button to show and hide the list: the list is not toggled any more.
         .standardTitleBar {
+            // Settings… and Manage Layouts… under the cog open Settings' panes in this window.
             TitleBarStatus(model: model, updater: updater, compact: windowWidth < MainWindowView.compactTitleBarWidth,
-                           openSettings: { openSettings() })
+                           openSettings: { [navigator] in navigator.openSettings() },
+                           openSettingsSection: openSettingsSection)
         }
+        // Manage Saved Filters… and anything else that opens Settings on a section.
+        .environment(\.openSettingsSection, openSettingsSection)
+        // Settings, Layouts' Edit on a Pull Request… leaves Settings for a page in edit mode.
+        .environment(\.editLayoutOnPage, { [navigator] id in navigator.editLayoutOnPage(id) })
         .background { shortcuts }
         .environment(\.shorthands, model.shorthands)
         .onAppear {
@@ -54,6 +62,10 @@ struct PaneStackWindowView: View {
             drawnStack = stack
             focusFrontmostList()
         }
+    }
+
+    private var openSettingsSection: OpenSettingsSectionAction {
+        OpenSettingsSectionAction { [navigator] section in navigator.openSettings(section) }
     }
 
     // MARK: The stack
@@ -175,7 +187,7 @@ struct PaneStackWindowView: View {
     private func paneContent(_ level: Level, drawnWidth: CGFloat) -> some View {
         switch level.content {
         case .navigation:
-            NavigationPane(model: model, navigator: navigator, focusedDepth: $focusedDepth, openSettings: { openSettings() })
+            NavigationPane(model: model, navigator: navigator, focusedDepth: $focusedDepth)
         case .pane(let pane):
             switch pane {
             case .collection(let collection):
@@ -196,6 +208,14 @@ struct PaneStackWindowView: View {
                     ListGroupOverview(model: model, group: group)
                 } else {
                     QuietEmptyState(text: "This group is not in the list right now.")
+                }
+            case .settings:
+                SettingsListPane(navigator: navigator, depth: level.depth, focusedDepth: $focusedDepth)
+            case .settingsSection:
+                if let section = PaneStackNavigator.settingsSection(pane) {
+                    SettingsSectionPane(section: section, settings: settings)
+                } else {
+                    QuietEmptyState(text: "This section is not in Settings.")
                 }
             }
         case .diff(let path):
@@ -288,7 +308,7 @@ struct PaneStackWindowView: View {
             let favorites = NavigationPane.favorites(model)
             ForEach(Array(favorites.prefix(9).enumerated()), id: \.offset) { offset, star in
                 Button("Favorite \(offset + 1)") {
-                    if let pane = NavigationRow.favorite(star).pane { navigator.select(pane, at: 0) }
+                    navigator.select(NavigationRow.favorite(star).pane, at: 0)
                 }
                 .keyboardShortcut(KeyEquivalent(Character("\(offset + 1)")), modifiers: .command)
             }
@@ -383,6 +403,8 @@ struct StackEdgeHandle: View {
         case .page, .fileListPage: "Page"
         case .diff, .fileListDiff: "Diff"
         case .thread: "Thread"
+        case .settingsList: "Settings list"
+        case .settingsSection: "Settings section"
         }
     }
 
@@ -431,6 +453,7 @@ enum StackEmptySpace {
         case .pane(.collection(.savedFilters)): "Choose a saved filter"
         case .pane(.collection(.repositories)): "Choose a repository"
         case .pane(.collection(.people)): "Choose someone"
+        case .pane(.settings): "Choose a section"
         default: "Choose a pull request"
         }
     }

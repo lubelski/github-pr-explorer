@@ -118,7 +118,20 @@ struct SettingsRootView: View {
         }
     }
 
-    @ViewBuilder private var detail: some View {
+    private var detail: some View {
+        SettingsSectionView(section: section, configuration: configuration, context: context)
+    }
+}
+
+/// One section of Settings: what the Settings window shows beside its sidebar, and, with the
+/// `paneStackWindow` experiment on, what a section's pane in the main window shows. One view,
+/// so the two never differ.
+struct SettingsSectionView: View {
+    let section: SettingsSection
+    let configuration: ConfigurationModel
+    let context: SettingsContext
+
+    var body: some View {
         switch section {
         case .general: GeneralSettingsView(configuration: configuration, context: context)
         case .layouts: LayoutsSettingsView(configuration: configuration)
@@ -132,6 +145,19 @@ struct SettingsRootView: View {
         case .debugging: DebuggingSettingsView(configuration: configuration, context: context)
         }
     }
+}
+
+/// Opens Settings on a section, or on its list of sections when nil. Set in the main window's
+/// environment while the `paneStackWindow` experiment is on, where Settings is a pane of the
+/// window. Unset, the places that open Settings open the Settings window, as they always have.
+struct OpenSettingsSectionAction {
+    let open: @MainActor (SettingsSection?) -> Void
+
+    @MainActor func callAsFunction(_ section: SettingsSection? = nil) { open(section) }
+}
+
+extension EnvironmentValues {
+    @Entry var openSettingsSection: OpenSettingsSectionAction?
 }
 
 /// Where a section's values are kept, as a line at the foot of its form.

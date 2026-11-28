@@ -36,7 +36,9 @@ public enum WindowStackLayout {
     public static let pullRequestListLeastWidth: CGFloat = 260
 
     /// The least the page needs on top, and how much of it shows under the diff by default.
-    public static let pageLeastWidth: CGFloat = 600
+    /// At 600 the header's action buttons, about 390 points, left the title three lines and the
+    /// status line five, so the lists under the page give way sooner (2026-11-28).
+    public static let pageLeastWidth: CGFloat = 760
     public static let pagePeek: CGFloat = DiffPaneLayout.pageStripWidth
     /// An overview, a title row's or a whole list's, as a pane.
     public static let overviewLeastWidth: CGFloat = 600
@@ -49,6 +51,15 @@ public enum WindowStackLayout {
     public static let fileListWidth: CGFloat = 260
     /// The diff beside that file list, with no tree of its own.
     public static let fileListDiffLeastWidth: CGFloat = DiffPaneLayout.minimumDiffWidth
+    /// Settings' list of sections: room for the longest name, "Saved Filters", with its icon.
+    public static let settingsListWidth: CGFloat = 220
+    public static let settingsListLeastWidth: CGFloat = 180
+    /// A Settings section as a pane. The least is the room the Settings window gives a section
+    /// at its narrowest, 760 less its 200-point sidebar and the line beside it, so every section
+    /// lays out as it does there.
+    public static let settingsSectionLeastWidth: CGFloat = 560
+    /// How much of a section shows if a pane ever covers one. None does today.
+    public static let settingsSectionPeek: CGFloat = 300
 
     // MARK: Kinds of pane
 
@@ -66,11 +77,15 @@ public enum WindowStackLayout {
         /// The diff over that page, beside its file list, with no file tree of its own.
         case fileListDiff
         case thread
+        /// Settings' list of its sections.
+        case settingsList
+        /// One Settings section.
+        case settingsSection
 
         /// A list has a width of its own. Every other kind reaches to the window's edge.
         public var isList: Bool {
             switch self {
-            case .navigation, .collectionList, .pullRequestList: true
+            case .navigation, .collectionList, .pullRequestList, .settingsList: true
             default: false
             }
         }
@@ -83,6 +98,7 @@ public enum WindowStackLayout {
         case .navigation: navigationWidth
         case .collectionList: collectionListWidth
         case .pullRequestList: pullRequestListWidth
+        case .settingsList: settingsListWidth
         default: nil
         }
     }
@@ -98,6 +114,8 @@ public enum WindowStackLayout {
         case .diff: diffLeastWidth
         case .fileListDiff: fileListDiffLeastWidth
         case .thread: threadWidth
+        case .settingsList: settingsListLeastWidth
+        case .settingsSection: settingsSectionLeastWidth
         }
     }
 
@@ -111,8 +129,9 @@ public enum WindowStackLayout {
     /// whole of it, which is a list's default.
     public static func defaultPeek(_ kind: Kind, mode: DiffMode) -> CGFloat? {
         switch kind {
-        case .navigation, .collectionList, .pullRequestList: nil
+        case .navigation, .collectionList, .pullRequestList, .settingsList: nil
         case .overview: overviewPeek
+        case .settingsSection: settingsSectionPeek
         // Side by side wants the room, so the page shows only its floor beside it.
         case .page: mode == .sideBySide ? peekFloor : pagePeek
         // The file list stays whole beside the diff, in either mode: it is the navigation.

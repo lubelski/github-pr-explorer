@@ -97,11 +97,12 @@ The app creates it on first run. It holds:
 |---|---|
 | `settings.json` | `formatVersion` (always `1`), `appearance` (`system`, `light`, `dark`), `defaultLayout` (a layout id), `hidesBotEventsInActivity` (`true` or `false`), `updatesAutomatically` (`true` or `false`), and `experiments` (names to `true`; there are none right now, so `{}`). Only `formatVersion` is required: a key left out takes its default. |
 | `shorthands.json` | Short names drawn in place of repositories, people and organizations, such as `Web` for `acme/web`: `formatVersion` (`1`) and `shorthands`, a list of `{"kind": "repository", "person" or "organization", "for": "owner/name", a login or an organization's name, "shorthand": "Web"}`. Display only. Missing means none. Right-click a row of the pull request list and choose Set Shorthand to set one from there. |
+| `stars.json` | What is starred, repositories and saved filters in one list, in the favorites' order: `formatVersion` (`1`) and `stars`, a list of `{"kind": "repository" or "savedFilter", "for": "acme/api" or a saved filter's id}`. Everything's id is `everything`. Starring never changes what is synced. Missing means none. Click the star on a repository's title row in the list, or a saved filter's in Settings, Saved Filters. |
 | `layouts/<id>.json` | One page layout per file, named after its id. A new folder starts with the two that ship, `decision-first.json` and `tabbed.json`, as ordinary files: rename, change or delete them like any other. Restore Default Layouts (Settings, Layouts, or `layouts restore-defaults`) adds them back without overwriting: a changed one is kept under a new id and name. `layouts/.default-layouts-written` records that the defaults were written, so a deleted one stays deleted. A folder from before then shows the defaults it lacks without writing them, until a layout is first renamed, changed or deleted. |
 | `saved-filters.json` | The saved filters, in tab order. Each has an `id`, a `name`, a `filter`, and optionally `groupBy` (one or two groupings) and `showsAsTab`. A filter is `sets` joined by OR, each holding `conditions` joined by AND; a condition is a `field`, an `operator` (`is` or `isNot`) and `values` that are alternatives. "Everything" is built in, always first, and not in the file. A folder with no file uses "Needs my review" and "Mine". |
 | `README.md` | The same explanation, for whoever opens the folder. |
 
-The JSON Schemas are [schemas/settings.schema.json](schemas/settings.schema.json), [schemas/shorthands.schema.json](schemas/shorthands.schema.json), [schemas/saved-filters.schema.json](schemas/saved-filters.schema.json) and [schemas/page-layout.schema.json](schemas/page-layout.schema.json). Every property is described there.
+The JSON Schemas are [schemas/settings.schema.json](schemas/settings.schema.json), [schemas/shorthands.schema.json](schemas/shorthands.schema.json), [schemas/saved-filters.schema.json](schemas/saved-filters.schema.json), [schemas/stars.schema.json](schemas/stars.schema.json) and [schemas/page-layout.schema.json](schemas/page-layout.schema.json). Every property is described there.
 
 A file that does not validate is never applied. The app keeps using the last version of it that worked and shows the problem, with the file, where in it, and what is wrong, in Settings and in `config validate`. A key the format does not have counts as a problem, so a misspelled setting is reported instead of ignored.
 
@@ -140,11 +141,16 @@ github-pr-explorer-ctl filters add blocked --name "Blocked" --filter '{"sets": [
 github-pr-explorer-ctl filters change blocked --group-by repository --tab false
 github-pr-explorer-ctl filters move blocked 1           # 1 is first after Everything
 github-pr-explorer-ctl filters remove blocked
+github-pr-explorer-ctl stars list                       # position, kind, what is starred
+github-pr-explorer-ctl stars add repository acme/api
+github-pr-explorer-ctl stars add savedFilter needs-my-review
+github-pr-explorer-ctl stars move repository acme/api 1 # 1 is first
+github-pr-explorer-ctl stars remove repository acme/api
 ```
 
 ### Over MCP
 
-`github-pr-explorer-ctl mcp` is an MCP server over standard input and output. Its tools do what `filters`, `shorthands` and `layouts` do: `saved_filters_list`, `saved_filter_show`, `filter_evaluate`, `saved_filter_add`, `saved_filter_change`, `saved_filter_move`, `saved_filter_remove`, `shorthands_list`, `shorthand_set` and `shorthand_remove`, and for layouts `layouts_list`, `layout_show`, `layout_rename`, `layout_duplicate`, `layout_delete`, `layout_set_default` and `layouts_restore_defaults`. The general settings are not tools yet.
+`github-pr-explorer-ctl mcp` is an MCP server over standard input and output. Its tools do what `filters`, `shorthands`, `layouts` and `stars` do: `saved_filters_list`, `saved_filter_show`, `filter_evaluate`, `saved_filter_add`, `saved_filter_change`, `saved_filter_move`, `saved_filter_remove`, `shorthands_list`, `shorthand_set` and `shorthand_remove`, for layouts `layouts_list`, `layout_show`, `layout_rename`, `layout_duplicate`, `layout_delete`, `layout_set_default` and `layouts_restore_defaults`, and for stars `stars_list`, `star_add`, `star_remove` and `star_move`. The general settings are not tools yet.
 
 ```json
 {"mcpServers": {"github-pr-explorer": {"command": "github-pr-explorer-ctl", "args": ["mcp"]}}}

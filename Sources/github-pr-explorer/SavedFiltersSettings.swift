@@ -3,8 +3,10 @@ import SwiftUI
 
 /// Settings, Saved Filters, after Figma row 13: the list of saved filters, managed as a list
 /// only. Drag to set the order of the tabs, a checkbox for whether each is a tab, and Rename
-/// and Delete. Each row shows the name, the filter in plain words and its count. Everything is
-/// first and fixed.
+/// and Delete. Each row shows the name, the filter in plain words, its count, and a star that
+/// can be toggled, Everything's too. Everything is first and fixed.
+///
+/// The stars are `stars.json`, the same stars the rest of the app shows.
 ///
 /// There is no condition editor here and no way to make a new filter: a filter is made in the
 /// Filter popover with Save as Filter…, and changed from its tab with Edit Filter…. Everything
@@ -22,7 +24,7 @@ struct SavedFiltersSettingsView: View {
     init(configuration: ConfigurationModel, index: any PullRequestIndex, now: Date, selection: String? = nil) {
         self.configuration = configuration
         pullRequests = index.allPullRequests
-        context = FilterContext(viewer: index.viewer, now: now)
+        context = FilterContext(viewer: index.viewer, stars: configuration.snapshot.stars, now: now)
         _selection = State(initialValue: selection)
     }
 
@@ -50,15 +52,18 @@ struct SavedFiltersSettingsView: View {
                     .background(RoundedRectangle(cornerRadius: 8).fill(Color.orange.opacity(0.1)))
             }
             List(selection: $selection) {
-                SavedFilterSettingsRow(saved: .everything, count: count(.everything), isFixed: true, showsAsTab: .constant(true))
+                SavedFilterSettingsRow(saved: .everything, count: count(.everything), isFixed: true, showsAsTab: .constant(true),
+                                       isStarred: isStarred(.everything)) { toggleStar(.everything) }
                     .selectionDisabled()
                 ForEach(saved) { filter in
                     SavedFilterSettingsRow(saved: filter, count: count(filter), isFixed: false,
                                            showsAsTab: Binding(get: { filter.showsAsTab }, set: { on in
                                                configuration.changeSavedFilter(id: filter.id, fromSettings: true) { $0.showsAsTab = on }
-                                           }))
+                                           }), isStarred: isStarred(filter)) { toggleStar(filter) }
                         .tag(filter.id)
                         .contextMenu {
+                            Button(isStarred(filter) ? "Unstar" : "Star") { toggleStar(filter) }
+                            Divider()
                             Button("Rename\u{2026}") { rename(filter) }
                             Button("Delete\u{2026}") { deleting = filter }
                         }
@@ -84,7 +89,7 @@ struct SavedFiltersSettingsView: View {
                     .disabled(selected == nil)
                 Spacer()
             }
-            FileFootnote(text: "Saved in saved-filters.json in the configuration folder, which `github-pr-explorer-ctl filters` and MCP change too. To change what a filter shows, right-click its tab above the list and choose Edit Filter\u{2026}")
+            FileFootnote(text: "Saved in saved-filters.json in the configuration folder, which `github-pr-explorer-ctl filters` and MCP change too. Stars are in stars.json. To change what a filter shows, right-click its tab above the list and choose Edit Filter\u{2026}")
         }
         .padding(20)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -112,6 +117,14 @@ struct SavedFiltersSettingsView: View {
         }
     }
 
+    private func isStarred(_ filter: SavedFilter) -> Bool {
+        configuration.snapshot.stars.isStarred(savedFilter: filter.id)
+    }
+
+    private func toggleStar(_ filter: SavedFilter) {
+        configuration.setStarred(.savedFilter, filter.id, !isStarred(filter), fromSettings: true)
+    }
+
     private func count(_ filter: SavedFilter) -> Int {
         filter.evaluate(pullRequests, context: context).count
     }
@@ -132,12 +145,14 @@ struct SavedFiltersSettingsView: View {
 }
 
 /// A row: the drag handle, the checkbox for "is a tab", the name with its plain words under it,
-/// and the count. Everything shows "fixed" in place of a handle and a count it cannot lose.
+/// its star, and the count. Everything shows "fixed" in place of a handle and a count it cannot lose.
 struct SavedFilterSettingsRow: View {
     let saved: SavedFilter
     let count: Int
     let isFixed: Bool
     @Binding var showsAsTab: Bool
+    var isStarred = false
+    var toggleStar: () -> Void = {}
 
     var body: some View {
         HStack(spacing: 10) {
@@ -164,9 +179,12 @@ struct SavedFilterSettingsRow: View {
             if isFixed {
                 Text("fixed").foregroundStyle(.tertiary)
             }
+            StarToggle(isStarred: isStarred, showsOutline: true, toggle: toggleStar)
             Text("\(count)")
                 .monospacedDigit()
                 .foregroundStyle(.secondary)
+                // A fixed width, so the stars line up down the list.
+                .frame(minWidth: 32, alignment: .trailing)
         }
         .padding(.vertical, 3)
         .accessibilityElement(children: .combine)

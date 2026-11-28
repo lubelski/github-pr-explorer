@@ -127,7 +127,7 @@ enum PreviewRenderer {
             AppModel(index: world.index, now: world.now, library: snapshot.library, selection: MockWorld.workedExample, build: .preview)
         }
         let configured = SettingsPreviews.mainWindowStates(model: makeModel)
-        return window + configured + SettingsPreviews.states() + SavedFilterPreviews.states() + RowMenuPreviews.states(model: makeModel)
+        return window + configured + SettingsPreviews.states() + SavedFilterPreviews.states() + RowMenuPreviews.states(model: makeModel) + StarPreviews.states()
     }
 
     // MARK: States

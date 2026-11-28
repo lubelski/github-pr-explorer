@@ -39,6 +39,9 @@ extension ConfigurationStore {
         } summarize: { before, after in
             guard let old = before.first(where: { $0.id == id }), let new = changed else { return "Changed the saved filter \(id)" }
             return Self.describeChange(from: old, to: new)
+        } beforeRecording: { () throws(ConfigurationError) in
+            // A star follows its saved filter to a new id, in the same version.
+            if let changed { try moveSavedFilterStar(from: id, to: changed.id) }
         }
         return changed!
     }
@@ -82,7 +85,8 @@ extension ConfigurationStore {
     /// checks the result as a file, writes it, and records the change.
     private func changeSavedFilters(author: ChangeAuthor, summary: String?,
                                     _ change: (inout [SavedFilter]) throws(ConfigurationError) -> Void,
-                                    summarize: (([SavedFilter], [SavedFilter]) -> String)? = nil) throws(ConfigurationError) {
+                                    summarize: (([SavedFilter], [SavedFilter]) -> String)? = nil,
+                                    beforeRecording: () throws(ConfigurationError) -> Void = {}) throws(ConfigurationError) {
         try prepare(author: author)
         if let problem = snapshot.problems.first(where: { $0.file == SavedFilterFile.fileName && $0.refusesFile }) {
             throw ConfigurationError("\(SavedFilterFile.fileName) has a problem, so it was not changed: \(problem). Fix the file, or restore an earlier version from History.")
@@ -99,6 +103,7 @@ extension ConfigurationStore {
             throw ConfigurationError(error.description)
         }
         try write(data, to: SavedFilterFile.fileName)
+        try beforeRecording()
         reload(committingAs: author, summary: summary ?? summarize?(before, filters) ?? "Changed the saved filters")
     }
 

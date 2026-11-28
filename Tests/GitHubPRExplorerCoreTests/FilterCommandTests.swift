@@ -130,6 +130,7 @@ let blockedInAPIFilter = #"{"sets": [{"conditions": [{"field": "status", "values
             "shorthands_list", "shorthand_set", "shorthand_remove",
             "layouts_list", "layout_show", "layout_rename", "layout_duplicate", "layout_delete",
             "layout_set_default", "layouts_restore_defaults",
+            "stars_list", "star_add", "star_remove", "star_move",
         ])
         #expect(tools.allSatisfy { ($0["inputSchema"] as? [String: Any])?["type"] as? String == "object" })
         let unknown = try send(server, ["jsonrpc": "2.0", "id": 3, "method": "resources/list"])

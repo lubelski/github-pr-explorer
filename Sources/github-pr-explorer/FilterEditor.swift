@@ -366,7 +366,7 @@ struct AddValueButton: View {
         }
         .buttonStyle(.plain)
         .contentShape(Rectangle())
-        .help(condition.field == .draft ? "Choose Yes or No" : "Add another \(condition.field.name.lowercased()), as an alternative")
+        .help(condition.field == .draft || condition.field == .repositoryStarred ? "Choose Yes or No" : "Add another \(condition.field.name.lowercased()), as an alternative")
         .popover(isPresented: $isPicking, arrowEdge: .bottom) {
             ValuePicker(draft: $draft, conditionID: condition.id, choices: model.valueChoices(for: condition.field)) {
                 isPicking = false

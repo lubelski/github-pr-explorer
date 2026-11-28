@@ -49,14 +49,18 @@ public struct ConfigurationSnapshot: Sendable, Hashable {
     public var shorthands: Shorthands
     /// The saved filters from `saved-filters.json`, in their order, without Everything.
     public var savedFilters: [SavedFilter]
+    /// From `stars.json`, in the favorites' order. None when the file is missing.
+    public var stars: Stars
     public var problems: [ConfigurationProblem]
 
     public init(settings: ConfigurationSettings = .defaults, layouts: [LayoutEntry], shorthands: Shorthands = .none,
-                savedFilters: [SavedFilter] = SavedFilterFile.defaults.savedFilters, problems: [ConfigurationProblem] = []) {
+                savedFilters: [SavedFilter] = SavedFilterFile.defaults.savedFilters, stars: Stars = .none,
+                problems: [ConfigurationProblem] = []) {
         self.settings = settings
         self.layouts = layouts
         self.shorthands = shorthands
         self.savedFilters = savedFilters
+        self.stars = stars
         self.problems = problems
     }
 
@@ -98,7 +102,7 @@ public struct ConfigurationError: Error, Sendable, Hashable, CustomStringConvert
 
 /// The configuration folder: reads it, checks it, writes changes to it, and keeps its history.
 ///
-/// The folder holds `settings.json`, `shorthands.json` when any are set, `saved-filters.json`, one file per
+/// The folder holds `settings.json`, `shorthands.json` and `stars.json` when any are set, `saved-filters.json`, one file per
 /// layout under `layouts/`, and a `README.md` that explains them. A file that does not validate is never applied: the last version that
 /// worked stays in use and the problem is reported with the file, where in it, and what is
 /// wrong. Every valid change is committed to the folder's git repository, whoever made it, by
@@ -126,6 +130,7 @@ public final class ConfigurationStore {
     private var lastGoodSettings: ConfigurationSettings?
     private var lastGoodShorthands: ShorthandsFile?
     private var lastGoodSavedFilters: SavedFilterFile?
+    private var lastGoodStars: StarsFile?
     private var lastGoodLayouts: [String: PageLayout] = [:]
     /// The layouts that ship with the app, as the package's files give them.
     let builtIn = LayoutLibrary.builtIn()
@@ -139,6 +144,7 @@ public final class ConfigurationStore {
     public var settingsURL: URL { folder.appending(path: ConfigurationSettings.fileName) }
     public var shorthandsURL: URL { folder.appending(path: ShorthandsFile.fileName) }
     public var savedFiltersURL: URL { folder.appending(path: SavedFilterFile.fileName) }
+    public var starsURL: URL { folder.appending(path: StarsFile.fileName) }
     public var layoutsURL: URL { folder.appending(path: Self.layoutsFolderName, directoryHint: .isDirectory) }
     public func url(for file: String) -> URL { folder.appending(path: file) }
     public static func layoutFile(id: String) -> String { "\(layoutsFolderName)/\(id).json" }
@@ -247,6 +253,24 @@ public final class ConfigurationStore {
             lastGoodSavedFilters = nil
         }
 
+        // stars.json. Missing means none.
+        var stars = Stars.none
+        if let data = try? Data(contentsOf: starsURL) {
+            do throws(LayoutFileError) {
+                let file = try StarsFile.decode(data)
+                lastGoodStars = file
+                stars = file.lookup
+            } catch {
+                if lastGoodStars == nil, let committed = committedContents(StarsFile.fileName) {
+                    lastGoodStars = try? StarsFile.decode(committed)
+                }
+                problems.append(ConfigurationProblem(error, file: StarsFile.fileName, lastGoodInUse: lastGoodStars != nil))
+                stars = lastGoodStars?.lookup ?? .none
+            }
+        } else {
+            lastGoodStars = nil
+        }
+
         // layouts/*.json
         var fileLayouts: [String: PageLayout] = [:]
         let names = ((try? FileManager.default.contentsOfDirectory(atPath: layoutsURL.path)) ?? [])
@@ -292,7 +316,7 @@ public final class ConfigurationStore {
         }
 
         snapshot = ConfigurationSnapshot(settings: settings, layouts: entries, shorthands: shorthands,
-                                         savedFilters: savedFilters.savedFilters, problems: problems)
+                                         savedFilters: savedFilters.savedFilters, stars: stars, problems: problems)
 
         if let author, exists {
             let refused = Set(problems.filter(\.refusesFile).map(\.file))

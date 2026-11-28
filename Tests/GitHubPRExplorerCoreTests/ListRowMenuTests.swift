@@ -50,10 +50,13 @@ import Testing
         let row = ListSelection.group("organization:acme|repository:acme/api")
         let menu = try menu(row, tree)
         #expect(menu.subject == .repository(Repository(owner: "acme", name: "api")))
-        #expect(menu.titles == ["Set Shorthand\u{2026}", "Open on GitHub", "Copy Name", "Collapse"])
-        #expect(menu.items[1].action == .openInBrowser(URL(string: "https://github.com/acme/api")!))
-        #expect(menu.items[2].action == .copy("acme/api"))
-        #expect(menu.items[3].action == .setOpen(["organization:acme|repository:acme/api"], open: false))
+        #expect(menu.sections.map { $0.map(\.title) } == [
+            ["Star", "Set Shorthand\u{2026}"], ["Open on GitHub", "Copy Name"], ["Collapse"],
+        ])
+        #expect(menu.items[0].action == .setStarred(.repository("acme/api"), true))
+        #expect(menu.items[2].action == .openInBrowser(URL(string: "https://github.com/acme/api")!))
+        #expect(menu.items[3].action == .copy("acme/api"))
+        #expect(menu.items[4].action == .setOpen(["organization:acme|repository:acme/api"], open: false))
         // Closed, it offers Expand instead.
         let closed = try self.menu(row, tree, closed: ["organization:acme|repository:acme/api"])
         #expect(closed.titles.last == "Expand")
@@ -63,7 +66,20 @@ import Testing
         let shorthands = Shorthands([Shorthand(kind: .repository, target: "acme/api", shorthand: "API")])
         let menu = try menu(.group("repository:acme/api"), tree(ListGrouping(.repository), shorthands: shorthands),
                             shorthands: shorthands)
-        #expect(menu.titles.first == "Change Shorthand\u{2026}")
+        #expect(menu.titles[1] == "Change Shorthand\u{2026}")
+    }
+
+    @Test func aStarredRepositoryOffersUnstar() throws {
+        let stars = Stars([.repository("ACME/api")])
+        let menu = try #require(ListRowMenu(for: .group("repository:acme/api"), in: tree(ListGrouping(.repository)),
+                                            closed: [], shorthands: .none, stars: stars))
+        #expect(menu.items[0].title == "Unstar")
+        #expect(menu.items[0].action == .setStarred(.repository("acme/api"), false))
+        // Only repositories have a star in the menu: an organization or an author has none.
+        let organization = try self.menu(.group("organization:acme"), tree(ListGrouping(.organization)))
+        #expect(!organization.titles.contains { $0.contains("Star") })
+        let author = try self.menu(.group("author:ada-park"), tree(ListGrouping(.author)))
+        #expect(!author.titles.contains { $0.contains("Star") })
     }
 
     @Test func anAuthorRow() throws {
@@ -92,17 +108,24 @@ import Testing
         let menu = try menu(.pullRequest(pr.id), tree)
         #expect(menu.sections.map { $0.map(\.title) } == [
             ["Open on GitHub", "Copy Link", "Copy Reference"],
-            ["Set Shorthand for Repository\u{2026}", "Set Shorthand for Author\u{2026}", "Set Shorthand for Organization\u{2026}"],
+            ["Star Repository", "Set Shorthand for Repository\u{2026}", "Set Shorthand for Author\u{2026}",
+             "Set Shorthand for Organization\u{2026}"],
         ])
         let link = "https://github.com/acme/api/pull/\(pr.number)"
         #expect(menu.items[0].action == .openInBrowser(URL(string: link)!))
         #expect(menu.items[1].action == .copy(link))
         #expect(menu.items[2].action == .copy("acme/api#\(pr.number)"))
-        #expect(menu.items[3].action == .setShorthand(.repository(pr.repository)))
-        #expect(menu.items[4].action == .setShorthand(.person(MockCast.adaPark)))
-        #expect(menu.items[5].action == .setShorthand(.organization("acme")))
+        #expect(menu.items[3].action == .setStarred(.repository("acme/api"), true))
+        #expect(menu.items[4].action == .setShorthand(.repository(pr.repository)))
+        #expect(menu.items[5].action == .setShorthand(.person(MockCast.adaPark)))
+        #expect(menu.items[6].action == .setShorthand(.organization("acme")))
         // The same in a flat list.
         #expect(try self.menu(.pullRequest(pr.id), self.tree(.none)).titles == menu.titles)
+        // With the repository starred, it offers to unstar it.
+        let starred = try #require(ListRowMenu(for: .pullRequest(pr.id), in: tree, closed: [], shorthands: .none,
+                                               stars: Stars([.repository("acme/api")])))
+        #expect(starred.items[3].title == "Unstar Repository")
+        #expect(starred.items[3].action == .setStarred(.repository("acme/api"), false))
     }
 
     @Test func aRowNotInTheTreeHasNoMenu() {

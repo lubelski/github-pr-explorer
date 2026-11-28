@@ -139,6 +139,8 @@ public struct ListRowMenu: Sendable, Hashable {
         case copy(String)
         /// Opens or closes these title rows.
         case setOpen([String], open: Bool)
+        /// Stars the thing, or takes its star away.
+        case setStarred(Star, Bool)
     }
 
     public struct Item: Sendable, Hashable, Identifiable {
@@ -163,32 +165,33 @@ public struct ListRowMenu: Sendable, Hashable {
     public var titles: [String] { items.map(\.title) }
 
     /// The menu for one row of `tree`, with the title rows in `closed` closed. Nil when the row
-    /// is not in the tree.
-    public init?(for row: ListSelection, in tree: ListTree, closed: Set<String>, shorthands: Shorthands) {
+    /// is not in the tree. `stars` says whether Star or Unstar is offered.
+    public init?(for row: ListSelection, in tree: ListTree, closed: Set<String>, shorthands: Shorthands, stars: Stars = .none) {
         switch row {
         case .pullRequest(let id):
             guard let pr = tree.ordered.first(where: { $0.id == id }) else { return nil }
-            self.init(pullRequest: pr, shorthands: shorthands)
+            self.init(pullRequest: pr, shorthands: shorthands, stars: stars)
         case .group(let id):
             guard let group = tree.group(id: id) else { return nil }
-            self.init(group: group, in: tree, closed: closed, shorthands: shorthands)
+            self.init(group: group, in: tree, closed: closed, shorthands: shorthands, stars: stars)
         }
     }
 
-    init(pullRequest pr: PullRequest, shorthands: Shorthands) {
+    init(pullRequest pr: PullRequest, shorthands: Shorthands, stars: Stars = .none) {
         subject = .pullRequest(pr)
         let link = GitHubWebLinks.pullRequest(pr)
         sections = [
             [Item("Open on GitHub", .openInBrowser(link)),
              Item("Copy Link", .copy(link.absoluteString)),
              Item("Copy Reference", .copy("\(pr.repository.fullName)#\(pr.number)"))],
-            [Self.setShorthand(.repository(pr.repository), shorthands, naming: "Repository"),
+            [Self.star(pr.repository, stars, naming: "Repository"),
+             Self.setShorthand(.repository(pr.repository), shorthands, naming: "Repository"),
              Self.setShorthand(.person(pr.author), shorthands, naming: "Author"),
              Self.setShorthand(.organization(pr.repository.owner), shorthands, naming: "Organization")],
         ]
     }
 
-    init(group: ListGroup, in tree: ListTree, closed: Set<String>, shorthands: Shorthands) {
+    init(group: ListGroup, in tree: ListTree, closed: Set<String>, shorthands: Shorthands, stars: Stars = .none) {
         var sections: [[Item]] = []
         let first = group.pullRequests.first
         switch group.property {
@@ -201,7 +204,7 @@ public struct ListRowMenu: Sendable, Hashable {
         case .repository:
             guard let repository = first?.repository else { subject = .grouping(.repository); break }
             subject = .repository(repository)
-            sections.append([Self.setShorthand(.repository(repository), shorthands)])
+            sections.append([Self.star(repository, stars), Self.setShorthand(.repository(repository), shorthands)])
             sections.append([Item("Open on GitHub", .openInBrowser(GitHubWebLinks.repository(repository))),
                              Item("Copy Name", .copy(repository.fullName))])
         case .author:
@@ -223,6 +226,14 @@ public struct ListRowMenu: Sendable, Hashable {
         let verb = shorthands.shorthand(target.kind, for: target.identity) == nil ? "Set" : "Change"
         let title = naming.map { "\(verb) Shorthand for \($0)\u{2026}" } ?? "\(verb) Shorthand\u{2026}"
         return Item(title, .setShorthand(target))
+    }
+
+    /// "Star" or "Unstar", whichever applies. On a pull request it names the repository: "Star
+    /// Repository".
+    static func star(_ repository: Repository, _ stars: Stars, naming: String? = nil) -> Item {
+        let starred = stars.isStarred(repository)
+        let verb = starred ? "Unstar" : "Star"
+        return Item(naming.map { "\(verb) \($0)" } ?? verb, .setStarred(.repository(repository.fullName), !starred))
     }
 
     /// A title row with title rows inside offers to open or close it and everything inside, and

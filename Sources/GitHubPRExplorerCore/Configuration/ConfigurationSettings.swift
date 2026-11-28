@@ -174,26 +174,35 @@ public enum Appearance: String, Codable, Sendable, Hashable, CaseIterable {
 /// Features being tried. Each is a switch in Settings, Experiments, off by default, and stored
 /// in `settings.json` under `experiments` by its key. With a switch off, the app is as it was.
 ///
-/// There are none right now. A case added here shows in Settings with its title and
-/// description, and `config set experiments.<key> true` turns it on.
+/// A case shows in Settings with its title and description, and
+/// `config set experiments.<key> true` turns it on.
 public enum Experiment: CaseIterable, Sendable, Hashable, Identifiable {
-    // No experiments yet. Add a case, then its key, title and description below.
+    /// The whole window as one stack of panes over a navigation list of favorites and
+    /// collections (Figma row 21). Off, the window is the list beside the page, as before.
+    case paneStackWindow
 
     public var id: String { key }
 
     /// The name in `settings.json`, such as `slidingDiffPane`.
     public var key: String {
-        switch self {}
+        switch self {
+        case .paneStackWindow: "paneStackWindow"
+        }
     }
 
     /// The switch's title in Settings.
     public var title: String {
-        switch self {}
+        switch self {
+        case .paneStackWindow: "Panes over a navigation list"
+        }
     }
 
     /// One line under the switch: what turning it on changes.
     public var summary: String {
-        switch self {}
+        switch self {
+        case .paneStackWindow:
+            "The window becomes your favorites and the built-in lists, with each list, pull request and diff sliding in over the one before it. Off, the window is as it was."
+        }
     }
 
     public init?(key: String) {

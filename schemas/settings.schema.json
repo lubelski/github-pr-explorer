@@ -39,10 +39,10 @@
       "default": true
     },
     "experiments": {
-      "description": "Features being tried, by name, each true for on. One left out is off. A name the app does not know makes the file invalid. There are no experiments right now, so this is {}.",
+      "description": "Features being tried, by name, each true for on. One left out is off. A name the app does not know makes the file invalid. paneStackWindow makes the window one stack of panes over a navigation list of favorites and collections.",
       "type": "object",
       "default": {},
-      "propertyNames": { "enum": [] },
+      "propertyNames": { "enum": ["paneStackWindow"] },
       "additionalProperties": { "type": "boolean" }
     },
     "pullRequestSource": {

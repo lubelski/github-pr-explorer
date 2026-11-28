@@ -50,20 +50,33 @@ The owner's earlier words for this were "UI shouldn't change just because a pane
 
 ### 4. Geometry belongs to the person
 
-Every edge is a handle.
+One edge drives: the leading edge of the top pane. The owner, after dragging the first handles: "the stacked pane widths are tricky. what I want to do is have the left edge of the currently top pane be the 'driving' drag handle."
 
-- The trailing edge of a pane sets that pane's width. There is a least width and no greatest.
-- The edge where one pane lies on another sets how much of the lower one peeks out.
+What a drag there does depends on what kind of pane is on top.
 
-The app supplies defaults and floors. What the person sets is window state, remembered for each kind of pane.
+- **A pane that fills**, such as a page, a diff or a Settings section, runs from its leading edge to the window's trailing edge. Dragging its leading edge resizes it. The panes under it share what is left, and their peeks "try to keep their relative proportions (pursuant to min widths)".
+- **A pane with a fixed width**, such as a list, keeps its width. Dragging its leading edge moves it over the panes under it, whose peeks keep their proportions the same way. What is left on its trailing side is dead space. It is emptier than an empty state: nothing is drawn there but the quiet line of the first empty selection.
 
-How the lower panes give way as the stack grows is one function in one place, with its numbers named. The least peek is 48 points today. The owner: "48 is a current min but we'll probably massage that behavior over time." A pane gives up only as much as is needed, oldest first, and never below the floor.
+A fixed-width pane's own width is set at its trailing edge, with a least width and no greatest. That part is the session's wording: the owner named only the driving edge.
+
+The same proportions hold when nobody is dragging. When a pane is added or the window narrows, the peeks under the top pane shrink together, in proportion, each no further than the floor. The floor is 48 points today. The owner: "48 is a current min but we'll probably massage that behavior over time."
+
+The app supplies defaults and floors. What the person sets is window state, remembered for each kind of pane. The rule is one function in one place, with its numbers named.
 
 ### 5. Nothing appears that was not chosen
 
 Empty space is allowed to be empty, with one quiet line that says what would go there.
 
 A dashboard or an overview is content, so it is something to select, and it gets its pane by the first principle. A title row's overview is the model: select the row, and the overview is its pane. An overview of a whole list, if it earns its place, is the first row of that list. The owner: "the 'empty state is a dashboard' thing is kind of a bust … the dashboards may still be interesting, but as a 'first item' of a list maybe."
+
+## The title bar
+
+Every pane that slides has a title bar. The base does not, since it does not slide. The owner: "each sliding pane should have some kind of title bar. this should be muted and have a subtle [x] for closing … the title is left justified as we want it to have a good chance of being visible when the pane is covered."
+
+- **Muted.** It names the pane and stays out of the way of the content under it.
+- **Title at the leading end.** A covered pane shows its leading edge, so that is where its name goes.
+- **A quiet close mark**, behaving as the top bar's does in `mac-os-agent`: at the leading end, shown only while the pointer is over the bar, with its room kept so the title never shifts, and a button whether or not it shows.
+- **Closing is releasing.** The close mark clears the selection that opened the pane, by the first principle, so the pane and every pane above it close. It replaces the back buttons panes had.
 
 ## Defaults
 
@@ -86,11 +99,15 @@ The first build of the experiment, on the same day, did these. Each is supersede
 - Covered panes that were not dimmed.
 - A click on a peek, or on a covered page, that went back to that pane.
 - A click on the selected row that did nothing.
+- A handle on every edge where one pane lay on another, each setting one pane's peek. One edge drives now.
+- Lower panes giving way oldest first. They give way together, in proportion.
+- A back button in a pane's own header. The title bar's close mark does it.
 - Settings as a separate window, opened from its row.
 
 ## Still open
 
 - Whether the overview of a whole list stays as a first row. The owner said "maybe".
 - Folders in favorites, one level deep, in manual order.
-- The shape of the function that makes lower panes give way.
+- The numbers in the function that makes lower panes give way, and whether proportion is the right rule once it is felt.
+- What, if anything, dead space is for.
 - Whether these principles replace the window as it draws with the experiment off.

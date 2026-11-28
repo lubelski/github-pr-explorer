@@ -39,8 +39,8 @@ extension ControlCommand {
 
         Examples:
           \(name) filters list
-          \(name) filters evaluate --filter '{"sets": [{"conditions": [{"field": "status", "values": ["blocked"]}, {"field": "repository", "values": ["acme/api"]}]}]}'
-          \(name) filters add blocked-in-api --name "Blocked in api" --filter '{"sets": [{"conditions": [{"field": "status", "values": ["blocked"]}, {"field": "repository", "values": ["acme/api"]}]}]}'
+          \(name) filters evaluate --filter '{"sets": [{"conditions": [{"field": "status", "values": ["mergeConflicts", "checkFailed"]}, {"field": "repository", "values": ["acme/api"]}]}]}'
+          \(name) filters add blocked-in-api --name "Blocked in api" --filter '{"sets": [{"conditions": [{"field": "status", "values": ["mergeConflicts", "checkFailed"]}, {"field": "repository", "values": ["acme/api"]}]}]}'
           \(name) filters change blocked-in-api --group-by author --tab false
           \(name) filters move blocked-in-api 1
         """

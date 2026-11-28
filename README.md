@@ -131,8 +131,8 @@ github-pr-explorer-ctl layouts list
 github-pr-explorer-ctl layouts show tabbed --json
 github-pr-explorer-ctl layouts duplicate tabbed my-layout --name "My layout"
 github-pr-explorer-ctl filters list                     # id, tab or hidden, count, name, plain words
-github-pr-explorer-ctl filters evaluate --filter '{"sets": [{"conditions": [{"field": "status", "values": ["blocked"]}]}]}'
-github-pr-explorer-ctl filters add blocked --name "Blocked" --filter '{"sets": [{"conditions": [{"field": "status", "values": ["blocked"]}]}]}'
+github-pr-explorer-ctl filters evaluate --filter '{"sets": [{"conditions": [{"field": "status", "values": ["mergeConflicts", "checkFailed"]}]}]}'
+github-pr-explorer-ctl filters add blocked --name "Blocked" --filter '{"sets": [{"conditions": [{"field": "status", "values": ["mergeConflicts", "checkFailed"]}]}]}'
 github-pr-explorer-ctl filters change blocked --group-by repository --tab false
 github-pr-explorer-ctl filters move blocked 1           # 1 is first after Everything
 github-pr-explorer-ctl filters remove blocked

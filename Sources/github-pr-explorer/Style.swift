@@ -178,14 +178,15 @@ extension StatusSentence.Badge.Tone {
     }
 }
 
-/// A status's short label in a small filled capsule of its tone's color, such as "Blocked" in
-/// red. The words carry the meaning, so color is never the only sign.
+/// A status's name in a small filled capsule of its tone's color, such as "Merge conflicts" in
+/// red. The words carry the meaning, so color is never the only sign. It is never truncated:
+/// whatever sits beside it gives way first.
 struct StatusBadge: View {
     let badge: StatusSentence.Badge
 
     var body: some View {
         let color = badge.tone.color
-        Text(badge.label)
+        Text(badge.name)
             .font(.system(size: 10.5, weight: .semibold))
             .foregroundStyle(color)
             .lineLimit(1)
@@ -193,7 +194,27 @@ struct StatusBadge: View {
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
             .background(Capsule().fill(color.opacity(badge.tone == .neutral ? 0.12 : 0.15)))
-            .help(badge.name)
+            .help(badge.meaning)
+    }
+}
+
+/// A status's detail line, in secondary text. When it starts with another status's name, as a
+/// draft's "Merge conflicts" does, that name is drawn in its tone's color.
+struct StatusDetailText: View {
+    let status: StatusSentence
+
+    var body: some View {
+        text
+            .font(Style.secondary)
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+    }
+
+    private var text: Text {
+        let detail = status.detail
+        guard let lead = status.detailLeadBadge, detail.hasPrefix(lead.name) else { return Text(detail) }
+        let rest = String(detail.dropFirst(lead.name.count))
+        return Text("\(Text(lead.name).foregroundStyle(lead.tone.color))\(rest)")
     }
 }
 

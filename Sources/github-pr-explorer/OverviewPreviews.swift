@@ -23,7 +23,7 @@ extension PreviewRenderer {
         }
         func id(_ id: String) -> (ListTree) -> ListGroup? { { $0.group(id: id) } }
         let everything = SavedFilter.everythingID, mine = SavedFilter.mine.id, needsMyReview = SavedFilter.needsMyReview.id
-        let blockedOrWaiting = PullRequestFilter([FilterCondition(field: .status, values: ["blocked", "waiting"])])
+        let blockedOrWaiting = PullRequestFilter([FilterCondition(field: .status, values: ["mergeConflicts", "checkFailed", "waitingOnReview", "needsReviewer"])])
         let largestAuthor: (ListTree) -> ListGroup? = { tree in tree.groups.max { $0.count < $1.count } }
         return [
             // As the design draws it: "Mine", by organization then repository, acme selected.

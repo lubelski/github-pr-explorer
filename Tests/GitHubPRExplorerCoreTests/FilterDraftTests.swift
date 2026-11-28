@@ -11,7 +11,7 @@ import Testing
 
     var twoSets: PullRequestFilter {
         PullRequestFilter(sets: [
-            FilterConditionSet([FilterCondition(field: .status, values: ["blocked", "changesRequested"]),
+            FilterConditionSet([FilterCondition(field: .status, values: ["mergeConflicts", "checkFailed", "changesRequested"]),
                                 FilterCondition(field: .author, .isNot, values: ["dependabot"])]),
             FilterConditionSet([FilterCondition(field: .reviewState, values: [FilterValues.waitingOnMe])]),
         ])
@@ -91,9 +91,9 @@ import Testing
         #expect(choices.choices.map(\.value) == StatusSentence.Badge.allCases.map(\.rawValue))
         let total = choices.choices.map(\.count).reduce(0, +)
         #expect(total == open.count)
-        let blocked = choices.choices.first { $0.value == "blocked" }!
-        #expect(blocked.count == PullRequestFilter([FilterCondition(field: .status, values: ["blocked"])]).pullRequests(in: open, context: context).count)
-        #expect(blocked.title == "Blocked")
+        let blocked = choices.choices.first { $0.value == "checkFailed" }!
+        #expect(blocked.count == PullRequestFilter([FilterCondition(field: .status, values: ["checkFailed"])]).pullRequests(in: open, context: context).count)
+        #expect(blocked.title == "Check failed")
     }
 
     @Test func authorsOfferMeFirstThenTheMostUsed() {
@@ -117,7 +117,7 @@ import Testing
         #expect(repositories.accepts(typed: "acme/new-service"))
         #expect(!repositories.accepts(typed: "not a repository"))
         let statuses = FilterValueChoices(field: .status, pullRequests: world.pullRequests, context: context, names: FilterValueNames())
-        #expect(!statuses.accepts(typed: "blocked"))
+        #expect(!statuses.accepts(typed: "checkFailed"))
     }
 
     @Test func valuesAreNamedInWords() {

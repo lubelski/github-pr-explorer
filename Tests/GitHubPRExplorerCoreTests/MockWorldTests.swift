@@ -224,9 +224,18 @@ import Testing
         #expect(world.pullRequests.contains { status($0).state == state })
     }
 
-    @Test func blockedByConflictsAndByARequiredCheckBothAppear() {
-        #expect(open.contains { status($0).state == .blocked && $0.mergeState.mergeability == .conflicting })
-        #expect(open.contains { status($0).state == .blocked && $0.mergeState.mergeability != .conflicting })
+    @Test func everyStatusAppearsOpen() {
+        for badge in StatusSentence.Badge.allCases where badge != .merged && badge != .closed {
+            #expect(open.contains { status($0).badge == badge }, "\(badge)")
+        }
+    }
+
+    @Test func aDraftWithMergeConflictsAppears() {
+        #expect(open.contains { $0.isDraft && $0.mergeState.mergeability == .conflicting })
+    }
+
+    @Test func aPullRequestNobodyWasAskedToReviewAppears() {
+        #expect(open.contains { status($0).badge == .needsReviewer && $0.reviewRequests.isEmpty })
     }
 
     @Test func approvedAndAllChecksPassedAppear() {

@@ -273,9 +273,10 @@ struct PullRequestList: View {
 
 /// One pull request in the list, in three lines: the title across the full width, which may
 /// wrap to a second line; then the repository, number and author, and the detail of the
-/// status, with a badge for the state at the right of those two lines. The detail reads like
-/// "e2e-chrome failed, 3 threads unresolved". A long repository name gives way in the middle,
-/// and the author is left out before the number is ever hidden.
+/// status, with a badge naming the status at the right of those two lines. The badge reads
+/// like "Check failed" and the detail like "e2e-chrome, 3 threads unresolved". The badge is
+/// never truncated: a long repository name gives way in the middle, and the author is left
+/// out before the number is ever hidden.
 struct PullRequestRow: View {
     let pullRequest: PullRequest
     let status: StatusSentence
@@ -298,10 +299,7 @@ struct PullRequestRow: View {
             HStack(alignment: .center, spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
                     repositoryLine
-                    Text(status.detail)
-                        .font(Style.secondary)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                    StatusDetailText(status: status)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 StatusBadge(badge: status.badge)

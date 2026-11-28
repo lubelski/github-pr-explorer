@@ -16,7 +16,10 @@ import Foundation
 //
 // In a file a filter is JSON:
 //
-//     {"sets": [{"conditions": [{"field": "status", "operator": "is", "values": ["blocked"]}]}]}
+//     {"sets": [{"conditions": [{"field": "status", "operator": "is", "values": ["mergeConflicts"]}]}]}
+//
+// The status values "blocked" and "waiting", from before each status named its reason, still
+// read: each is replaced by the statuses it was split into when a condition is decoded.
 //
 // `schemas/saved-filters.schema.json` describes it, and a test keeps the two in step.
 
@@ -27,7 +30,7 @@ import Foundation
 /// `values(of:context:)`, its check in `FilterCondition.problem`, and its words in
 /// `FilterSummary`. Nothing else changes.
 public enum FilterField: String, Codable, Sendable, Hashable, CaseIterable, Identifiable {
-    /// The status badge's raw value, such as `blocked` or `ready`.
+    /// The status badge's raw value, such as `mergeConflicts` or `ready`.
     case status
     /// The repository's owner, such as `acme`.
     case organization
@@ -150,12 +153,24 @@ public struct FilterCondition: Codable, Sendable, Hashable {
 
     enum CodingKeys: String, CodingKey { case field, `operator`, values }
 
-    /// `operator` may be left out, and then it is "is".
+    /// `operator` may be left out, and then it is "is". A former status value, such as
+    /// `blocked`, becomes the statuses it was split into, so a saved filter, a `ctl` argument or
+    /// an MCP call written before keeps its meaning.
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         field = try container.decode(FilterField.self, forKey: .field)
         self.operator = try container.decodeIfPresent(FilterOperator.self, forKey: .operator) ?? .is
         values = try container.decode([String].self, forKey: .values)
+        if field == .status { values = Self.replacingFormerStatusValues(values) }
+    }
+
+    /// Each former status value replaced by the statuses it was split into, keeping the order
+    /// and leaving out repeats.
+    static func replacingFormerStatusValues(_ values: [String]) -> [String] {
+        var seen = Set<String>()
+        return values
+            .flatMap { StatusSentence.Badge.formerFilterValues[$0]?.map(\.rawValue) ?? [$0] }
+            .filter { seen.insert($0).inserted }
     }
 
     public func matches(_ pr: PullRequest, context: FilterContext) -> Bool {
@@ -276,8 +291,8 @@ public struct PullRequestFilter: Codable, Sendable, Hashable {
         return FilterEvaluation(matches: matches, total: pullRequests.count, byStatus: byStatus)
     }
 
-    /// The filter in plain words, such as "Blocked or changes requested, in acme/api, not by
-    /// ci-bot. Or waiting on me and not a draft."
+    /// The filter in plain words, such as "Merge conflicts or changes requested, in acme/api,
+    /// not by ci-bot. Or waiting on me and not a draft."
     public var summary: String { FilterSummary.text(for: self) }
 
     /// What is wrong with the filter, with where in it, or nil when it is fine.
@@ -330,7 +345,7 @@ public struct FilterEvaluation: Sendable, Hashable {
         public var status: StatusSentence.Badge
         public var count: Int
 
-        /// Such as "3 blocked" or "2 changes requested".
+        /// Such as "3 merge conflicts" or "2 changes requested".
         public var text: String { "\(count) \(FilterSummary.countWord(status))" }
     }
 
@@ -345,10 +360,10 @@ public struct FilterEvaluation: Sendable, Hashable {
     /// "7 of 218 match"
     public var countText: String { "\(count) of \(total) match" }
 
-    /// "3 blocked · 2 waiting · 2 ready", empty when nothing matches.
+    /// "3 merge conflicts · 2 waiting on review · 2 ready to merge", empty when nothing matches.
     public var breakdownText: String { byStatus.map(\.text).joined(separator: " · ") }
 
-    /// "7 of 218 match, 3 blocked · 2 waiting · 2 ready"
+    /// "7 of 218 match, 3 merge conflicts · 2 waiting on review · 2 ready to merge"
     public var text: String { breakdownText.isEmpty ? countText : "\(countText), \(breakdownText)" }
 }
 
@@ -401,12 +416,9 @@ public enum FilterSummary {
         }
     }
 
-    /// The badge's long name, lowercase, for the middle of a sentence.
+    /// The status's name, lowercase, for the middle of a sentence.
     static func statusWord(_ badge: StatusSentence.Badge) -> String {
-        switch badge {
-        case .running: "CI running or queued"
-        default: badge.name.prefix(1).lowercased() + badge.name.dropFirst()
-        }
+        badge.name.prefix(1).lowercased() + badge.name.dropFirst()
     }
 
     static func reviewWord(_ value: String) -> String {
@@ -415,13 +427,8 @@ public enum FilterSummary {
         return state.name.prefix(1).lowercased() + state.name.dropFirst()
     }
 
-    /// The badge's short word for a count, such as "3 blocked".
+    /// The status's name for a count, such as "3 merge conflicts".
     static func countWord(_ badge: StatusSentence.Badge) -> String {
-        switch badge {
-        case .changesRequested: "changes requested"
-        case .threads: "with threads"
-        case .failing: "failing"
-        default: badge.label.lowercased()
-        }
+        badge.name.lowercased()
     }
 }

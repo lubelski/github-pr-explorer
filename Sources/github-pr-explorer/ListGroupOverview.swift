@@ -119,8 +119,8 @@ struct OverviewSummaryBlock: View {
                                   help: "Yours, and waiting on you: to fix, answer, update or merge")
                     }
                     ForEach(overview.statusCounts) { entry in
-                        CountTile(count: entry.count, label: entry.badge.label, color: entry.badge.tone.color,
-                                  help: entry.badge.name)
+                        CountTile(count: entry.count, label: entry.badge.name, color: entry.badge.tone.color,
+                                  help: entry.badge.meaning)
                     }
                 }
                 .padding(.top, 10)
@@ -132,7 +132,7 @@ struct OverviewSummaryBlock: View {
         .accessibilityElement(children: .contain)
     }
 
-    /// "3 Your review · 2 Blocked · 1 Ready", for the small size.
+    /// "3 Your review · 2 Merge conflicts · 1 Ready to merge", for the small size.
     private var countsLine: some View {
         HStack(spacing: 10) {
             if overview.reviewsAskedOfViewerCount > 0 {
@@ -141,7 +141,7 @@ struct OverviewSummaryBlock: View {
             if overview.viewersMoveCount > 0 {
                 CountBadge(count: overview.viewersMoveCount, label: "Your move", color: .accentColor)
             }
-            ForEach(overview.statusCounts) { CountBadge(count: $0.count, label: $0.badge.label, color: $0.badge.tone.color) }
+            ForEach(overview.statusCounts) { CountBadge(count: $0.count, label: $0.badge.name, color: $0.badge.tone.color) }
         }
     }
 
@@ -192,7 +192,7 @@ extension ListGrouping.Property {
     }
 }
 
-/// A count over a label, such as 3 over "Blocked" in red, as a small tile.
+/// A count over a label, such as 3 over "Merge conflicts" in red, as a small tile.
 struct CountTile: View {
     let count: Int
     let label: String
@@ -221,7 +221,7 @@ struct CountTile: View {
     }
 }
 
-/// A count and a label in a capsule of the label's color, such as "3 Blocked".
+/// A count and a label in a capsule of the label's color, such as "3 Check failed".
 struct CountBadge: View {
     let count: Int
     let label: String

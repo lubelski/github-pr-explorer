@@ -165,6 +165,15 @@ enum PreviewRenderer {
                 model(first { $0.checks.count == 40 }, layout: "tabbed", tab: 2)
             },
             State(name: "page-draft") { model(PullRequestReference(parsing: "acme/api#4774")) },
+            // The header names the first reason in its tone, then the rest in secondary text.
+            State(name: "page-merge-conflicts") { model(PullRequestReference(parsing: "acme/api#4672")) },
+            // A draft stays Draft, and its line leads with the conflict, in red. The search
+            // puts its row in the list too.
+            State(name: "page-draft-merge-conflicts") {
+                let model = model(first { $0.isDraft && $0.mergeState.mergeability == .conflicting })
+                model.searchText = "stale TODO"
+                return model
+            },
             State(name: "page-merge-queue") { model(first { $0.mergeState.mergeQueuePosition != nil }) },
             State(name: "page-long-title") { model(first { $0.title.count >= 150 }) },
             State(name: "page-long-timeline") { model(first { $0.timeline.count >= 250 }) },
@@ -207,7 +216,7 @@ enum PreviewRenderer {
             State(name: "list-filter-repository-and-status") {
                 let model = model(example)
                 model.selectedFilterID = SavedFilter.everythingID
-                model.appliedFilter = ListFilter(repositories: [MockCast.api], statuses: [.blocked, .running]).filter
+                model.appliedFilter = ListFilter(repositories: [MockCast.api], statuses: [.mergeConflicts, .checkFailed, .running]).filter
                 return model
             },
             State(name: "list-filter-no-matches") {
@@ -319,6 +328,23 @@ enum PreviewRenderer {
             State(name: "list-narrowest") {
                 let model = model(example)
                 model.listWidth = AppModel.listWidthRange.lowerBound
+                return model
+            },
+            // The longest status names at the narrowest list: the badge is never cut, the title
+            // keeps its lines and the number stays.
+            State(name: "list-narrowest-long-statuses") {
+                let model = model(example)
+                model.listWidth = AppModel.listWidthRange.lowerBound
+                model.selectedFilterID = SavedFilter.everythingID
+                model.appliedFilter = ListFilter(statuses: [.failing, .threads, .needsReviewer, .waitingOnReview, .changesRequested]).filter
+                return model
+            },
+            // The narrowest list inside a two-level tree, where rows are indented twice.
+            State(name: "list-narrowest-tree") {
+                let model = model(example)
+                model.listWidth = AppModel.listWidthRange.lowerBound
+                model.selectedFilterID = SavedFilter.everythingID
+                model.listGrouping = ListGrouping(.organization, then: .repository)
                 return model
             },
             State(name: "list-widest") {

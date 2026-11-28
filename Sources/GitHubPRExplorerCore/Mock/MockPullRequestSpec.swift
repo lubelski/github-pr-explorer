@@ -109,4 +109,7 @@ struct MockPullRequestSpec {
     var reportsChecksOnEveryPush = false
     var linkedIssue: LinkedIssue? = nil
     var isBehindBase: Bool? = nil
+    /// Conflicts with its base whatever the scenario, such as a draft left long enough for
+    /// the base to move under it. Nil leaves it to the scenario.
+    var hasMergeConflicts: Bool? = nil
 }

@@ -127,7 +127,7 @@ public struct GroupOverview: Sendable {
     public static func nextMove(_ pr: PullRequest, status: StatusSentence) -> NextMove {
         switch status.state {
         case .merged, .closed: .nobody
-        case .draft, .blocked, .changesRequested, .optionalChecksFailed, .threadsUnresolved, .behindBase, .readyToMerge:
+        case .draft, .mergeConflicts, .requiredChecksFailed, .changesRequested, .optionalChecksFailed, .threadsUnresolved, .behindBase, .readyToMerge:
             .author(pr.author)
         case .inMergeQueue: .mergeQueue
         case .checksRunning, .checksQueued: .checks

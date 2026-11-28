@@ -76,8 +76,8 @@ import Testing
         var pr = Self.ready()
         pr.checks[1].state = .failed
         let status = Self.status(pr)
-        #expect(status.state == .blocked)
-        #expect(status.text == "✕ Blocked: e2e-chrome failed")
+        #expect(status.state == .requiredChecksFailed)
+        #expect(status.text == "✕ e2e-chrome failed")
     }
 
     @Test func blockedByConflictsListsEveryBlocker() {
@@ -86,7 +86,9 @@ import Testing
         pr.checks[0].state = .failed
         pr.reviewDecision = .changesRequested
         pr.reviewThreads = [Self.unresolvedThread("t1")]
-        #expect(Self.status(pr).text == "✕ Blocked: merge conflicts, lint failed, changes requested, 1 thread unresolved")
+        let status = Self.status(pr)
+        #expect(status.state == .mergeConflicts)
+        #expect(status.text == "✕ Merge conflicts, lint failed, changes requested, 1 thread unresolved")
     }
 
     @Test func threeFailedRequiredChecksAreCounted() {
@@ -94,7 +96,7 @@ import Testing
         pr.checks.append(Check(name: "build", state: .failed, isRequired: true))
         pr.checks[0].state = .failed
         pr.checks[1].state = .failed
-        #expect(Self.status(pr).text == "✕ Blocked: 3 required checks failed")
+        #expect(Self.status(pr).text == "✕ 3 required checks failed")
     }
 
     @Test func changesRequested() {
@@ -207,7 +209,7 @@ import Testing
         var pr = Self.ready()
         pr.checks[1].state = .failed
         pr.reviewRequests = [ReviewRequest(reviewer: .team(MockCast.securityTeam), requestedAt: Self.now)]
-        #expect(Self.status(pr).text == "✕ Blocked: e2e-chrome failed. Review requested from you.")
+        #expect(Self.status(pr).text == "✕ e2e-chrome failed. Review requested from you.")
     }
 
     @Test func noRequestSentenceOnTheViewersOwnPullRequest() {

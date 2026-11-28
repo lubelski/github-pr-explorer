@@ -133,6 +133,7 @@ struct MockPullRequestFactory {
         case .mergeQueue(let position): mergeState.mergeQueuePosition = position
         default: break
         }
+        if spec.hasMergeConflicts == true { mergeState.mergeability = .conflicting }
         if let behind = spec.isBehindBase {
             mergeState.isBehindBase = behind
         } else if scenario == .behindBase {

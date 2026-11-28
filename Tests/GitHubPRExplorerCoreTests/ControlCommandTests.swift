@@ -4,7 +4,7 @@ import Testing
 @testable import GitHubPRExplorerCore
 
 @Suite struct ControlCommandTests {
-    static let workedExampleLine = "acme/api#4826\t✕ Blocked: e2e-chrome failed, 3 threads unresolved. Review requested from you.\tMove session refresh into the auth middleware"
+    static let workedExampleLine = "acme/api#4826\t✕ e2e-chrome failed, 3 threads unresolved. Review requested from you.\tMove session refresh into the auth middleware"
 
     @Test func listShowsTheWorkedExample() {
         let result = ControlCommand.run(["pull-requests", "list", "--repo", "acme/api", "--state", "open"])
@@ -36,7 +36,7 @@ import Testing
         let output = result.output
         let lines = output.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
         #expect(lines[0] == "acme/api#4826  Move session refresh into the auth middleware")
-        #expect(lines[1] == "✕ Blocked: e2e-chrome failed, 3 threads unresolved. Review requested from you.")
+        #expect(lines[1] == "✕ e2e-chrome failed, 3 threads unresolved. Review requested from you.")
         for expected in [
             "  Author      Sam Rivera (sam-rivera)",
             "  Branches    session-refresh-middleware → main",

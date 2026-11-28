@@ -3,6 +3,8 @@ import Testing
 @testable import github_pr_explorer_ctl
 @testable import GitHubPRExplorerCore
 
+/// Written with "blocked", the status value from before each status named its reason, so these
+/// tests also show that `ctl` and MCP still take it, meaning merge conflicts or check failed.
 let blockedInAPIFilter = #"{"sets": [{"conditions": [{"field": "status", "values": ["blocked"]}, {"field": "repository", "values": ["acme/api"]}]}]}"#
 
 /// `ctl filters`, always with `--config` and a temporary folder, on the mock world.
@@ -28,14 +30,15 @@ let blockedInAPIFilter = #"{"sets": [{"conditions": [{"field": "status", "values
     @Test func addEvaluateMoveChangeRemove() throws {
         var result = run("filters", "add", "blocked-in-api", "--name", "Blocked in api", "--filter", blockedInAPIFilter, "--group-by", "author", "--hidden")
         #expect(result.exitCode == 0, "\(result.errorOutput)")
-        #expect(result.output == "Added the saved filter Blocked in api: Blocked and in acme/api.\n")
+        #expect(result.output == "Added the saved filter Blocked in api: Merge conflicts or check failed and in acme/api.\n")
 
         result = run("filters", "evaluate", "blocked-in-api", "--json")
         let report = try JSONDecoder().decode(ControlCommand.FilterEvaluationReport.self, from: Data(result.output.utf8))
         #expect(report.counts.total == 218)
         #expect(report.counts.matching == report.matches.count)
-        #expect(report.counts.byStatus == ["blocked": report.counts.matching])
-        #expect(report.matches.allSatisfy { $0.reference.hasPrefix("acme/api#") && $0.status == "blocked" })
+        #expect(Set(report.counts.byStatus.keys) == ["mergeConflicts", "checkFailed"])
+        #expect(report.counts.byStatus.values.reduce(0, +) == report.counts.matching)
+        #expect(report.matches.allSatisfy { $0.reference.hasPrefix("acme/api#") && ["mergeConflicts", "checkFailed"].contains($0.status) })
 
         result = run("filters", "move", "blocked-in-api", "1")
         #expect(result.output == "The order is now: Everything, Blocked in api, Needs my review, Mine.\n")
@@ -58,8 +61,8 @@ let blockedInAPIFilter = #"{"sets": [{"conditions": [{"field": "status", "values
         let result = run("filters", "evaluate", "--filter", blockedInAPIFilter, "--limit", "2")
         #expect(result.exitCode == 0, "\(result.errorOutput)")
         let lines = result.output.split(separator: "\n")
-        #expect(lines[0] == "Blocked and in acme/api.")
-        #expect(lines[1].hasSuffix(" of 218 match, \(lines[1].split(separator: " ")[0]) blocked"))
+        #expect(lines[0] == "Merge conflicts or check failed and in acme/api.")
+        #expect(lines[1].contains(" of 218 match, ") && lines[1].contains(" merge conflicts · ") && lines[1].hasSuffix(" check failed"))
         #expect(lines.last?.hasPrefix("… and ") == true)
         #expect(!config.store.exists)
     }
@@ -140,7 +143,7 @@ let blockedInAPIFilter = #"{"sets": [{"conditions": [{"field": "status", "values
         var answer = try call(server, "filter_evaluate", ["filter": filter, "limit": 1])
         #expect(!answer.isError, "\(answer.text)")
         let report = try JSONDecoder().decode(ControlCommand.FilterEvaluationReport.self, from: Data(answer.text.utf8))
-        #expect(report.summary == "Blocked and in acme/api.")
+        #expect(report.summary == "Merge conflicts or check failed and in acme/api.")
         #expect(report.matches.count == 1 && report.truncated)
 
         answer = try call(server, "saved_filter_add", ["id": "blocked-in-api", "name": "Blocked in api", "filter": filter,

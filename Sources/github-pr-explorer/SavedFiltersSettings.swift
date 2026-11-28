@@ -89,7 +89,7 @@ struct SavedFiltersSettingsView: View {
                     .disabled(selected == nil)
                 Spacer()
             }
-            FileFootnote(text: "Saved in saved-filters.json in the configuration folder, which `github-pr-explorer-ctl filters` and MCP change too. To change what a filter shows, right-click its tab above the list and choose Edit Filter\u{2026}")
+            FileFootnote(text: "Saved in saved-filters.json in the configuration folder, which `github-pr-explorer-ctl filters` and MCP change too. Stars are in stars.json. To change what a filter shows, right-click its tab above the list and choose Edit Filter\u{2026}")
         }
         .padding(20)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -183,6 +183,8 @@ struct SavedFilterSettingsRow: View {
             Text("\(count)")
                 .monospacedDigit()
                 .foregroundStyle(.secondary)
+                // A fixed width, so the stars line up down the list.
+                .frame(minWidth: 32, alignment: .trailing)
         }
         .padding(.vertical, 3)
         .accessibilityElement(children: .combine)

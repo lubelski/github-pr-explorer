@@ -54,6 +54,7 @@ The Figma file is https://www.figma.com/design/XslUM40a0h5IXEs7tXtAqZ
 
 - A design page reads top to bottom as rows. Each row is one comparison, left to right: Current, Proposed, and an optional Reference.
 - A new option is a new row below, not a new column.
+- Pages are lettered and each page numbers its own rows from 1, so a row is named by both, such as `C.1` (owner, 2026-11-28). A new discussion gets a new page. Pages A and B were made before this and keep one run of numbers, rows 1 to 21, which tickets and `planning/decided.md` already cite.
 - States of one option sit side by side inside its cell.
 - Link the Figma row from the ticket and the pull request it belongs to.
 

@@ -32,14 +32,6 @@ struct SettingsListPane: View {
         let selected = navigator.navigation.selection(at: depth)
         let rows = SettingsSection.allCases.map { Self.pane($0).entry }
         VStack(spacing: 0) {
-            Text("Settings")
-                .font(.system(size: 13, weight: .semibold))
-                .accessibilityAddTraits(.isHeader)
-                .frame(maxWidth: .infinity, minHeight: 22, alignment: .leading)
-                .padding(.horizontal, 12)
-                .padding(.top, 10)
-                .padding(.bottom, 8)
-            Divider()
             StackScrollList(release: { navigator.release(at: depth) }) {
                 ForEach(SettingsSection.allCases) { section in
                     let pane = Self.pane(section)

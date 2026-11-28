@@ -134,12 +134,10 @@ struct ListResizeHandle: View {
 
 struct PullRequestList: View {
     @Bindable var model: AppModel
-    /// The pane stack's list (the `paneStackWindow` experiment) has no tab row: it is titled
-    /// with its saved filter's name, beside the group by and filter buttons. Nil is the list
-    /// as it has always been, with its tabs.
-    var title: String?
-    /// In the pane stack, the rows are drawn as a list of the stack (`StackPullRequestTree`),
-    /// where a click on the selected row releases it. Nil is the `List` as it has always been.
+    /// In the pane stack (the `paneStackWindow` experiment), the rows are drawn as a list of the
+    /// stack (`StackPullRequestTree`), where a click on the selected row releases it, and there
+    /// is no row of tabs: the pane's title bar names the saved filter and holds the group by
+    /// and filter buttons. Nil is the list as it has always been.
     var stack: StackListContext?
     @Environment(\.isRenderingPreview) private var rendering
     @FocusState private var searchFocused: Bool
@@ -154,23 +152,16 @@ struct PullRequestList: View {
                 .padding(.top, 10)
                 .padding(.bottom, 8)
 
-            HStack(spacing: 4) {
-                if let title {
-                    Text(title)
-                        .font(.system(size: 13, weight: .semibold))
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .accessibilityAddTraits(.isHeader)
-                } else {
+            if stack == nil {
+                HStack(spacing: 4) {
                     SavedFilterTabBar(model: model)
+                    ListGroupingMenu(model: model)
+                    FilterButton(model: model)
                 }
-                ListGroupingMenu(model: model)
-                FilterButton(model: model)
+                .padding(.leading, 10)
+                .padding(.trailing, 8)
+                .padding(.bottom, 8)
             }
-            .padding(.leading, 10)
-            .padding(.trailing, 8)
-            .padding(.bottom, 8)
 
             if model.hasUnsavedFilter {
                 AppliedFilterLine(model: model)

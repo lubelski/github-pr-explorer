@@ -35,6 +35,10 @@ extension EnvironmentValues {
     @Entry var paneStackActions = PaneStackActions()
     /// True for a pane under another: it is dimmed and still, and should not ask for focus.
     @Entry var paneIsCovered = false
+    /// Whether a pane's header (`PaneHeader`) shows its back button and "esc" hint. True, as it
+    /// has always been, except in the `paneStackWindow` experiment, where a pane closes when its
+    /// selection is released.
+    @Entry var paneHeaderShowsBack = true
 }
 
 /// Panes that slide over each other from the right. See the top of this file.
@@ -182,33 +186,18 @@ struct CoveredPane: ViewModifier {
 }
 
 /// A pane's header: an "esc" hint, a back button naming where it goes, the title, and anything
-/// the pane puts at the trailing end.
+/// the pane puts at the trailing end. The pane stack experiment leaves out the hint and the
+/// button (`paneHeaderShowsBack`).
 struct PaneHeader<Trailing: View>: View {
     let backTitle: String
     let title: Text
     @ViewBuilder let trailing: Trailing
     @Environment(\.paneStackActions) private var actions
+    @Environment(\.paneHeaderShowsBack) private var showsBack
 
     var body: some View {
         HStack(spacing: 10) {
-            Text("esc")
-                .font(.system(size: 10, weight: .medium))
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 5)
-                .padding(.vertical, 1.5)
-                .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Style.hairline, lineWidth: 1))
-                .accessibilityHidden(true)
-            Button(action: actions.goBack) {
-                HStack(spacing: 3) {
-                    Image(systemName: "chevron.left").font(.system(size: 10, weight: .semibold))
-                    Text(backTitle)
-                }
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
-            .tint(.accentColor)
-            .foregroundStyle(.tint)
-            .help("Back to \(backTitle.lowercased()) (Escape)")
+            if showsBack { back }
             title
                 .font(.system(size: 14, weight: .semibold))
                 .lineLimit(1)
@@ -218,5 +207,26 @@ struct PaneHeader<Trailing: View>: View {
         }
         .padding(.horizontal, 12)
         .frame(height: 40)
+    }
+
+    @ViewBuilder private var back: some View {
+        Text("esc")
+            .font(.system(size: 10, weight: .medium))
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 5)
+            .padding(.vertical, 1.5)
+            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Style.hairline, lineWidth: 1))
+            .accessibilityHidden(true)
+        Button(action: actions.goBack) {
+            HStack(spacing: 3) {
+                Image(systemName: "chevron.left").font(.system(size: 10, weight: .semibold))
+                Text(backTitle)
+            }
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.small)
+        .tint(.accentColor)
+        .foregroundStyle(.tint)
+        .help("Back to \(backTitle.lowercased()) (Escape)")
     }
 }

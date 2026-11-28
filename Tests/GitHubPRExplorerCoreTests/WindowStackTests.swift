@@ -250,6 +250,21 @@ import Testing
         geometry.place(kinds, windowWidth: width, mode: mode)
     }
 
+    /// Two lists of widths are the same to a thousandth of a point.
+    func same(_ a: [CGFloat], _ b: [CGFloat]) -> Bool {
+        a.count == b.count && zip(a, b).allSatisfy { abs($0 - $1) < 0.001 }
+    }
+
+    /// `room` shared in proportion to `weights`, out of `total`.
+    func part(_ room: CGFloat, of weights: [CGFloat], total: CGFloat) -> [CGFloat] {
+        weights.map { room * $0 / total }
+    }
+
+    /// The ratio of two covered panes' visible widths.
+    func ratio(_ placement: Layout.Placement, _ a: Int, _ b: Int) -> CGFloat {
+        placement.visibleWidths[a] / placement.visibleWidths[b]
+    }
+
     @Test func theNumbersAreTheDefaults() {
         #expect(floor == 48)
         #expect(standard.width(.navigation) == 200)
@@ -258,6 +273,9 @@ import Testing
         #expect(standard.width(.page) == nil, "the page reaches to the window's edge")
         #expect(standard.width(.settingsList) == 220)
         #expect(standard.width(.settingsSection) == nil, "a section reaches to the window's edge")
+        #expect(standard.ownWidth(.thread) == 420, "a thread has a width of its own")
+        #expect(standard.ownWidth(.diff) == nil)
+        #expect(Kind.thread.hasOwnWidth && !Kind.thread.isList && Kind.pullRequestList.hasOwnWidth && !Kind.page.hasOwnWidth)
         #expect(Layout.leastWidth(.page) == 760)
         #expect(Layout.leastWidth(.settingsList) == 180)
         #expect(Layout.leastWidth(.settingsSection) == 560)
@@ -280,32 +298,37 @@ import Testing
 
     @Test func aPullRequestOpenFromAList() {
         let wide = place([.navigation, .pullRequestList, .page], 1480)
-        #expect(wide.visibleWidths == [200, 380, 900])
-        // 200 + 380 + 760 is 60 over: the navigation list gives up only that.
+        #expect(wide.visibleWidths == [200, 380, 900], "with room, the lists show whole and do not grow")
+        // 200 + 380 + 760 is 60 over: both lists give way, in proportion.
         let figma = place([.navigation, .pullRequestList, .page], 1280)
-        #expect(figma.visibleWidths == [140, 380, 760])
+        #expect(same(figma.visibleWidths, part(520, of: [200, 380], total: 580) + [760]))
         let small = place([.navigation, .pullRequestList, .page], 900)
-        // 440 over: the navigation list to the floor, then the list the rest.
-        #expect(small.visibleWidths == [floor, 92, 760])
+        #expect(same(small.visibleWidths, part(140, of: [200, 380], total: 580) + [760]))
         #expect(small.drawnWidths[1] == 380, "the list keeps its own width under the page")
     }
 
-    @Test func coveredPanesGiveWayOldestFirstEachToTheFloorBeforeTheNext() {
+    @Test func coveredPanesShrinkTogetherInProportionEachNoFurtherThanTheFloor() {
         // 200 + 300 + 380 + 760 = 1640.
         let kinds: [Kind] = [.navigation, .collectionList, .pullRequestList, .page]
         #expect(place(kinds, 1640).visibleWidths == [200, 300, 380, 760])
-        #expect(place(kinds, 1560).visibleWidths == [120, 300, 380, 760], "only as much as is needed")
-        #expect(place(kinds, 1280).visibleWidths == [floor, 92, 380, 760])
-        #expect(place(kinds, 1000).visibleWidths == [floor, floor, 144, 760])
+        let some = place(kinds, 1560)
+        #expect(same(some.visibleWidths, part(800, of: [200, 300, 380], total: 880) + [760]))
+        #expect(abs(ratio(some, 0, 2) - 200 / 380) < 0.0001, "the proportions hold")
+        // At 1000 the room is 240: in proportion the navigation list would show 54.5, the list
+        // of things 81.8 and the pull requests 103.6, all above the floor.
+        #expect(same(place(kinds, 1000).visibleWidths, part(240, of: [200, 300, 380], total: 880) + [760]))
+        // At 920 the room is 160: the navigation list reaches the floor and drops out, and the
+        // other two share the other 112 in proportion.
+        #expect(same(place(kinds, 920).visibleWidths, [48, 112 * 300 / 680, 112 * 380 / 680, 760]))
         // The smallest window: every list at the floor, and the page gets what is left.
-        #expect(place(kinds, 900).visibleWidths == [floor, floor, floor, 756])
+        #expect(same(place(kinds, 900).visibleWidths, [floor, floor, floor, 756]))
     }
 
     @Test func thePageIsDrawnAsWideAsItWasOnTop() {
         let page = place([.navigation, .pullRequestList, .page], 1480)
         let diff = place([.navigation, .pullRequestList, .page, .diff], 1480)
-        // The diff makes older panes give way, but the page under it keeps the width it had.
-        #expect(diff.visibleWidths[0] == floor)
+        // The diff makes the panes under it give way together, but the page keeps its width.
+        #expect(same(Array(diff.visibleWidths.prefix(3)), part(540, of: [200, 380, 300], total: 880)))
         #expect(diff.drawnWidths[2] == page.drawnWidths[2])
         #expect(diff.leadingEdges[2] < page.leadingEdges[2])
     }
@@ -318,7 +341,10 @@ import Testing
                 #expect(thread.drawnWidths[3] == diff.drawnWidths[3], "\(width): the diff is not reflowed by its thread")
                 #expect(Layout.treeIsRail(diffWidth: thread.drawnWidths[3], mode: mode)
                         == Layout.treeIsRail(diffWidth: diff.drawnWidths[3], mode: mode))
-                #expect(thread.visibleWidths.last == Layout.threadWidth || thread.visibleWidths.dropLast().allSatisfy { $0 == floor })
+                #expect(thread.drawnWidths[4] == Layout.threadWidth, "a thread is its own width")
+                // Until it is placed, a thread rests at the window's trailing edge, and the diff
+                // shows the room beside it.
+                #expect(abs(thread.topTrailingEdge - width) < 0.001 || thread.visibleWidths.dropLast().allSatisfy { $0 == floor })
             }
         }
     }
@@ -329,9 +355,10 @@ import Testing
             let wide = place(kinds, 1920, mode: mode)
             #expect(wide.visibleWidths == [200, 380, 260, 1080])
             let figma = place(kinds, 1280, mode: mode)
-            #expect(figma.visibleWidths == [floor, 252, 260, 720])
+            #expect(same(figma.visibleWidths, part(560, of: [200, 380, 260], total: 840) + [720]))
+            // At the smallest window the navigation list reaches the floor first.
             let small = place(kinds, 900, mode: mode)
-            #expect(small.visibleWidths == [floor, floor, 84, 720], "the file list gives way last")
+            #expect(same(small.visibleWidths, [48, 132 * 380 / 640, 132 * 260 / 640, 720]))
         }
     }
 
@@ -341,8 +368,8 @@ import Testing
         #expect(list.topTrailingEdge == 420, "the space beside the list is empty")
         let kinds: [Kind] = [.navigation, .settingsList, .settingsSection]
         #expect(place(kinds, 1280).visibleWidths == [200, 220, 860])
-        // 200 + 220 + 560 = 980: at the smallest window the navigation list gives way 80 points.
-        #expect(place(kinds, 900).visibleWidths == [120, 220, 560])
+        // 200 + 220 + 560 = 980: at the smallest window the two lists give way 80 points together.
+        #expect(same(place(kinds, 900).visibleWidths, part(340, of: [200, 220], total: 420) + [560]))
         #expect(place(kinds, 900).drawnWidths[1] == 220, "the list keeps its own width")
         var dragged = WindowGeometry()
         dragged.setWidth(100, for: .settingsList)
@@ -354,30 +381,168 @@ import Testing
         geometry.setWidth(3000, for: .pullRequestList)
         #expect(geometry.width(.pullRequestList) == 3000)
         let placement = place([.navigation, .pullRequestList], 1280, geometry: geometry)
-        #expect(placement.visibleWidths == [floor, 1280 - floor], "the covered list gives way to the floor, no further")
+        #expect(placement.visibleWidths == [floor, 1280 - floor], "wider than the room, it sits at the leading limit")
         #expect(placement.drawnWidths[1] == 3000)
         geometry.setWidth(10, for: .pullRequestList)
         #expect(geometry.width(.pullRequestList) == Layout.pullRequestListLeastWidth, "never under the least")
         geometry.resetWidth(.pullRequestList)
         #expect(geometry.width(.pullRequestList) == 380)
         geometry.setWidth(500, for: .page)
-        #expect(geometry.width(.page) == nil, "only a list has a width of its own")
+        #expect(geometry.width(.page) == nil, "only a list has a width it can be dragged to")
     }
 
-    @Test func aDraggedPeekIsFromTheFloorToTheFullWidth() {
-        var geometry = WindowGeometry()
-        geometry.setPeek(10, for: .pullRequestList, fullWidth: 380)
-        #expect(geometry.peek(.pullRequestList, mode: .inline) == floor)
-        geometry.setPeek(900, for: .pullRequestList, fullWidth: 380)
-        #expect(geometry.peek(.pullRequestList, mode: .inline) == 380)
-        geometry.setPeek(120, for: .pullRequestList, fullWidth: 380)
-        #expect(place([.navigation, .pullRequestList, .page], 1480, geometry: geometry).visibleWidths == [200, 120, 1160])
-        geometry.resetPeek(.pullRequestList)
-        #expect(geometry.peek(.pullRequestList, mode: .inline) == nil, "a list shows whole by default")
-        geometry.setPeek(520, for: .page, fullWidth: 1000)
-        #expect(place([.navigation, .pullRequestList, .page, .diff], 1920, geometry: geometry).visibleWidths[2] == 520)
-        // Side by side, the page shows its floor unless the person set a peek.
-        #expect(WindowGeometry().peek(.page, mode: .sideBySide) == floor)
+    // MARK: The driving edge
+
+    /// Drags the driving edge of `kinds` from where it is by `translation`, as one drag.
+    func drag(_ kinds: [Kind], _ width: CGFloat, by translation: CGFloat, mode: DiffMode = .inline,
+              from geometry: WindowGeometry = WindowGeometry()) -> WindowGeometry {
+        var dragged = geometry
+        dragged.drive(kinds, windowWidth: width, mode: mode, start: place(kinds, width, mode: mode, geometry: geometry),
+                      by: translation)
+        return dragged
+    }
+
+    @Test func aPageThatFillsIsResizedAndThePanesUnderItKeepTheirProportions() {
+        let kinds: [Kind] = [.navigation, .pullRequestList, .page]
+        // At 1480 the page starts at 580, the lists whole. Wider to the leading side:
+        let wider = place(kinds, 1480, geometry: drag(kinds, 1480, by: -200))
+        #expect(same(wider.visibleWidths, part(380, of: [200, 380], total: 580) + [1100]))
+        #expect(abs(ratio(wider, 0, 1) - 200 / 380) < 0.0001)
+        // Narrower: the lists already show whole, so the edge stops there.
+        #expect(place(kinds, 1480, geometry: drag(kinds, 1480, by: 300)).visibleWidths == [200, 380, 900])
+        // From the wider page back the other way, the lists grow back to whole and no further.
+        let back = place(kinds, 1480, geometry: drag(kinds, 1480, by: 1000, from: drag(kinds, 1480, by: -200)))
+        #expect(back.visibleWidths == [200, 380, 900])
+        // All the way: every pane under it at the floor.
+        let widest = place(kinds, 1480, geometry: drag(kinds, 1480, by: -2000))
+        #expect(widest.visibleWidths == [floor, floor, 1480 - 2 * floor])
+    }
+
+    @Test func theTopPaneNeverGoesUnderItsLeastWidth() {
+        let kinds: [Kind] = [.navigation, .collectionList, .pullRequestList, .page]
+        // At 1280 the page has its least, 760: dragging its edge toward the trailing side does nothing.
+        let start = place(kinds, 1280)
+        #expect(abs(start.visibleWidths[3] - 760) < 0.001)
+        let pushed = place(kinds, 1280, geometry: drag(kinds, 1280, by: 400))
+        #expect(same(pushed.visibleWidths, start.visibleWidths))
+        for stack in Self.stacks where !(stack.last?.hasOwnWidth ?? true) {
+            for translation in stride(from: CGFloat(-1500), through: 1500, by: 50) {
+                for width in [CGFloat(900), 1280, 1920] {
+                    let placement = place(stack, width, geometry: drag(stack, width, by: translation))
+                    let least = Layout.leastWidth(stack.last!)
+                    let room = width - CGFloat(stack.count - 1) * floor
+                    #expect(placement.visibleWidths.last! >= min(least, room) - 0.001, "\(stack) at \(width) by \(translation)")
+                }
+            }
+        }
+    }
+
+    @Test func aPaneAtTheFloorDropsOutAndTheOthersShareTheRest() {
+        // In proportion 200 : 380, a leading edge at 120 would leave the navigation list 41.
+        let kinds: [Kind] = [.navigation, .pullRequestList, .page]
+        let placement = place(kinds, 1480, geometry: drag(kinds, 1480, by: 120 - 580))
+        #expect(same(placement.visibleWidths, [floor, 120 - floor, 1360]))
+    }
+
+    @Test func eachPaneStopsAtItsOwnWidthAndTheOthersShareTheRest() {
+        // Shared directly: the second pane reaches its own width, and the first takes the rest.
+        let shared = Layout.share(450, weights: [100, 300], least: [48, 48], most: [200, 300])
+        #expect(same(shared, [150, 300]))
+        #expect(same(Layout.share(10, weights: [100, 300], least: [48, 48], most: [200, 300]), [48, 48]))
+        #expect(same(Layout.share(900, weights: [100, 300], least: [48, 48], most: [200, 300]), [200, 300]))
+        // In the window: a list moved over the navigation list and a list of things, then back.
+        let kinds: [Kind] = [.navigation, .collectionList, .pullRequestList]
+        let over = drag(kinds, 1600, by: -300)
+        #expect(same(place(kinds, 1600, geometry: over).visibleWidths.dropLast().map { $0 }, [80, 120]))
+        let back = place(kinds, 1600, geometry: drag(kinds, 1600, by: 1000, from: over))
+        #expect(back.visibleWidths == [200, 300, 380], "back to whole and no further")
+    }
+
+    @Test func aListOnTopIsMovedAndLeavesDeadSpace() throws {
+        let kinds: [Kind] = [.navigation, .pullRequestList]
+        let resting = place(kinds, 1280)
+        #expect(resting.topTrailingEdge == 580)
+        #expect(1280 - resting.topTrailingEdge == 700, "dead space beside the list")
+        let moved = drag(kinds, 1280, by: -100)
+        let placement = place(kinds, 1280, geometry: moved)
+        #expect(placement.leadingEdges == [0, 100])
+        #expect(placement.drawnWidths[1] == 380, "the list keeps its width")
+        #expect(1280 - placement.topTrailingEdge == 800, "and the dead space grows")
+        // What the drag remembers: the navigation list's visible width, and where the list is.
+        #expect(moved.peeks[.navigation] == 100)
+        #expect(moved.places[.pullRequestList] == 100)
+        // All the way: the navigation list at the floor.
+        #expect(place(kinds, 1280, geometry: drag(kinds, 1280, by: -1000)).leadingEdges == [0, floor])
+        // A double click puts both back.
+        var reset = moved
+        reset.resetDriving(kinds)
+        #expect(reset == WindowGeometry())
+    }
+
+    @Test func aListOnTopCannotBeDraggedOutOfTheWindow() {
+        let kinds: [Kind] = [.navigation, .collectionList, .pullRequestList]
+        // At 900 the room for the list is 520, which the two under it prefer (500) fits.
+        let start = place(kinds, 900)
+        #expect(start.leadingEdges.last == 500)
+        // Toward the trailing side, the lists under it show whole already: it stays.
+        #expect(place(kinds, 900, geometry: drag(kinds, 900, by: 400)).leadingEdges.last == 500)
+        // A place remembered from a wider window is kept only as far as the window allows.
+        let placed = drag(kinds, 1600, by: 0)
+        #expect(placed.places[.pullRequestList] == 500)
+        var wide = WindowGeometry(places: [.pullRequestList: 480])
+        #expect(place(kinds, 1600, geometry: wide).leadingEdges.last == 480)
+        #expect(place(kinds, 700, geometry: wide).topTrailingEdge == 700, "its trailing edge stays in the window")
+        // Wider than the room, it sits at the leading limit, every pane under it at the floor.
+        wide.setWidth(1000, for: .pullRequestList)
+        #expect(place(kinds, 900, geometry: wide).leadingEdges.last == 2 * floor)
+    }
+
+    @Test func aThreadIsMovedOverTheDiffAndRestsAtTheTrailingEdgeUntilThen() {
+        let kinds: [Kind] = [.navigation, .pullRequestList, .page, .diff, .thread]
+        let resting = place(kinds, 2400)
+        #expect(resting.topTrailingEdge == 2400, "the diff shows the room beside it")
+        #expect(same(Array(resting.visibleWidths.prefix(3)), [200, 380, 300]), "the others sit at their preferred widths")
+        let moved = drag(kinds, 2400, by: -300)
+        let placement = place(kinds, 2400, geometry: moved)
+        #expect(abs(placement.leadingEdges[4] - (resting.leadingEdges[4] - 300)) < 0.001)
+        #expect(placement.drawnWidths[4] == 420)
+        #expect(moved.places[.thread] != nil)
+        // Back to the trailing edge, it rests there again and remembers no place.
+        #expect(drag(kinds, 2400, by: 1000, from: moved).places[.thread] == nil)
+    }
+
+    @Test func aDragDoesNotReflowThePanesUnderItWhileItLasts() {
+        let kinds: [Kind] = [.navigation, .pullRequestList, .page, .diff]
+        let settled = WindowGeometry()
+        let live = drag(kinds, 1600, by: -200, from: settled)
+        let during = live.place(kinds, windowWidth: 1600, mode: .inline, settled: settled)
+        let before = settled.place(kinds, windowWidth: 1600, mode: .inline)
+        #expect(during.drawnWidths[2] == before.drawnWidths[2], "the page under the diff keeps its width during the drag")
+        #expect(during.leadingEdges[3] < before.leadingEdges[3])
+    }
+
+    @Test func aDragRemembersEachCoveredKindAndAppliesItTheNextTimeThatKindIsCovered() {
+        let kinds: [Kind] = [.navigation, .pullRequestList, .page]
+        let dragged = drag(kinds, 1480, by: -200)
+        #expect(dragged.peeks[.navigation] != nil && dragged.peeks[.pullRequestList] != nil)
+        #expect(dragged.places.isEmpty, "a page that fills has no place")
+        // The list of pull requests under an overview shows what the drag left it.
+        let overview = place([.navigation, .pullRequestList, .overview], 1480, geometry: dragged)
+        #expect(abs(overview.visibleWidths[1] - dragged.peeks[.pullRequestList]!) < 0.001)
+        // Keys: one per kind, under the window's prefix.
+        #expect(WindowGeometry.peekKey(.navigation, prefix: "PaneStackWindow.") == "PaneStackWindow.peek.navigation")
+        #expect(WindowGeometry.placeKey(.pullRequestList, prefix: "PaneStackWindow.") == "PaneStackWindow.place.pullRequestList")
+        #expect(WindowGeometry.widthKey(.pullRequestList, prefix: "PaneStackWindow.") == "PaneStackWindow.width.pullRequestList")
+    }
+
+    @Test func proportionsHoldWhenTheWindowNarrowsAfterADrag() {
+        let kinds: [Kind] = [.navigation, .pullRequestList, .page]
+        let geometry = WindowGeometry(peeks: [.navigation: 100, .pullRequestList: 300])
+        for width in stride(from: CGFloat(1300), through: 1100, by: -10) {
+            let placement = place(kinds, width, geometry: geometry)
+            let room = width - 760
+            #expect(same(Array(placement.visibleWidths.prefix(2)), [min(400, room) / 4, min(400, room) * 3 / 4]), "\(width)")
+        }
     }
 
     static let stacks: [[Kind]] = [
@@ -392,30 +557,40 @@ import Testing
         [.navigation, .settingsList], [.navigation, .settingsList, .settingsSection],
     ]
 
+    /// A few geometries a person could leave: none, a wide list, peeks dragged, a list placed.
+    static let geometries: [WindowGeometry] = [
+        WindowGeometry(),
+        WindowGeometry(widths: [.pullRequestList: 700], peeks: [.navigation: 150]),
+        WindowGeometry(peeks: [.page: 520, .pullRequestList: 120]),
+        WindowGeometry(places: [.pullRequestList: 90, .collectionList: 400, .thread: 1000]),
+    ]
+
     @Test func everyCoveredPaneShowsAtLeastTheFloorAndNothingLeavesTheWindow() {
-        for kinds in Self.stacks {
-            for mode in DiffMode.allCases {
-                for width in stride(from: CGFloat(900), through: 2600, by: 10) {
-                    let placement = place(kinds, width, mode: mode)
-                    let covered = placement.visibleWidths.dropLast()
-                    #expect(covered.allSatisfy { $0 >= floor }, "\(kinds) at \(width): \(placement.visibleWidths)")
-                    #expect(placement.visibleWidths.reduce(0, +) <= width + 0.001, "\(kinds) at \(width)")
-                    if !(kinds.last?.isList ?? false) {
-                        #expect(abs(placement.visibleWidths.reduce(0, +) - width) < 0.001, "the top reaches the edge")
-                    }
-                    for index in covered.indices {
-                        #expect(placement.drawnWidths[index] >= placement.visibleWidths[index], "no gap under a pane")
+        for geometry in Self.geometries {
+            for kinds in Self.stacks {
+                for mode in DiffMode.allCases {
+                    for width in stride(from: CGFloat(900), through: 2600, by: 10) {
+                        let placement = place(kinds, width, mode: mode, geometry: geometry)
+                        let covered = placement.visibleWidths.dropLast()
+                        #expect(covered.allSatisfy { $0 >= floor - 0.001 }, "\(kinds) at \(width): \(placement.visibleWidths)")
+                        #expect(placement.visibleWidths.reduce(0, +) <= width + 0.001, "\(kinds) at \(width)")
+                        if !(kinds.last?.hasOwnWidth ?? false) {
+                            #expect(abs(placement.visibleWidths.reduce(0, +) - width) < 0.001, "the top reaches the edge")
+                        }
+                        for index in covered.indices {
+                            #expect(placement.drawnWidths[index] >= placement.visibleWidths[index] - 0.001, "no gap under a pane")
+                            let own = geometry.ownWidth(kinds[index]) ?? .infinity
+                            #expect(placement.visibleWidths[index] <= own + 0.001, "a covered pane never shows more than it is")
+                        }
                     }
                 }
             }
         }
     }
 
+    /// No edge moves more than the window's edge did.
     @Test func theResultChangesContinuouslyAsTheWindowWidens() {
-        var dragged = WindowGeometry()
-        dragged.setWidth(700, for: .pullRequestList)
-        dragged.setPeek(150, for: .navigation, fullWidth: 200)
-        for geometry in [WindowGeometry(), dragged] {
+        for geometry in Self.geometries {
             for kinds in Self.stacks {
                 for mode in DiffMode.allCases {
                     var before = place(kinds, 900, mode: mode, geometry: geometry)
@@ -433,25 +608,61 @@ import Testing
         }
     }
 
+    /// No edge moves more than the pointer did (2 points a step), and the covered panes keep the
+    /// proportions they had when the drag began wherever none is held at the floor or at its
+    /// own width.
+    @Test func theResultChangesContinuouslyAsTheDrivingEdgeIsDragged() {
+        for geometry in Self.geometries {
+            for kinds in Self.stacks where kinds.count > 1 {
+                for mode in DiffMode.allCases {
+                    for width in [CGFloat(900), 1280, 1920] {
+                        let start = place(kinds, width, mode: mode, geometry: geometry)
+                        var before = start
+                        // From where the pointer went down, out one way, then back and out the other.
+                        let sweep = Array(stride(from: CGFloat(0), through: -1500, by: -2))
+                            + Array(stride(from: CGFloat(-1500), through: 1500, by: 2))
+                        for translation in sweep {
+                            var live = geometry
+                            live.drive(kinds, windowWidth: width, mode: mode, start: start, by: translation)
+                            let after = live.place(kinds, windowWidth: width, mode: mode, settled: geometry)
+                            for (old, new) in zip(before.leadingEdges, after.leadingEdges) {
+                                #expect(abs(new - old) <= 2.001, "\(kinds) at \(width) by \(translation): \(old) to \(new)")
+                            }
+                            let covered = kinds.count - 1
+                            let free = (0..<covered).filter { index in
+                                let shown = after.visibleWidths[index]
+                                return shown > floor + 0.001 && shown < start.drawnWidths[index] - 0.001
+                            }
+                            if free.count >= 2 {
+                                let a = free[0], b = free[1]
+                                #expect(abs(after.visibleWidths[a] / after.visibleWidths[b]
+                                            - start.visibleWidths[a] / start.visibleWidths[b]) < 0.001,
+                                        "\(kinds) at \(width) by \(translation): proportions")
+                            }
+                            before = after
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     /// The third principle as the rule states it: every pane is laid out at the width it had on
-    /// top, however much of it a pane over it hides. A list is its own width; any other pane is
-    /// as wide as when it was the top of the panes under it. Nothing a pane draws (the page's
-    /// header, its tab strip, a list's search field, the diff's header) is given its visible
-    /// width, so covering it only hides it.
+    /// top, however much of it a pane over it hides. A pane with a width of its own is that
+    /// wide; any other pane is as wide as when it was the top of the panes under it. Nothing a
+    /// pane draws (the page's header, its tab strip, a list's search field, the diff's header)
+    /// is given its visible width, so covering it only hides it.
     @Test func coveringNeverChangesTheWidthAPaneIsLaidOutTo() {
-        var dragged = WindowGeometry()
-        dragged.setWidth(700, for: .pullRequestList)
-        dragged.setPeek(150, for: .page, fullWidth: 900)
-        for geometry in [WindowGeometry(), dragged] {
+        for geometry in Self.geometries {
             for kinds in Self.stacks {
                 for mode in DiffMode.allCases {
                     for width in stride(from: CGFloat(900), through: 2600, by: 25) {
                         let whole = place(kinds, width, mode: mode, geometry: geometry)
-                        for index in kinds.indices.dropLast() {
+                        for index in kinds.indices.dropLast() where !kinds[index].hasOwnWidth {
                             let onTop = place(Array(kinds[...index]), width, mode: mode, geometry: geometry)
                             #expect(whole.drawnWidths[index] == onTop.drawnWidths[index],
                                     "\(kinds) at \(width): pane \(index) is \(whole.drawnWidths[index]) covered, \(onTop.drawnWidths[index]) on top")
-                            #expect(whole.drawnWidths[index] >= whole.visibleWidths[index])
+                            #expect(whole.drawnWidths[index] >= whole.visibleWidths[index] - 0.001)
                         }
                     }
                 }
@@ -463,17 +674,18 @@ import Testing
         let covered = place([.navigation, .collectionList, .pullRequestList, .page, .diff], 1280)
         #expect(page.drawnWidths[3] == 760)
         #expect(covered.drawnWidths[3] == 760)
-        #expect(covered.visibleWidths[3] == 196)
+        #expect(abs(covered.visibleWidths[3] - 340 * 300 / 1180) < 0.001)
     }
 
     @Test func thePlainRule() {
         typealias Pane = Layout.Pane
-        let list = Pane(ownWidth: 300, preferredPeek: nil, need: 300)
-        let page = Pane(ownWidth: nil, preferredPeek: 300, need: 600)
+        let list = Pane(ownWidth: 300, preferredVisible: nil, need: 300)
+        let page = Pane(ownWidth: nil, preferredVisible: 300, need: 600)
         // A peek asked narrower than the floor keeps its width.
-        let thin = Pane(ownWidth: 300, preferredPeek: 20, need: 300)
+        let thin = Pane(ownWidth: 300, preferredVisible: 20, need: 300)
         #expect(Layout.place([thin, page], windowWidth: 700).visibleWidths == [20, 680])
-        #expect(Layout.place([list, list, page], windowWidth: 700).visibleWidths == [floor, 52, 600], "the second gives only what is still needed")
+        #expect(same(Layout.place([list, list, page], windowWidth: 700).visibleWidths, [50, 50, 600]),
+                "the two share the 100 points in proportion")
         #expect(Layout.place([], windowWidth: 700).leadingEdges.isEmpty)
     }
 }

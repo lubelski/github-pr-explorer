@@ -2,14 +2,15 @@ import GitHubPRExplorerCore
 import SwiftUI
 
 /// Render states for the `paneStackWindow` experiment, after `planning/window-principles.md`:
-/// nothing selected, a list open with nothing selected, the Overview row and a title row with
-/// their panes, a pull request open over its dimmed list, three and four panes deep with the
-/// lower panes giving way, a list and a peek dragged wide, the file list with a diff, Settings
-/// and its sections as panes, and the smallest window. Each uses a temporary configuration folder of its own, with the experiment
-/// turned on in its `settings.json`.
+/// nothing selected, a list open with nothing selected and dead space beside it, the Overview
+/// row and a title row with their panes, a pull request open over its dimmed list, three and
+/// four panes deep with the lower panes giving way in proportion, a list moved and a page
+/// resized by their driving edges, the file list with a diff, Settings and its sections as
+/// panes, the title bar's grip close up, and the smallest window. Each uses a temporary
+/// configuration folder of its own, with the experiment turned on in its `settings.json`.
 ///
-/// Hover, dragging, clicks, keys and motion cannot be drawn offscreen. A dragged width is drawn
-/// by setting what the drag sets (`PaneStackNavigator.setGeometry`).
+/// Dragging, clicks, keys and motion cannot be drawn offscreen. A drag is drawn by setting what
+/// it leaves (`PaneStackNavigator.setGeometry`), worked out by the same rule (`dragged`).
 @MainActor
 enum PaneStackPreviews {
     /// The size Figma row 21 draws the window at.
@@ -48,6 +49,48 @@ enum PaneStackPreviews {
         return AnyView(PaneStackWindowView(model: app, navigator: navigator, updater: .unavailable(), settings: settings)
             .environment(\.hidesBotEventsInActivity, app.hidesBotEventsInActivity)
             .environment(\.historyNow, MockWorld.now))
+    }
+
+    /// What a drag on the driving edge of `kinds` by `translation` leaves, as one drag from
+    /// `geometry`.
+    static func dragged(_ kinds: [WindowStackLayout.Kind], _ width: CGFloat, by translation: CGFloat,
+                        from geometry: WindowGeometry = WindowGeometry()) -> WindowGeometry {
+        var next = geometry
+        next.drive(kinds, windowWidth: width, mode: .inline,
+                   start: geometry.place(kinds, windowWidth: width, mode: .inline), by: translation)
+        return next
+    }
+
+    /// A title bar's leading end at four times its size, on a pane's corner: the grip with five
+    /// dots under a rounded corner, as every sliding pane has today, and with six under a square
+    /// one, which a later state of a pane will have.
+    static func gripCloseUp() -> AnyView {
+        func corner(rounded: Bool) -> some View {
+            let shape = UnevenRoundedRectangle(topLeadingRadius: rounded ? PaneCard.cornerRadius : 0, style: .continuous)
+            return VStack(spacing: 0) {
+                PaneTitleBar(title: "acme/api #4826", close: {}, hasRoundedCorner: rounded) { Style.surface } trailing: { EmptyView() }
+                Style.surface
+            }
+            .frame(width: 120, height: 56)
+            .clipShape(shape)
+            .overlay { shape.stroke(Color(nsColor: .separatorColor), lineWidth: 0.5) }
+            .frame(width: 120, height: 56, alignment: .topLeading)
+            .scaleEffect(4, anchor: .topLeading)
+            .frame(width: 480, height: 224, alignment: .topLeading)
+        }
+        return AnyView(HStack(alignment: .top, spacing: 40) {
+            VStack(alignment: .leading, spacing: 8) {
+                corner(rounded: true)
+                Text("Rounded corner: five dots").font(.system(size: 13)).foregroundStyle(.secondary)
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                corner(rounded: false)
+                Text("Square corner: six dots").font(.system(size: 13)).foregroundStyle(.secondary)
+            }
+        }
+        .padding(40)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Style.pageBackground))
     }
 
     static func states() -> [SettingsPreviews.State] {
@@ -110,7 +153,7 @@ enum PaneStackPreviews {
             SettingsPreviews.State(name: "stack-files-tab-diff-side-by-side", size: figmaSize) {
                 window(configure: fileChosen(example, "auth/middleware.ts", mode: .sideBySide))
             },
-            // A thread over the diff beside the file list. Its back button names the file.
+            // A thread over the diff beside the file list. Its title bar names the file and line.
             SettingsPreviews.State(name: "stack-files-tab-thread", size: figmaSize) {
                 window { app, navigator in
                     fileChosen(example, "auth/middleware.ts")(app, navigator)
@@ -155,6 +198,8 @@ enum PaneStackPreviews {
             SettingsPreviews.State(name: "stack-settings-smallest", size: smallest) { window(configure: settings(.layouts)) },
         ]
         return fileListStates + settingsStates + [
+            // The grip at four times its size, five dots and six.
+            SettingsPreviews.State(name: "stack-title-bar-grip", size: CGSize(width: 1120, height: 340)) { gripCloseUp() },
             // Nothing selected: the navigation list at its own width, and one quiet line.
             SettingsPreviews.State(name: "stack-nothing-chosen", size: figmaSize) { window() },
             // No favorites yet: one quiet line says how to add one.
@@ -182,7 +227,7 @@ enum PaneStackPreviews {
             SettingsPreviews.State(name: "stack-pull-request-open", size: figmaSize) { window(configure: pullRequestOpen) },
             // Repositories, acme/api, then #4826: three panes deep, the navigation list peeks.
             SettingsPreviews.State(name: "stack-drill-repository", size: figmaSize) { window(configure: drill) },
-            // Four deep: the diff over that page. The lower panes give way, oldest first.
+            // Four deep: the diff over that page. The lower panes give way together, in proportion.
             SettingsPreviews.State(name: "stack-drill-repository-diff", size: figmaSize) { window(configure: drillDiff) },
             // The pull request list dragged to 620 points, as a drag on its trailing edge sets it.
             SettingsPreviews.State(name: "stack-list-dragged-wide", size: figmaSize) {
@@ -191,8 +236,8 @@ enum PaneStackPreviews {
                     navigator.setGeometry(WindowGeometry(widths: [.pullRequestList: 620]))
                 }
             },
-            // The page's peek beside the diff dragged to 520 points, as a drag on the diff's
-            // leading edge sets it.
+            // The page preferring 520 points beside the diff, as a drag on the diff's driving
+            // edge can leave it.
             SettingsPreviews.State(name: "stack-peek-dragged-wide", size: CGSize(width: 1560, height: 940)) {
                 window { app, navigator in
                     pullRequestOpen(app, navigator)
@@ -229,6 +274,35 @@ enum PaneStackPreviews {
                     app.layoutID = "decision-first"
                     if let path = example.paneStack(showingThread: middlewareThread) { app.panePath = path }
                     app.buildDocumentNow(for: example, path: "auth/middleware.ts")
+                }
+            },
+            // A list on top with dead space beside it: the window's background and one quiet line.
+            SettingsPreviews.State(name: "stack-list-dead-space", size: figmaSize) {
+                window { app, navigator in allOpen(app, navigator) }
+            },
+            // The list moved toward the leading side over the navigation list, as a drag on its
+            // leading edge or its grip leaves it: the navigation list at the floor, the dead
+            // space wide.
+            SettingsPreviews.State(name: "stack-list-moved-leading", size: figmaSize) {
+                window { app, navigator in
+                    allOpen(app, navigator)
+                    navigator.setGeometry(dragged([.navigation, .pullRequestList], figmaSize.width, by: -400))
+                }
+            },
+            // A page on top with its driving edge dragged toward the leading side: the page
+            // wider, the two lists under it narrower in the proportions they had.
+            SettingsPreviews.State(name: "stack-page-dragged-wider", size: CGSize(width: 1480, height: 900)) {
+                window { app, navigator in
+                    drill(app, navigator)
+                    navigator.setGeometry(dragged([.navigation, .collectionList, .pullRequestList, .page], 1480, by: -360))
+                }
+            },
+            // Then back toward the trailing side part of the way: the lists grow back together.
+            SettingsPreviews.State(name: "stack-page-dragged-narrower", size: CGSize(width: 1480, height: 900)) {
+                window { app, navigator in
+                    drill(app, navigator)
+                    let kinds: [WindowStackLayout.Kind] = [.navigation, .collectionList, .pullRequestList, .page]
+                    navigator.setGeometry(dragged(kinds, 1480, by: 200, from: dragged(kinds, 1480, by: -360)))
                 }
             },
             // The smallest window the app allows, three deep: every covered pane still peeks.

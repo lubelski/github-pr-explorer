@@ -16,9 +16,13 @@ import SwiftUI
 ///   of it that shows takes clicks.
 /// - Going deeper or shallower slides a pane; selecting a sibling swaps it in place
 ///   (`StackMotion`).
-/// - Every edge is a handle: a top list's trailing edge sets its width, and the edge where one
-///   pane lies on another sets how much of the lower one shows.
-/// - With nothing selected, the space beside the top list is empty but for one quiet line.
+/// - One edge drives: the top pane's leading edge. Dragging it resizes a pane that fills and
+///   moves a pane with a width of its own, and the panes under it keep their proportions
+///   (`WindowStackLayout.drive`). A top list's trailing edge sets its width.
+/// - Every pane above the navigation list has a title bar (`PaneTitleBar`) whose close mark
+///   releases the selection that opened it.
+/// - Beside a top pane with a width of its own is dead space: the window's background, with one
+///   quiet line while the top pane has nothing selected.
 struct PaneStackWindowView: View {
     @Bindable var model: AppModel
     @Bindable var navigator: PaneStackNavigator
@@ -132,7 +136,8 @@ struct PaneStackWindowView: View {
         let levels = levels
         let fileList = fileListSplit != nil
         let kinds = levels.map { $0.kind(fileList: fileList) }
-        let placement = navigator.geometry.place(kinds, windowWidth: size.width, mode: model.diffMode)
+        let placement = navigator.geometry.place(kinds, windowWidth: size.width, mode: model.diffMode,
+                                                 settled: navigator.settledGeometry)
         let tops = topEdges(placement, fileList: fileList)
         let topDepth = levels.count - 1
         let current = navigator.stack
@@ -145,15 +150,26 @@ struct PaneStackWindowView: View {
                 let height = max(0, size.height - tops[depth])
                 let kind = kinds[depth]
                 ZStack(alignment: .topLeading) {
-                    paneContent(level, drawnWidth: drawn)
-                        .frame(width: drawn, height: height, alignment: .topLeading)
-                        // A sibling swaps in place: the frame, corner and shadow stay.
-                        .id(level.entry)
-                        .transition(StackMotion.swap(reduceMotion: reduceMotion))
+                    VStack(spacing: 0) {
+                        if depth > 0 {
+                            titleBar(level, drive: depth == topDepth ? StackDrive(
+                                drag: { navigator.driveEdge(kinds, placement: placement, windowWidth: size.width, by: $0) },
+                                end: { navigator.endDrive() },
+                                reset: { navigator.resetDriving(kinds) }) : nil)
+                        }
+                        paneContent(level, drawnWidth: drawn)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    }
+                    .frame(width: drawn, height: height, alignment: .topLeading)
+                    // A sibling swaps in place: the frame, corner and shadow stay.
+                    .id(level.entry)
+                    .transition(StackMotion.swap(reduceMotion: reduceMotion))
                 }
                 .frame(width: drawn, height: height, alignment: .topLeading)
                 .environment(\.paneStackActions, PaneStackActions(goBack: { navigator.release(at: depth - 1) }))
                 .environment(\.paneIsCovered, depth < topDepth)
+                // The title bar's close mark is the way back, so pane headers drop theirs.
+                .environment(\.paneHeaderShowsBack, false)
                 .modifier(CoveredShade(isCovered: depth < topDepth))
                 .modifier(PaneCard(level: depth))
                 .overlay(alignment: .trailing) { if kind.isList { TrailingHairline() } }
@@ -175,11 +191,58 @@ struct PaneStackWindowView: View {
     private func emptySpace(_ top: Level?, kind: WindowStackLayout.Kind?, placement: WindowStackLayout.Placement,
                             size: CGSize) -> some View {
         let leading = placement.topTrailingEdge
+        // Dead space beside a top list: nothing but the quiet line, while nothing is selected.
         if let top, kind?.isList == true, size.width - leading >= StackEmptySpace.leastWidth {
             QuietEmptyState(text: StackEmptySpace.text(for: top.content, model: model))
                 .frame(width: size.width - leading, height: size.height)
                 .offset(x: leading)
                 .transition(.opacity)
+        }
+    }
+
+    // MARK: Title bars
+
+    /// A sliding pane's title bar: its title, the grip, and the controls that used to sit on
+    /// the pane's own title line.
+    private func titleBar(_ level: Level, drive: StackDrive?) -> some View {
+        let depth = level.depth
+        return PaneTitleBar(title: StackTitles.title(for: level.content, model: model, navigator: navigator), drive: drive,
+                            close: { navigator.release(at: depth - 1) }) {
+            titleBarBackground(level.content)
+        } trailing: {
+            titleBarTrailing(level.content)
+        }
+    }
+
+    /// The pane's own background, so the bar reads as part of it.
+    @ViewBuilder
+    private func titleBarBackground(_ content: Level.Content) -> some View {
+        switch content {
+        case .pane(.pullRequest), .pane(.listOverview), .pane(.groupOverview): Style.pageBackground
+        case .pane(.settingsSection): Color(nsColor: .windowBackgroundColor)
+        default: Style.surface
+        }
+    }
+
+    /// What a list's title line held beside its title: a saved filter's group by and filter
+    /// buttons, and a repository's star.
+    @ViewBuilder
+    private func titleBarTrailing(_ content: Level.Content) -> some View {
+        switch content {
+        case .pane(.savedFilter):
+            ListGroupingMenu(model: model)
+            FilterButton(model: model)
+        case .pane(.repository(let fullName)):
+            if let repository = Repository(fullName: fullName) {
+                if model.isStarredButNotWatched(repository) {
+                    UnwatchedStarMark(model: model, repository: repository)
+                }
+                StarToggle(isStarred: model.isStarred(repository), showsOutline: true, isEnabled: model.canChangeStars) {
+                    model.toggleStar(repository)
+                }
+            }
+        default:
+            EmptyView()
         }
     }
 
@@ -228,35 +291,35 @@ struct PaneStackWindowView: View {
                     // does not change.
                     DiffPane(model: model, pullRequest: pr, path: path,
                              treeIsRail: WindowStackLayout.treeIsRail(diffWidth: drawnWidth, mode: model.diffMode),
-                             change: { $0() }, openThread: { navigator.toggleThread($0) })
+                             change: { $0() }, openThread: { navigator.toggleThread($0) },
+                             selectFile: { navigator.toggleFile($0) })
                 }
             }
         case .thread(let id):
             if let pr = model.selectedPullRequest, let thread = pr.reviewThreads.first(where: { $0.id == id }) {
                 ThreadPane(model: model, pullRequest: pr, thread: thread, now: model.now,
                            backTitle: FileGroups.fileName(of: thread.path))
-                    .frame(width: WindowStackLayout.threadWidth, alignment: .topLeading)
-                    .frame(maxWidth: .infinity, alignment: .topLeading)
             }
         }
     }
 
     /// Where each pane's top edge sits. Every pane sits `drop` below the one under it, except
-    /// that a diff beside the file list starts below a fixed header, which no pane covers, and
-    /// a thread over it sits `drop` below that.
+    /// that a diff beside the file list starts below the page's title bar and fixed header,
+    /// which no pane covers, and a thread over it sits `drop` below that.
     private func topEdges(_ placement: WindowStackLayout.Placement, fileList: Bool) -> [CGFloat] {
         var tops = placement.topEdges
         guard fileList, model.layout.headerIsFixed, let page = navigator.pageDepth, page < tops.count else { return tops }
         for depth in tops.indices where depth > page {
-            tops[depth] = tops[page] + navigator.pageHeaderHeight + CGFloat(depth - page - 1) * WindowStackLayout.drop
+            tops[depth] = tops[page] + PaneTitleBar<EmptyView, EmptyView>.height + navigator.pageHeaderHeight
+                + CGFloat(depth - page - 1) * WindowStackLayout.drop
         }
         return tops
     }
 
     // MARK: The edges
 
-    /// A handle on the top list's trailing edge, which sets its width, and one on each edge
-    /// where a pane lies on another, which sets how much of the lower one shows.
+    /// The driving edge, the top pane's leading edge, and the top list's trailing edge, which
+    /// sets its width. No other edge is a handle.
     private func handles(_ levels: [Level], kinds: [WindowStackLayout.Kind], placement: WindowStackLayout.Placement,
                          tops: [CGFloat], size: CGSize) -> some View {
         let top = levels.count - 1
@@ -270,16 +333,19 @@ struct PaneStackWindowView: View {
                     .frame(height: max(0, size.height - tops[top]))
                     .offset(x: placement.topTrailingEdge - StackEdgeHandle.width / 2, y: tops[top])
             }
-            ForEach(Array(levels.dropFirst()), id: \.depth) { level in
-                let depth = level.depth, under = kinds[depth - 1]
-                let full = placement.drawnWidths[depth - 1]
-                StackEdgeHandle(label: "How much of the \(StackEdgeHandle.name(under).lowercased()) shows",
-                                value: placement.visibleWidths[depth - 1],
-                                set: { navigator.setPeek($0, for: under, fullWidth: full) },
-                                end: { navigator.rememberGeometry() },
-                                reset: { navigator.resetPeek(under) })
-                    .frame(height: max(0, size.height - tops[depth]))
-                    .offset(x: placement.leadingEdges[depth] - StackEdgeHandle.width / 2, y: tops[depth])
+            if top > 0 {
+                let kind = kinds[top]
+                StackDrivingEdge(
+                    label: kind.hasOwnWidth ? "Move the \(StackEdgeHandle.name(kind).lowercased())"
+                                            : "\(StackEdgeHandle.name(kind)) leading edge",
+                    value: placement.leadingEdges[top],
+                    drag: { translation in
+                        navigator.driveEdge(kinds, placement: placement, windowWidth: size.width, by: translation)
+                    },
+                    end: { navigator.endDrive() },
+                    reset: { navigator.resetDriving(kinds) })
+                    .frame(height: max(0, size.height - tops[top]))
+                    .offset(x: placement.leadingEdges[top] - StackEdgeHandle.width / 2, y: tops[top])
             }
         }
     }
@@ -438,6 +504,76 @@ struct StackEdgeHandle: View {
                 }
                 end()
             }
+    }
+}
+
+/// The driving edge: the top pane's leading edge, an invisible strip with the resize pointer.
+/// A drag reports how far the pointer is from where it went down, so the stack can keep the
+/// proportions it had then. A double click puts the panes under it, and a pane with a width of
+/// its own, back where they start.
+struct StackDrivingEdge: View {
+    let label: String
+    /// Where the edge is now, from the window's leading edge.
+    let value: CGFloat
+    let drag: (CGFloat) -> Void
+    let end: () -> Void
+    let reset: () -> Void
+
+    var body: some View {
+        Color.clear
+            .frame(width: StackEdgeHandle.width)
+            .contentShape(Rectangle())
+            .pointerStyle(.columnResize)
+            .gesture(
+                DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                    .onChanged { drag($0.translation.width) }
+                    .onEnded { _ in end() }
+            )
+            .simultaneousGesture(TapGesture(count: 2).onEnded { reset() })
+            .help("Drag to resize or move this pane. Double-click to reset.")
+            .accessibilityElement()
+            .accessibilityLabel(label)
+            .accessibilityValue("\(Int(value)) points from the leading edge")
+            .accessibilityAdjustableAction { direction in
+                switch direction {
+                case .increment: drag(20)
+                case .decrement: drag(-20)
+                @unknown default: break
+                }
+                end()
+            }
+    }
+}
+
+/// Each sliding pane's title, left justified in its title bar so it has a good chance of showing
+/// while the pane is covered.
+@MainActor
+enum StackTitles {
+    static func title(for content: PaneStackWindowView.Level.Content, model: AppModel, navigator: PaneStackNavigator) -> String {
+        switch content {
+        case .navigation: return ""
+        case .pane(let pane):
+            switch pane {
+            case .collection(let collection): return collection.title
+            case .savedFilter(let id):
+                let saved = navigator.savedFilter(id) ?? .everything
+                return saved.isEverything ? "All Pull Requests" : saved.name
+            case .repository(let fullName):
+                return Repository(fullName: fullName).map { model.shorthands.name(for: $0).text } ?? fullName
+            case .author(let login): return model.shorthands.name(forLogin: login).text
+            case .pullRequest(let id):
+                guard let pr = model.index.pullRequest(id: id) else { return "Pull request" }
+                return "\(pr.repository.fullName) #\(pr.number)"
+            case .listOverview: return "Overview"
+            case .groupOverview(let id): return model.listTree.group(id: id)?.title ?? "Overview"
+            case .settings: return "Settings"
+            case .settingsSection: return PaneStackNavigator.settingsSection(pane)?.title ?? "Settings"
+            }
+        case .diff(let path): return FileGroups.fileName(of: path)
+        case .thread(let id):
+            guard let thread = model.selectedPullRequest?.reviewThreads.first(where: { $0.id == id }) else { return "Thread" }
+            return "\(FileGroups.fileName(of: thread.path)) · line \(thread.line)"
+        }
     }
 }
 

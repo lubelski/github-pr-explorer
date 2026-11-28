@@ -43,15 +43,14 @@ final class PaneStackNavigator {
         self.windowState = windowState
         navigation = windowState?.string(forKey: Self.windowStateKey).flatMap(WindowNavigation.init(storedValue:)) ?? WindowNavigation()
         var widths: [WindowGeometry.Kind: CGFloat] = [:], peeks: [WindowGeometry.Kind: CGFloat] = [:]
+        var places: [WindowGeometry.Kind: CGFloat] = [:]
+        func stored(_ key: String) -> CGFloat? { (windowState?.object(forKey: key) as? Double).map { CGFloat($0) } }
         for kind in WindowGeometry.Kind.allCases {
-            if let width = windowState?.object(forKey: WindowGeometry.widthKey(kind, prefix: Self.geometryPrefix)) as? Double {
-                widths[kind] = width
-            }
-            if let peek = windowState?.object(forKey: WindowGeometry.peekKey(kind, prefix: Self.geometryPrefix)) as? Double {
-                peeks[kind] = peek
-            }
+            widths[kind] = stored(WindowGeometry.widthKey(kind, prefix: Self.geometryPrefix))
+            peeks[kind] = stored(WindowGeometry.peekKey(kind, prefix: Self.geometryPrefix))
+            places[kind] = stored(WindowGeometry.placeKey(kind, prefix: Self.geometryPrefix))
         }
-        geometry = WindowGeometry(widths: widths, peeks: peeks)
+        geometry = WindowGeometry(widths: widths, peeks: peeks, places: places)
         if let page = navigation.pageDepth { lastPageChain = Array(navigation.entries.prefix(page)) }
     }
 
@@ -255,28 +254,56 @@ final class PaneStackNavigator {
         geometry.setWidth(width, for: kind)
     }
 
-    /// A drag on the edge where a pane lies on one of this kind.
-    func setPeek(_ peek: CGFloat, for kind: WindowGeometry.Kind, fullWidth: CGFloat) {
-        geometry.setPeek(peek, for: kind, fullWidth: fullWidth)
-    }
-
     func resetWidth(_ kind: WindowGeometry.Kind) {
         geometry.resetWidth(kind)
         rememberGeometry()
     }
 
-    func resetPeek(_ kind: WindowGeometry.Kind) {
-        geometry.resetPeek(kind)
+    /// A drag on the driving edge, the top pane's leading edge, while it lasts: the stack's
+    /// kinds and where every pane was when it began, and the geometry from then, which the
+    /// panes under the top are drawn from so they do not reflow during the drag.
+    private(set) var drive: (kinds: [WindowGeometry.Kind], start: WindowStackLayout.Placement, settled: WindowGeometry)?
+
+    /// The geometry the panes under the top are drawn from: as it was before a drag on the
+    /// driving edge began, while one lasts.
+    var settledGeometry: WindowGeometry? { drive?.settled }
+
+    /// The driving edge was dragged `translation` points from where it was when the drag
+    /// began. The first call of a drag starts it from `placement`, the stack as drawn.
+    func driveEdge(_ kinds: [WindowGeometry.Kind], placement: WindowStackLayout.Placement, windowWidth: CGFloat,
+                   by translation: CGFloat) {
+        if drive == nil || drive?.kinds != kinds { drive = (kinds, placement, geometry) }
+        guard let drive else { return }
+        var next = drive.settled
+        next.drive(kinds, windowWidth: windowWidth, mode: model.diffMode, start: drive.start, by: translation)
+        geometry = next
+    }
+
+    /// The drag on the driving edge ended: what it set is remembered.
+    func endDrive() {
+        drive = nil
         rememberGeometry()
     }
 
+    /// A double click on the driving edge: the covered kinds' preferred visible widths and the
+    /// top's place go back to their defaults.
+    func resetDriving(_ kinds: [WindowGeometry.Kind]) {
+        drive = nil
+        geometry.resetDriving(kinds)
+        rememberGeometry()
+    }
+
+    /// Writes every kind's width, preferred visible width and place, one key each, and removes
+    /// the key of any left at its default.
     func rememberGeometry() {
         guard let windowState else { return }
+        func remember(_ value: CGFloat?, _ key: String) {
+            if let value { windowState.set(Double(value), forKey: key) } else { windowState.removeObject(forKey: key) }
+        }
         for kind in WindowGeometry.Kind.allCases {
-            let widthKey = WindowGeometry.widthKey(kind, prefix: Self.geometryPrefix)
-            if let width = geometry.widths[kind] { windowState.set(Double(width), forKey: widthKey) } else { windowState.removeObject(forKey: widthKey) }
-            let peekKey = WindowGeometry.peekKey(kind, prefix: Self.geometryPrefix)
-            if let peek = geometry.peeks[kind] { windowState.set(Double(peek), forKey: peekKey) } else { windowState.removeObject(forKey: peekKey) }
+            remember(geometry.widths[kind], WindowGeometry.widthKey(kind, prefix: Self.geometryPrefix))
+            remember(geometry.peeks[kind], WindowGeometry.peekKey(kind, prefix: Self.geometryPrefix))
+            remember(geometry.places[kind], WindowGeometry.placeKey(kind, prefix: Self.geometryPrefix))
         }
     }
 

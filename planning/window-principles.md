@@ -28,6 +28,8 @@ Every pane above the base exists because something is selected in the pane below
 - Clearing the selection closes that pane and every pane above it. There are three ways to clear it: click the selected row again, click empty space in its list, or press Escape.
 - Selecting a sibling replaces the pane, and closes any above it.
 
+This holds for Settings too. The owner, the same day: "settings should just be in another pane, not its own modal/window." Settings is a row in the navigation list, its sections are a list, and each section is a pane.
+
 This rules out a pane with no selection behind it, and a selection with no pane. It also rules out a second meaning for a second click. A double click on a title row used to open and close it. In the stack the disclosure triangle is the only way to do that, with the Left and Right keys.
 
 ### 2. Motion says what changed in the hierarchy
@@ -84,11 +86,11 @@ The first build of the experiment, on the same day, did these. Each is supersede
 - Covered panes that were not dimmed.
 - A click on a peek, or on a covered page, that went back to that pane.
 - A click on the selected row that did nothing.
+- Settings as a separate window, opened from its row.
 
 ## Still open
 
 - Whether the overview of a whole list stays as a first row. The owner said "maybe".
 - Folders in favorites, one level deep, in manual order.
-- Whether Settings becomes a pane in the stack.
 - The shape of the function that makes lower panes give way.
 - Whether these principles replace the window as it draws with the experiment off.

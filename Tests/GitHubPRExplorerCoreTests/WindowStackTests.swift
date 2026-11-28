@@ -263,6 +263,83 @@ import Testing
         }
     }
 
+    // The Files tab as the diff's navigation: the page keeps its file list showing beside the
+    // diff, and the diff has no tree of its own.
+
+    @Test func theDiffBesideTheFileList() {
+        let panes: [Layout.Pane] = [.navigation, .list, .fileListPage, .fileListDiff]
+        for mode in DiffMode.allCases {
+            // Wide enough for everything in full.
+            let wide = Layout.widths(panes, available: 1920, diffMode: mode)
+            #expect(wide.strips == [200, 300, Layout.fileListWidth])
+            #expect(wide.top == 1160)
+            #expect(!wide.treeIsRail, "the diff has no tree here")
+            let usual = Layout.widths(panes, available: 1480, diffMode: mode)
+            #expect(usual.strips == [200, 300, 260])
+            #expect(usual.top == 720)
+            // Figma's 1280: the navigation list and the list fold to peeks, oldest first, and
+            // the file list stays whole.
+            let figma = Layout.widths(panes, available: 1280, diffMode: mode)
+            #expect(figma.strips == [peek, peek, 260])
+            #expect(figma.peeking == [true, true, false])
+            #expect(figma.top == 924)
+            // The smallest window: the file list gives way last, so the diff keeps 720.
+            let small = Layout.widths(panes, available: 900, diffMode: mode)
+            #expect(small.strips == [peek, peek, 84])
+            #expect(small.peeking == [true, true, false])
+            #expect(small.top == 720)
+        }
+    }
+
+    @Test func whereTheDiffMeetsThePeekThePeekWins() {
+        let panes: [Layout.Pane] = [.navigation, .list, .list, .fileListPage, .fileListDiff]
+        for mode in DiffMode.allCases {
+            let small = Layout.widths(panes, available: 900, diffMode: mode)
+            #expect(small.strips == [peek, peek, peek, peek], "the file list narrows to the peek and no further")
+            #expect(small.top == 900 - 4 * peek)
+            let figma = Layout.widths(panes, available: 1280, diffMode: mode)
+            #expect(figma.strips == [peek, peek, peek, 260])
+        }
+    }
+
+    @Test func aThreadOverTheDiffBesideTheFileList() {
+        let panes: [Layout.Pane] = [.navigation, .list, .fileListPage, .fileListDiff, .thread]
+        for mode in DiffMode.allCases {
+            let usual = Layout.widths(panes, available: 1480, diffMode: mode)
+            #expect(usual.strips == [200, 300, 260, 300])
+            #expect(usual.top == Layout.threadWidth)
+            let wide = Layout.widths(panes, available: 1920, diffMode: mode)
+            #expect(wide.strips == [200, 300, 260, 740], "what the thread does not need goes to the diff beside it")
+            let small = Layout.widths(panes, available: 900, diffMode: mode)
+            #expect(small.strips == [peek, peek, peek, 336])
+            #expect(small.top == Layout.threadWidth)
+        }
+    }
+
+    @Test func theFileListStacksKeepEveryPeekAndStayInTheWindow() {
+        let stacks: [[Layout.Pane]] = [
+            [.navigation, .list, .fileListPage], [.navigation, .list, .fileListPage, .fileListDiff],
+            [.navigation, .list, .list, .fileListPage, .fileListDiff],
+            [.navigation, .list, .fileListPage, .fileListDiff, .thread],
+            [.navigation, .list, .list, .fileListPage, .fileListDiff, .thread],
+        ]
+        for panes in stacks {
+            for mode in DiffMode.allCases {
+                for width in stride(from: CGFloat(900), through: 2600, by: 10) {
+                    let widths = Layout.widths(panes, available: width, diffMode: mode)
+                    #expect(widths.strips.allSatisfy { $0 >= peek }, "\(panes) at \(width): \(widths.strips)")
+                    #expect(widths.strips.reduce(0, +) + widths.top == width)
+                    #expect(!widths.treeIsRail)
+                    if panes.last == .fileListDiff, let fileList = widths.strips.last {
+                        // The diff gets its 720 unless every strip under it is already a peek.
+                        #expect(widths.top >= Layout.fileListDiffMinimumWidth || fileList == peek, "\(panes) at \(width)")
+                        #expect(fileList <= Layout.fileListWidth)
+                    }
+                }
+            }
+        }
+    }
+
     @Test func olderPanesGiveWayFirst() {
         // The strips give way oldest first: the navigation list folds before a list does.
         let strips = Layout.stripWidths(preferred: [200, 300, 300], available: 1000, topMinimum: 600)

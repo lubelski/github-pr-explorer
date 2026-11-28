@@ -60,7 +60,66 @@ enum PaneStackPreviews {
             navigator.open(.repository(fullName: "acme/api"), from: 1)
             navigator.open(.pullRequest(id: example.id), from: 2)
         }
-        return [
+        let large = world.index.allPullRequests.first { $0.state == .open && $0.files.count >= 100 }!
+        /// A pull request open from All Pull Requests, in the Tabbed layout's Files tab.
+        func filesTab(_ pr: PullRequest) -> (AppModel, PaneStackNavigator) -> Void {
+            { app, navigator in
+                navigator.choose(.allPullRequests, openSettings: {})
+                app.listGrouping = ListGrouping(.repository)
+                app.listSelection = .pullRequest(pr.id)
+                navigator.listSelectionChanged(to: app.listSelection, listAt: 1)
+                app.layoutID = "tabbed"
+                app.selectedTab = 1
+            }
+        }
+        /// The same with a file's diff open beside the file list.
+        func fileChosen(_ pr: PullRequest, _ path: String, mode: DiffMode = .inline) -> (AppModel, PaneStackNavigator) -> Void {
+            { app, navigator in
+                filesTab(pr)(app, navigator)
+                app.diffMode = mode
+                app.openFile(path)
+                app.buildDocumentNow(for: pr, path: path)
+            }
+        }
+        let largePath = large.files[large.files.count * 2 / 3].path
+        let fileListStates: [SettingsPreviews.State] = [
+            // The Files tab of Tabbed, the default with the experiment on: the file list at the
+            // tab's leading edge, its full height, with Commits beside it.
+            SettingsPreviews.State(name: "stack-files-tab", size: figmaSize) { window(configure: filesTab(example)) },
+            // A file chosen: the diff slides in from the file list's edge, below the header,
+            // with no tree of its own.
+            SettingsPreviews.State(name: "stack-files-tab-diff", size: figmaSize) {
+                window(configure: fileChosen(example, "auth/middleware.ts"))
+            },
+            SettingsPreviews.State(name: "stack-files-tab-diff-side-by-side", size: figmaSize) {
+                window(configure: fileChosen(example, "auth/middleware.ts", mode: .sideBySide))
+            },
+            // A thread over the diff beside the file list.
+            SettingsPreviews.State(name: "stack-files-tab-thread", size: figmaSize) {
+                window { app, navigator in
+                    fileChosen(example, "auth/middleware.ts")(app, navigator)
+                    app.openThread(middlewareThread)
+                }
+            },
+            // The smallest window: the older panes peek, and the file list gives way last.
+            SettingsPreviews.State(name: "stack-files-tab-smallest", size: smallest) {
+                window(configure: fileChosen(example, "auth/middleware.ts"))
+            },
+            // The 120-file pull request: the file list scrolls to the file chosen.
+            SettingsPreviews.State(name: "stack-files-tab-large", size: figmaSize) {
+                window(configure: fileChosen(large, largePath))
+            },
+            // Decision first, where Files shares a column: the diff keeps its own file tree.
+            SettingsPreviews.State(name: "stack-decision-first-diff", size: figmaSize) {
+                window { app, navigator in
+                    pullRequestOpen(app, navigator)
+                    app.layoutID = "decision-first"
+                    app.openFile("auth/middleware.ts")
+                    app.buildDocumentNow(for: example, path: "auth/middleware.ts")
+                }
+            },
+        ]
+        return fileListStates + [
             // Nothing chosen: the navigation list and the dashboard of everything.
             SettingsPreviews.State(name: "stack-nothing-chosen", size: figmaSize) { window() },
             // No favorites yet: one quiet line says how to add one.

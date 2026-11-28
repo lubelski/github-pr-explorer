@@ -379,6 +379,39 @@ import Testing
         }
     }
 
+    /// The third principle as the rule states it: every pane is laid out at the width it had on
+    /// top, however much of it a pane over it hides. A list is its own width; any other pane is
+    /// as wide as when it was the top of the panes under it. Nothing a pane draws (the page's
+    /// header, its tab strip, a list's search field, the diff's header) is given its visible
+    /// width, so covering it only hides it.
+    @Test func coveringNeverChangesTheWidthAPaneIsLaidOutTo() {
+        var dragged = WindowGeometry()
+        dragged.setWidth(700, for: .pullRequestList)
+        dragged.setPeek(150, for: .page, fullWidth: 900)
+        for geometry in [WindowGeometry(), dragged] {
+            for kinds in Self.stacks {
+                for mode in DiffMode.allCases {
+                    for width in stride(from: CGFloat(900), through: 2600, by: 25) {
+                        let whole = place(kinds, width, mode: mode, geometry: geometry)
+                        for index in kinds.indices.dropLast() {
+                            let onTop = place(Array(kinds[...index]), width, mode: mode, geometry: geometry)
+                            #expect(whole.drawnWidths[index] == onTop.drawnWidths[index],
+                                    "\(kinds) at \(width): pane \(index) is \(whole.drawnWidths[index]) covered, \(onTop.drawnWidths[index]) on top")
+                            #expect(whole.drawnWidths[index] >= whole.visibleWidths[index])
+                        }
+                    }
+                }
+            }
+        }
+        // The case from the four-deep render: three lists under a page at 1280 leave the page its
+        // least, 600, on top and under the diff alike.
+        let page = place([.navigation, .collectionList, .pullRequestList, .page], 1280)
+        let covered = place([.navigation, .collectionList, .pullRequestList, .page, .diff], 1280)
+        #expect(page.drawnWidths[3] == 600)
+        #expect(covered.drawnWidths[3] == 600)
+        #expect(covered.visibleWidths[3] == 196)
+    }
+
     @Test func thePlainRule() {
         typealias Pane = Layout.Pane
         let list = Pane(ownWidth: 300, preferredPeek: nil, need: 300)

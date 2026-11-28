@@ -294,7 +294,6 @@ struct NavigationPane: View {
     @Bindable var model: AppModel
     let navigator: PaneStackNavigator
     var focusedDepth: FocusState<Int?>.Binding
-    let openSettings: () -> Void
 
     /// The favorites shown: the stars in `stars.json`'s order, leaving out saved filters
     /// that are gone.
@@ -327,7 +326,7 @@ struct NavigationPane: View {
                 let row = NavigationRow.favorite(star)
                 FavoriteRow(model: model, star: star, isSelected: selected == row.id, isCursor: cursor == row.id && selected != row.id,
                             count: star.kind == .repository ? (byRepository[star.target.lowercased()] ?? 0) : counts.count(savedFilter: star.target),
-                            choose: { navigator.click(row, openSettings: openSettings) })
+                            choose: { navigator.click(row) })
                     .draggable(star.id)
                     .dropDestination(for: String.self) { items, _ in
                         _ = move(items.first, to: offset, favorites: favorites)
@@ -339,7 +338,7 @@ struct NavigationPane: View {
             ForEach(NavigationRow.collections) { row in
                 StackRow(icon: icon(row), title: Text(title(row)), isSelected: selected == row.id,
                          isCursor: cursor == row.id && selected != row.id,
-                         action: { navigator.click(row, openSettings: openSettings) }) { _ in
+                         action: { navigator.click(row) }) { _ in
                     StackCount(count: count(row, counts: counts))
                 }
             }
@@ -352,10 +351,9 @@ struct NavigationPane: View {
         .modifier(StackListKeys(
             rows: rows.map(\.id), cursor: cursor,
             move: { navigator.setCursor($0, at: 0) },
-            toggle: { id in if let row = rows.first(where: { $0.id == id }) { navigator.click(row, openSettings: openSettings) } },
+            toggle: { id in if let row = rows.first(where: { $0.id == id }) { navigator.click(row) } },
             select: { id in
-                guard let row = rows.first(where: { $0.id == id }) else { return }
-                if let pane = row.pane { navigator.select(pane, at: 0) } else { openSettings() }
+                if let row = rows.first(where: { $0.id == id }) { navigator.select(row.pane, at: 0) }
             },
             back: nil))
     }

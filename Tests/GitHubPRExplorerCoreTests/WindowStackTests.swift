@@ -12,7 +12,7 @@ import Testing
         #expect(NavigationRow.favorite(.repository("acme/api")).pane == .repository(fullName: "acme/api"))
         #expect(NavigationRow.allPullRequests.pane == .savedFilter(id: SavedFilter.everythingID))
         #expect(NavigationRow.collection(.repositories).pane == .collection(.repositories))
-        #expect(NavigationRow.settings.pane == nil, "Settings opens the Settings window, not a pane")
+        #expect(NavigationRow.settings.pane == .settings, "Settings is a selection like any other row")
         #expect(NavigationRow.collections.map(\.id) == [
             "allPullRequests", "collection:savedFilters", "collection:repositories", "collection:people", "settings",
         ])
@@ -22,13 +22,18 @@ import Testing
         let panes: [WindowPane] = [
             .collection(.people), .savedFilter(id: "everything"), .repository(fullName: "globex/billing"),
             .author(login: "ada-park"), .pullRequest(id: "PR_kwDO_1"), .listOverview,
-            .groupOverview(id: "organization:acme|repository:acme/api"),
+            .groupOverview(id: "organization:acme|repository:acme/api"), .settings, .settingsSection(id: "layouts"),
         ]
         for pane in panes { #expect(WindowPane(entry: pane.entry) == pane) }
         #expect(WindowPane(entry: "collection:home") == nil)
         #expect(WindowPane(entry: "file:auth/session.ts") == nil, "the page's own panes are not window panes")
         #expect(WindowPane(entry: "filter:") == nil)
         #expect(WindowPane(entry: "overview:other") == nil)
+        #expect(WindowPane(entry: "settings:other") == nil)
+        #expect(WindowPane(entry: "settingsSection:") == nil)
+        #expect(WindowPane.settings.kind == .settingsList && WindowPane.settings.isList)
+        #expect(WindowPane.settingsSection(id: "general").kind == .settingsSection)
+        #expect(!WindowPane.settingsSection(id: "general").isList && !WindowPane.settings.isPullRequestList)
         #expect(WindowPane.pullRequest(id: "x").kind == .page)
         #expect(WindowPane.collection(.repositories).kind == .collectionList)
         #expect(WindowPane.savedFilter(id: "mine").kind == .pullRequestList)
@@ -91,6 +96,31 @@ import Testing
         navigation.select(.pullRequest(id: "PR_3"), at: 1)
         navigation.toggle(.savedFilter(id: "mine"), at: 0)
         #expect(navigation.isAtBase, "releasing a lower selection closes everything above it")
+    }
+
+    /// Settings is a row of the navigation list, its sections a list, and each section a pane.
+    @Test func settingsIsAChainOfSelectionsLikeAnyOther() {
+        var navigation = WindowNavigation()
+        navigation.select(.savedFilter(id: "mine"), at: 0)
+        navigation.select(.pullRequest(id: "PR_1"), at: 1)
+        navigation.toggle(NavigationRow.settings.pane, at: 0)
+        #expect(navigation.entries == ["settings:sections"], "selecting Settings replaces the sibling's panes")
+        navigation.toggle(.settingsSection(id: "general"), at: 1)
+        #expect(navigation.entries == ["settings:sections", "settingsSection:general"])
+        navigation.toggle(.settingsSection(id: "layouts"), at: 1)
+        #expect(navigation.entries == ["settings:sections", "settingsSection:layouts"], "another section swaps")
+        #expect(WindowStackMotion.between(["settings:sections", "settingsSection:general"], navigation.entries) == .sibling(level: 2))
+        navigation.toggle(.settingsSection(id: "layouts"), at: 1)
+        #expect(navigation.entries == ["settings:sections"], "a second click releases the section")
+        navigation.select(.settingsSection(id: "debugging"), at: 1)
+        navigation.releaseTop()
+        #expect(navigation.entries == ["settings:sections"], "Escape releases one level")
+        navigation.toggle(.settings, at: 0)
+        #expect(navigation.isAtBase)
+        let rows = NavigationRow.collections
+        navigation.select(.settings, at: 0)
+        #expect(NavigationRow.selected(in: rows, navigation: navigation) == .settings)
+        #expect(WindowNavigation(storedValue: navigation.storedValue) == navigation, "remembered across launches")
     }
 
     @Test func escapeReleasesTheTopmostSelectionOneLevelAtATime() {
@@ -226,6 +256,11 @@ import Testing
         #expect(standard.width(.pullRequestList) == 380)
         #expect(standard.width(.collectionList) == 300)
         #expect(standard.width(.page) == nil, "the page reaches to the window's edge")
+        #expect(standard.width(.settingsList) == 220)
+        #expect(standard.width(.settingsSection) == nil, "a section reaches to the window's edge")
+        #expect(Layout.leastWidth(.page) == 760)
+        #expect(Layout.leastWidth(.settingsList) == 180)
+        #expect(Layout.leastWidth(.settingsSection) == 560)
     }
 
     @Test func theNavigationListAloneIsItsOwnWidth() {
@@ -244,22 +279,26 @@ import Testing
     }
 
     @Test func aPullRequestOpenFromAList() {
+        let wide = place([.navigation, .pullRequestList, .page], 1480)
+        #expect(wide.visibleWidths == [200, 380, 900])
+        // 200 + 380 + 760 is 60 over: the navigation list gives up only that.
         let figma = place([.navigation, .pullRequestList, .page], 1280)
-        #expect(figma.visibleWidths == [200, 380, 700])
+        #expect(figma.visibleWidths == [140, 380, 760])
         let small = place([.navigation, .pullRequestList, .page], 900)
-        // The navigation list gives up only what is needed: 200 + 380 + 600 is 280 over.
-        #expect(small.visibleWidths == [floor, 252, 600])
+        // 440 over: the navigation list to the floor, then the list the rest.
+        #expect(small.visibleWidths == [floor, 92, 760])
         #expect(small.drawnWidths[1] == 380, "the list keeps its own width under the page")
     }
 
     @Test func coveredPanesGiveWayOldestFirstEachToTheFloorBeforeTheNext() {
-        // 200 + 300 + 380 + 600 = 1480.
+        // 200 + 300 + 380 + 760 = 1640.
         let kinds: [Kind] = [.navigation, .collectionList, .pullRequestList, .page]
-        #expect(place(kinds, 1480).visibleWidths == [200, 300, 380, 600])
-        #expect(place(kinds, 1400).visibleWidths == [120, 300, 380, 600], "only as much as is needed")
-        #expect(place(kinds, 1280).visibleWidths == [floor, 252, 380, 600])
-        #expect(place(kinds, 1000).visibleWidths == [floor, floor, 304, 600])
-        #expect(place(kinds, 900).visibleWidths == [floor, floor, 204, 600])
+        #expect(place(kinds, 1640).visibleWidths == [200, 300, 380, 760])
+        #expect(place(kinds, 1560).visibleWidths == [120, 300, 380, 760], "only as much as is needed")
+        #expect(place(kinds, 1280).visibleWidths == [floor, 92, 380, 760])
+        #expect(place(kinds, 1000).visibleWidths == [floor, floor, 144, 760])
+        // The smallest window: every list at the floor, and the page gets what is left.
+        #expect(place(kinds, 900).visibleWidths == [floor, floor, floor, 756])
     }
 
     @Test func thePageIsDrawnAsWideAsItWasOnTop() {
@@ -294,6 +333,20 @@ import Testing
             let small = place(kinds, 900, mode: mode)
             #expect(small.visibleWidths == [floor, floor, 84, 720], "the file list gives way last")
         }
+    }
+
+    @Test func settingsAndASection() {
+        let list = place([.navigation, .settingsList], 1280)
+        #expect(list.visibleWidths == [200, 220])
+        #expect(list.topTrailingEdge == 420, "the space beside the list is empty")
+        let kinds: [Kind] = [.navigation, .settingsList, .settingsSection]
+        #expect(place(kinds, 1280).visibleWidths == [200, 220, 860])
+        // 200 + 220 + 560 = 980: at the smallest window the navigation list gives way 80 points.
+        #expect(place(kinds, 900).visibleWidths == [120, 220, 560])
+        #expect(place(kinds, 900).drawnWidths[1] == 220, "the list keeps its own width")
+        var dragged = WindowGeometry()
+        dragged.setWidth(100, for: .settingsList)
+        #expect(dragged.width(.settingsList) == Layout.settingsListLeastWidth)
     }
 
     @Test func aListDraggedWiderThanTheWindowIsNotCapped() {
@@ -336,6 +389,7 @@ import Testing
         [.navigation, .collectionList, .pullRequestList, .page, .diff, .thread],
         [.navigation, .pullRequestList, .fileListPage, .fileListDiff],
         [.navigation, .collectionList, .pullRequestList, .fileListPage, .fileListDiff, .thread],
+        [.navigation, .settingsList], [.navigation, .settingsList, .settingsSection],
     ]
 
     @Test func everyCoveredPaneShowsAtLeastTheFloorAndNothingLeavesTheWindow() {
@@ -404,11 +458,11 @@ import Testing
             }
         }
         // The case from the four-deep render: three lists under a page at 1280 leave the page its
-        // least, 600, on top and under the diff alike.
+        // least, 760, on top and under the diff alike.
         let page = place([.navigation, .collectionList, .pullRequestList, .page], 1280)
         let covered = place([.navigation, .collectionList, .pullRequestList, .page, .diff], 1280)
-        #expect(page.drawnWidths[3] == 600)
-        #expect(covered.drawnWidths[3] == 600)
+        #expect(page.drawnWidths[3] == 760)
+        #expect(covered.drawnWidths[3] == 760)
         #expect(covered.visibleWidths[3] == 196)
     }
 

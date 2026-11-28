@@ -17,6 +17,9 @@ struct TitleBarStatus: View {
     /// Opens the Settings window. The title bar sits outside the window's SwiftUI tree, so it
     /// cannot read `openSettings` itself and the window passes it in.
     var openSettings: () -> Void = {}
+    /// Opens Settings on a section in the window itself, while Settings is a pane of the window
+    /// (the `paneStackWindow` experiment). Nil opens the Settings window, as it always has.
+    var openSettingsSection: OpenSettingsSectionAction?
 
     var body: some View {
         HStack(spacing: 6) {
@@ -119,7 +122,9 @@ struct TitleBarStatus: View {
                 Divider()
                 LayoutEditMenuItems(model: model)
                 Divider()
-                Button("Manage Layouts\u{2026}") { LayoutsSettingsView.open(openSettings) }
+                Button("Manage Layouts\u{2026}") {
+                    if let openSettingsSection { openSettingsSection(.layouts) } else { LayoutsSettingsView.open(openSettings) }
+                }
             } label: {
                 Label("Layout", systemImage: "rectangle.3.group")
             }

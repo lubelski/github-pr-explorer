@@ -8,6 +8,7 @@ Read `README.md` first for what the product is, then `VISION.md` for what a chan
 - `PLAN.md` holds the current plan: the phase we are in, the probes, and the open questions. Change it whenever the plan changes, in the same pull request as the work.
 - `planning/decided.md` records what is settled. When an open question in `PLAN.md` gets an answer, move it there in the same pull request.
 - `planning/ideas.md` holds ideas. An idea is not a plan until the owner says so.
+- `planning/window-principles.md` holds what the main window's stack of panes is judged against. Check a change to the window against it before fixing a symptom, and change it only with the owner.
 - `planning/research/` holds findings. Each file keeps what was verified apart from what was only read or believed.
 
 Apply the two tests at the end of `VISION.md` to every proposal before writing it up.

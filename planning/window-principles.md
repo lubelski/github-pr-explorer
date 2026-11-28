@@ -71,12 +71,12 @@ A dashboard or an overview is content, so it is something to select, and it gets
 
 ## The title bar
 
-Every pane that slides has a title bar. The base does not, since it does not slide. The owner: "each sliding pane should have some kind of title bar. this should be muted and have a subtle [x] for closing … the title is left justified as we want it to have a good chance of being visible when the pane is covered."
+Every pane that slides has a title bar. The base does not, since it does not slide. The owner: "each sliding pane should have some kind of title bar. this should be muted … the title is left justified as we want it to have a good chance of being visible when the pane is covered."
 
 - **Muted.** It names the pane and stays out of the way of the content under it.
 - **Title at the leading end.** A covered pane shows its leading edge, so that is where its name goes.
-- **A quiet close mark**, behaving as the top bar's does in `mac-os-agent`: at the leading end, shown only while the pointer is over the bar, with its room kept so the title never shifts, and a button whether or not it shows.
-- **Closing is releasing.** The close mark clears the selection that opened the pane, by the first principle, so the pane and every pane above it close. It replaces the back buttons panes had.
+- **A very faint grab handle** at the leading end, before the title. It marks the driving edge of the fourth principle. On the top pane a drag that starts on it is a drag on that edge. On a covered pane it is only drawn.
+- **Nothing in it closes the pane.** The owner first asked for "a subtle [x] for closing", then the same day: "I don't think we need the close [x] at all. but let's put a very faint grab handle visual there instead." A pane closes when its selection is released, by the first principle: a second click on the selected row, a click on empty space in its list, or Escape.
 
 ## Defaults
 
@@ -101,7 +101,7 @@ The first build of the experiment, on the same day, did these. Each is supersede
 - A click on the selected row that did nothing.
 - A handle on every edge where one pane lay on another, each setting one pane's peek. One edge drives now.
 - Lower panes giving way oldest first. They give way together, in proportion.
-- A back button in a pane's own header. The title bar's close mark does it.
+- A back button in a pane's own header. Releasing the selection closes the pane.
 - Settings as a separate window, opened from its row.
 
 ## Still open

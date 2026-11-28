@@ -28,6 +28,17 @@ final class AppModel {
     /// The short names drawn for repositories and people, from `shorthands.json`. None by
     /// default, and then every label is as it was.
     var shorthands = Shorthands.none
+    /// What is starred, from `stars.json`: repositories and saved filters in one list. See
+    /// `AppModel+Stars.swift`.
+    var stars = Stars.none
+    /// `watchedRepositories` from `settings.json`, for the "starred, not watched" mark.
+    var watchedRepositories: [String] = []
+    /// Whether pull requests come from GitHub, from `pullRequestSource`. Only then can a
+    /// starred repository be "not watched". Renders set it to show the mark.
+    var pullRequestsComeFromGitHub = false
+    /// Writes stars and watched repositories to the configuration folder. Set by the app, and
+    /// by renders to a temporary folder. Without one, the window cannot change stars.
+    @ObservationIgnored var starStore: StarStore?
 
     var searchText = ""
     /// Everything, then the saved filters from `saved-filters.json`, in tab order. The tabs
@@ -258,7 +269,7 @@ final class AppModel {
             statusByID[pr.id] = pr.statusSentence(for: index.viewer, now: now)
         }
         let known = statusByID, viewer = index.viewer, now = now
-        return FilterContext(viewer: viewer) { known[$0.id] ?? $0.statusSentence(for: viewer, now: now) }
+        return FilterContext(viewer: viewer, stars: stars) { known[$0.id] ?? $0.statusSentence(for: viewer, now: now) }
     }
 
     /// Whether Sync Now means anything: only when pull requests come from GitHub.
@@ -331,6 +342,9 @@ final class AppModel {
         library = configuration.library
         hidesBotEventsInActivity = configuration.settings.hidesBotEventsInActivity
         shorthands = configuration.shorthands
+        stars = configuration.stars
+        watchedRepositories = configuration.settings.watchedRepositories
+        pullRequestsComeFromGitHub = configuration.settings.pullRequestSource == .github
         applySavedFilters(configuration.filters)
         let defaultID = configuration.defaultLayout.id
         // A layout the window chose that is gone, deleted or renamed away, gives way to the

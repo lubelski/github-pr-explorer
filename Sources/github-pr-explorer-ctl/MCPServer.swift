@@ -102,7 +102,7 @@ final class MCPServer {
                 "protocolVersion": version,
                 "capabilities": ["tools": ["listChanged": false]],
                 "serverInfo": ["name": "github-pr-explorer", "version": "1"],
-                "instructions": "Saved filters, shorthands and page layouts for github-pr-explorer. The saved filter Everything is built in and always first. Try a filter with filter_evaluate before saving it. Filters use one language: sets joined by OR, each holding conditions joined by AND.",
+                "instructions": "Saved filters, shorthands, stars and page layouts for github-pr-explorer. The saved filter Everything is built in and always first. Try a filter with filter_evaluate before saving it. Filters use one language: sets joined by OR, each holding conditions joined by AND.",
             ]
         case "ping":
             result = [:]
@@ -169,7 +169,8 @@ final class MCPServer {
                 return .failure(.init("filter_evaluate needs a saved filter's id or a filter."))
             }
             let limit = (arguments["limit"] as? Int) ?? 50
-            return index().flatMap { json(ControlCommand.evaluationReport(filter, choice: $0, limit: max(0, limit))) }
+            let stars = ControlCommand.currentSnapshot(store).stars
+            return index().flatMap { json(ControlCommand.evaluationReport(filter, choice: $0, limit: max(0, limit), stars: stars)) }
 
         case "saved_filter_add":
             guard let id = arguments["id"] as? String, let filterName = arguments["name"] as? String, let object = arguments["filter"] else {
@@ -239,7 +240,7 @@ final class MCPServer {
             }
 
         default:
-            return callShorthandTool(name, arguments) ?? callLayoutTool(name, arguments) ?? .failure(.init("There is no tool \(name)."))
+            return callShorthandTool(name, arguments) ?? callLayoutTool(name, arguments) ?? callStarTool(name, arguments) ?? .failure(.init("There is no tool \(name)."))
         }
     }
 
@@ -292,7 +293,7 @@ final class MCPServer {
                                     "operator": ["type": "string", "enum": FilterOperator.allCases.map(\.rawValue), "default": "is"],
                                     "values": [
                                         "type": "array", "minItems": 1, "items": ["type": "string"],
-                                        "description": "Alternatives. status: \(StatusSentence.Badge.allCases.map(\.rawValue).joined(separator: ", ")) (the former blocked and waiting still read, each meaning the two statuses it was split into). reviewState: \((FilterValues.fixed(for: .reviewState) ?? []).joined(separator: ", ")) (waitingOnMe: a review asked of the signed-in person or their team). draft: true or false. author: a login, or @me. repository: owner/name. organization: a name.",
+                                        "description": "Alternatives. status: \(StatusSentence.Badge.allCases.map(\.rawValue).joined(separator: ", ")) (the former blocked and waiting still read, each meaning the two statuses it was split into). reviewState: \((FilterValues.fixed(for: .reviewState) ?? []).joined(separator: ", ")) (waitingOnMe: a review asked of the signed-in person or their team). draft: true or false. repositoryStarred: true or false, whether the repository is starred. author: a login, or @me. repository: owner/name. organization: a name.",
                                     ] as [String: Any],
                                 ] as [String: Any],
                             ] as [String: Any],
@@ -350,5 +351,5 @@ final class MCPServer {
         Tool(name: "saved_filter_remove",
              description: "Remove a saved filter. The configuration's history keeps it, so it can be restored.",
              inputSchema: ["type": "object", "required": ["id"], "properties": ["id": ["type": "string"]]], readOnly: false),
-    ] + shorthandTools + layoutTools }
+    ] + shorthandTools + layoutTools + starTools }
 }

@@ -7,9 +7,10 @@ extension ControlCommand {
     static let configHelp = """
         \(name) config <command> [--config <folder>]
 
-        The configuration folder holds settings.json, shorthands.json, saved-filters.json and
-        layouts/*.json. The app watches it and applies a change as soon as it is saved. Every
-        valid change is kept as a version. `\(name) shorthands` changes shorthands.json.
+        The configuration folder holds settings.json, shorthands.json, saved-filters.json,
+        stars.json and layouts/*.json. The app watches it and applies a change as soon as it is
+        saved. Every valid change is kept as a version. `\(name) shorthands` changes
+        shorthands.json, and `\(name) stars` changes stars.json.
 
         Commands:
           config path                      Print where the folder is.
@@ -144,7 +145,8 @@ extension ControlCommand {
         }
         let snapshot = store.reload()
         let shorthandsFile = FileManager.default.fileExists(atPath: store.shorthandsURL.path) ? [ShorthandsFile.fileName] : []
-        let files = [ConfigurationSettings.fileName] + shorthandsFile + [SavedFilterFile.fileName] + (((try? FileManager.default.contentsOfDirectory(atPath: store.layoutsURL.path)) ?? [])
+        let starsFile = FileManager.default.fileExists(atPath: store.starsURL.path) ? [StarsFile.fileName] : []
+        let files = [ConfigurationSettings.fileName] + shorthandsFile + [SavedFilterFile.fileName] + starsFile + (((try? FileManager.default.contentsOfDirectory(atPath: store.layoutsURL.path)) ?? [])
             .filter { $0.hasSuffix(".json") && !$0.hasPrefix(".") }.sorted().map { "\(ConfigurationStore.layoutsFolderName)/\($0)" })
         var lines: [String] = []
         for file in files {
@@ -189,6 +191,7 @@ extension ControlCommand {
         var shorthands: ShorthandsReport
         /// Everything first, then the saved filters in their order.
         var savedFilters: [SavedFilter]
+        var stars: StarsReport
         var problems: [ConfigurationProblem]
     }
 
@@ -200,6 +203,7 @@ extension ControlCommand {
             layouts: layoutReports(snapshot, defaultID: defaultID),
             shorthands: ShorthandsReport(snapshot.shorthands),
             savedFilters: snapshot.filters,
+            stars: StarsReport(snapshot),
             problems: snapshot.problems)
     }
 
@@ -235,6 +239,8 @@ extension ControlCommand {
         text += "\nShorthands (shorthands.json)\n"
         let shorthands = (store.exists ? store.snapshot : .builtIn).shorthands
         text += shorthandLines(shorthands).split(separator: "\n").map { "  \($0)\n" }.joined()
+        text += "\nStars (\(StarsFile.fileName)), in order\n"
+        text += starLines(store.exists ? store.snapshot : .builtIn).split(separator: "\n").map { "  \($0)\n" }.joined()
         if !report.problems.isEmpty {
             text += "\nProblems\n" + report.problems.map { "  \($0.description)\n" }.joined()
         }

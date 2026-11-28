@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/lubelski/github-pr-explorer/schemas/stars.schema.json",
+  "title": "github-pr-explorer stars",
+  "description": "stars.json in the configuration folder (~/Library/Application Support/github-pr-explorer/config): what is starred, one list of every kind, in the favorites' order. A star is the same everywhere in the app. Starring a repository never changes what is synced; watchedRepositories in settings.json does that. A missing file means no stars. The star on a title row of the pull request list, Settings, Saved Filters, `github-pr-explorer-ctl stars` and its MCP tools write this file. A key not listed here makes the file invalid, and the app keeps using the last version that worked. The same thing starred twice also makes it invalid, which this schema cannot check. A star on a saved filter that no longer exists is not a problem.",
+  "type": "object",
+  "required": ["formatVersion", "stars"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "description": "Optional. A link to this schema, for editors. The app ignores it.",
+      "type": "string"
+    },
+    "formatVersion": {
+      "description": "The version of this file's format. This app reads version 1 only.",
+      "type": "integer",
+      "enum": [1]
+    },
+    "stars": {
+      "description": "Every star, in the favorites' order. Each names its kind, so a later kind, such as a folder holding stars one level deep, is another entry in this list.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/star" }
+    }
+  },
+  "$defs": {
+    "star": {
+      "type": "object",
+      "required": ["kind", "for"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "description": "What is starred: repository, matched by owner/name ignoring case; or savedFilter, matched by the saved filter's id, with everything for Everything.",
+          "type": "string",
+          "enum": ["repository", "savedFilter"]
+        },
+        "for": {
+          "description": "The thing's identity: owner/name for a repository, such as acme/api, or a saved filter's id, such as needs-my-review.",
+          "type": "string",
+          "pattern": "^([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+|[a-z0-9][a-z0-9-]*)$"
+        }
+      }
+    }
+  }
+}

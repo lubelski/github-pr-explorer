@@ -90,12 +90,13 @@ extension ControlCommand {
               text: evaluation.text)
     }
 
-    static func context(_ choice: IndexChoice) -> FilterContext {
-        FilterContext(viewer: choice.index.viewer, now: choice.now)
+    /// What a filter needs, with the configuration's stars for `repositoryStarred`.
+    static func context(_ choice: IndexChoice, stars: Stars = .none) -> FilterContext {
+        FilterContext(viewer: choice.index.viewer, stars: stars, now: choice.now)
     }
 
     static func savedFilterReports(_ snapshot: ConfigurationSnapshot, choice: IndexChoice?) -> [SavedFilterReport] {
-        let context = choice.map(context)
+        let context = choice.map { context($0, stars: snapshot.stars) }
         return snapshot.filters.enumerated().map { position, saved in
             var counts: SavedFilterReport.Counts?
             if let choice, let context {
@@ -107,8 +108,8 @@ extension ControlCommand {
         }
     }
 
-    static func evaluationReport(_ filter: PullRequestFilter, choice: IndexChoice, limit: Int?) -> FilterEvaluationReport {
-        let context = context(choice)
+    static func evaluationReport(_ filter: PullRequestFilter, choice: IndexChoice, limit: Int?, stars: Stars = .none) -> FilterEvaluationReport {
+        let context = context(choice, stars: stars)
         let evaluation = SavedFilter(id: "evaluated", name: "", filter: filter).evaluate(choice.index.allPullRequests, context: context)
         let shown = limit.map { Array(evaluation.matches.prefix($0)) } ?? evaluation.matches
         return FilterEvaluationReport(
@@ -203,7 +204,7 @@ extension ControlCommand {
             case .success(let found): choice = found
             case .failure(let error): return .failure(error.message)
             }
-            let report = evaluationReport(filter, choice: choice, limit: limit)
+            let report = evaluationReport(filter, choice: choice, limit: limit, stars: currentSnapshot(store).stars)
             if options.flags.contains("--json") { return encodeJSON(report) }
             var text = "\(report.summary)\n\(report.counts.text)\n"
             text += report.matches.map { "\($0.reference)\t\($0.status)\t\($0.title)\n" }.joined()

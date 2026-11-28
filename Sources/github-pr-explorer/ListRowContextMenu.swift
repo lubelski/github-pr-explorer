@@ -32,12 +32,13 @@ struct ListRowContextMenu: View {
 
     var body: some View {
         if rows.count == 1, let row = rows.first,
-           let menu = ListRowMenu(for: row, in: model.listTree, closed: model.closedGroups, shorthands: model.shorthands) {
+           let menu = ListRowMenu(for: row, in: model.listTree, closed: model.closedGroups, shorthands: model.shorthands,
+                                  stars: model.stars) {
             ForEach(Array(menu.sections.enumerated()), id: \.offset) { position, section in
                 if position > 0 { Divider() }
                 ForEach(section) { item in
                     Button(item.title) { perform(item.action, on: row) }
-                        .disabled(!item.isEnabled)
+                        .disabled(!item.isEnabled || (item.isStarAction && !model.canChangeStars))
                 }
             }
         }
@@ -57,7 +58,17 @@ struct ListRowContextMenu: View {
             withAnimation(.snappy(duration: 0.2)) {
                 if open { model.closedGroups.subtract(ids) } else { model.closedGroups.formUnion(ids) }
             }
+        case .setStarred(let star, let starred):
+            model.starStore?.setStarred(star.kind, star.target, starred, fromSettings: false)
         }
+    }
+}
+
+extension ListRowMenu.Item {
+    /// Star and Unstar, which need somewhere to write.
+    var isStarAction: Bool {
+        if case .setStarred = action { return true }
+        return false
     }
 }
 

@@ -122,6 +122,13 @@ struct ListGroupRow: View {
     @Bindable var model: AppModel
     let group: ListGroup
     let isOpen: Bool
+    @State private var hovering = false
+    @Environment(\.previewHoveredGroupID) private var previewHovered
+
+    /// The repository a repository's title row is about, which can be starred.
+    private var repository: Repository? {
+        group.property == .repository ? group.pullRequests.first?.repository : nil
+    }
 
     var body: some View {
         HStack(alignment: .center, spacing: 0) {
@@ -138,6 +145,18 @@ struct ListGroupRow: View {
                 .truncationMode(.middle)
                 .padding(.leading, 2)
             Spacer(minLength: 8)
+            if let repository {
+                // A starred repository that is not watched, while pull requests come from
+                // GitHub: a mark beside the star, which explains itself.
+                if model.isStarredButNotWatched(repository) {
+                    UnwatchedStarMark(model: model, repository: repository)
+                }
+                StarToggle(isStarred: model.isStarred(repository), isHovering: hovering || previewHovered == group.id,
+                           isEnabled: model.canChangeStars) {
+                    model.toggleStar(repository)
+                }
+                .padding(.trailing, 4)
+            }
             Text("\(group.count)")
                 .font(.system(size: 12))
                 .monospacedDigit()
@@ -148,10 +167,16 @@ struct ListGroupRow: View {
         .padding(.vertical, 3)
         .background(alignment: .leading) { ListTreeGuides(depth: group.depth, startsBelowTriangle: isOpen) }
         .contentShape(Rectangle())
+        .onHover { hovering = $0 }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(group.name.accessibilityLabel), \(group.count) pull request\(group.count == 1 ? "" : "s")")
+        .accessibilityLabel("\(group.name.accessibilityLabel)\(repository.map { model.isStarred($0) } == true ? ", starred" : ""), \(group.count) pull request\(group.count == 1 ? "" : "s")")
         .accessibilityValue(isOpen ? "Expanded" : "Collapsed")
         .accessibilityAction(named: isOpen ? "Collapse" : "Expand") { model.toggleGroup(group.id) }
+        .accessibilityActions {
+            if let repository, model.canChangeStars {
+                Button(model.isStarred(repository) ? "Unstar" : "Star") { model.toggleStar(repository) }
+            }
+        }
     }
 }
 

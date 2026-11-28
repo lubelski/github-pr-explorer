@@ -90,7 +90,7 @@
         "field": {
           "description": "What the condition tests.",
           "type": "string",
-          "enum": ["status", "organization", "repository", "author", "reviewState", "draft"]
+          "enum": ["status", "organization", "repository", "author", "reviewState", "draft", "repositoryStarred"]
         },
         "operator": {
           "description": "is: the pull request has one of the values. isNot: it has none of them. Default: is.",
@@ -99,7 +99,7 @@
           "default": "is"
         },
         "values": {
-          "description": "Alternatives. status: draft, merging, mergeConflicts, checkFailed, changesRequested, running, failing, threads, waitingOnReview, needsReviewer, behind, checking, ready, merged, closed. The former values blocked (mergeConflicts or checkFailed) and waiting (waitingOnReview or needsReviewer) still read, with those meanings. organization: a name such as acme. repository: owner/name such as acme/api. author: a login such as ada-park, or @me for the signed-in person. reviewState: approved, changesRequested, reviewRequired, noDecision, or waitingOnMe for a review asked of the signed-in person or one of their teams. draft: true or false. Organization, repository and author ignore case.",
+          "description": "Alternatives. status: draft, merging, mergeConflicts, checkFailed, changesRequested, running, failing, threads, waitingOnReview, needsReviewer, behind, checking, ready, merged, closed. The former values blocked (mergeConflicts or checkFailed) and waiting (waitingOnReview or needsReviewer) still read, with those meanings. organization: a name such as acme. repository: owner/name such as acme/api. author: a login such as ada-park, or @me for the signed-in person. reviewState: approved, changesRequested, reviewRequired, noDecision, or waitingOnMe for a review asked of the signed-in person or one of their teams. draft: true or false. repositoryStarred: true when the repository is starred in stars.json, false otherwise. Organization, repository and author ignore case.",
           "type": "array",
           "minItems": 1,
           "items": { "type": "string", "minLength": 1 }

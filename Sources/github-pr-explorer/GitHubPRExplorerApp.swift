@@ -40,6 +40,8 @@ struct GitHubPRExplorerApp: App {
         }
         // The window writes saved filters through the same model as Settings.
         model.savedFilterStore = configuration
+        // Stars, and Watch Repository from the "starred, not watched" mark, too.
+        model.starStore = configuration
         configuration.start()
         _model = State(initialValue: model)
         _configuration = State(initialValue: configuration)

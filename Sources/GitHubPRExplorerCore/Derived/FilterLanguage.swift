@@ -44,6 +44,9 @@ public enum FilterField: String, Codable, Sendable, Hashable, CaseIterable, Iden
     case reviewState
     /// `true` for a draft, `false` otherwise.
     case draft
+    /// `true` when the pull request's repository is starred, `false` otherwise. The stars come
+    /// from `FilterContext`, so the filter never reads the configuration folder itself.
+    case repositoryStarred
 
     public var id: String { rawValue }
 
@@ -60,6 +63,7 @@ public enum FilterField: String, Codable, Sendable, Hashable, CaseIterable, Iden
         case .author: "Author"
         case .reviewState: "Review state"
         case .draft: "Draft"
+        case .repositoryStarred: "Starred repository"
         }
     }
 
@@ -68,7 +72,7 @@ public enum FilterField: String, Codable, Sendable, Hashable, CaseIterable, Iden
     var ignoresCase: Bool {
         switch self {
         case .organization, .repository, .author: true
-        case .status, .reviewState, .draft: false
+        case .status, .reviewState, .draft, .repositoryStarred: false
         }
     }
 
@@ -89,6 +93,8 @@ public enum FilterField: String, Codable, Sendable, Hashable, CaseIterable, Iden
             return pr.isReviewRequested(from: context.viewer) ? [decision, FilterValues.waitingOnMe] : [decision]
         case .draft:
             return [pr.isDraft ? "true" : "false"]
+        case .repositoryStarred:
+            return [context.stars.isStarred(pr.repository) ? "true" : "false"]
         }
     }
 }
@@ -126,7 +132,7 @@ public enum FilterValues {
         switch field {
         case .status: StatusSentence.Badge.allCases.map(\.rawValue)
         case .reviewState: ListFilter.ReviewState.allCases.map(\.rawValue) + [waitingOnMe]
-        case .draft: ["true", "false"]
+        case .draft, .repositoryStarred: ["true", "false"]
         case .organization, .repository, .author: nil
         }
     }
@@ -209,7 +215,7 @@ public struct FilterCondition: Codable, Sendable, Hashable {
                 if value != FilterValues.me, value.wholeMatch(of: /[A-Za-z0-9_.-]+(\[bot\])?/) == nil {
                     return (path, "\"\(value)\" is not a login, such as ada-park, or \(FilterValues.me) for you")
                 }
-            case .status, .reviewState, .draft:
+            case .status, .reviewState, .draft, .repositoryStarred:
                 break
             }
         }
@@ -230,20 +236,26 @@ public struct FilterConditionSet: Codable, Sendable, Hashable {
     }
 }
 
-/// What a filter needs besides the pull request: who "me" is, and each pull request's status,
-/// which the caller usually has already.
+/// What a filter needs besides the pull request: who "me" is, what is starred, and each pull
+/// request's status, which the caller usually has already.
+///
+/// The stars are a plain value the caller reads from the configuration, so the filter language
+/// does not depend on `ConfigurationStore`. With none, `repositoryStarred` is `false` for every
+/// pull request.
 public struct FilterContext {
     public var viewer: Viewer
+    public var stars: Stars
     public var status: (PullRequest) -> StatusSentence
 
-    public init(viewer: Viewer, status: @escaping (PullRequest) -> StatusSentence) {
+    public init(viewer: Viewer, stars: Stars = .none, status: @escaping (PullRequest) -> StatusSentence) {
         self.viewer = viewer
+        self.stars = stars
         self.status = status
     }
 
     /// Works out each status sentence from the viewer and a clock.
-    public init(viewer: Viewer, now: Date) {
-        self.init(viewer: viewer) { $0.statusSentence(for: viewer, now: now) }
+    public init(viewer: Viewer, stars: Stars = .none, now: Date) {
+        self.init(viewer: viewer, stars: stars) { $0.statusSentence(for: viewer, now: now) }
     }
 }
 
@@ -413,6 +425,10 @@ public enum FilterSummary {
             let wantsDraft = Set(values) == ["true"] ? true : Set(values) == ["false"] ? false : nil
             guard let wantsDraft else { return not ? "nothing" : "a draft or not" }
             return wantsDraft != not ? "a draft" : "not a draft"
+        case .repositoryStarred:
+            let wantsStarred = Set(values) == ["true"] ? true : Set(values) == ["false"] ? false : nil
+            guard let wantsStarred else { return not ? "nothing" : "in any repository" }
+            return wantsStarred != not ? "in a starred repository" : "not in a starred repository"
         }
     }
 

@@ -44,13 +44,20 @@ enum ConfigurationReadme {
           (`false` keeps it off the tab bar). A filter is `sets` of `conditions`: a pull request
           matches when any set matches, and a set matches when all its conditions do. A
           condition is `field` (`status`, `organization`, `repository`, `author`,
-          `reviewState`, `draft`), `operator` (`is` or `isNot`, default `is`) and `values`,
+          `reviewState`, `draft`, `repositoryStarred`), `operator` (`is` or `isNot`, default `is`) and `values`,
           which are alternatives. For example:
           `{"field": "author", "operator": "isNot", "values": ["dependabot[bot]"]}`.
           `@me` as an author is you, and `waitingOnMe` as a review state is a review asked of
           you or your team. A folder with no file uses the defaults, "Needs my review" and
           "Mine". To check a filter before saving it, run
           `github-pr-explorer-ctl filters evaluate --filter '<json>'`.
+        - `stars.json`: what is starred, in the favorites' order. `formatVersion` (`1`) and
+          `stars`, a list such as `{"kind": "repository", "for": "acme/api"}` or
+          `{"kind": "savedFilter", "for": "needs-my-review"}` (`everything` for Everything).
+          A star is the same everywhere in the app. Starring a repository does not change what
+          is synced: `watchedRepositories` does. A star on a saved filter that is gone is kept.
+          Missing means none. `github-pr-explorer-ctl stars`, its MCP tools, the star on a title
+          row of the list and Settings, Saved Filters write it.
         - `layouts/<id>.json`: the page layouts, one per file, named after the layout's id.
           A layout has `formatVersion` (`1`), `id` (lowercase letters, digits and hyphens),
           `name`, and `tabs`. A tab has `name` and `columns`. A column has `width` (a number

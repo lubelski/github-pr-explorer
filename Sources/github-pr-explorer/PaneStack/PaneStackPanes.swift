@@ -184,52 +184,31 @@ struct StackScrollList<Content: View>: View {
     }
 }
 
-/// A list pane's top: a field that narrows its rows, then its title.
-struct StackListHeader<Trailing: View>: View {
-    let title: Text
+/// A list pane's top: a field that narrows its rows. The pane's title bar names the list.
+struct StackListHeader: View {
     @Binding var search: String
     var prompt = "Search"
-    @ViewBuilder var trailing: Trailing
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 5) {
-                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                TextField(prompt, text: $search)
-                    .textFieldStyle(.plain)
-                if !search.isEmpty {
-                    Button { search = "" } label: {
-                        Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
-                    }
-                    .buttonStyle(.plain)
-                    .help("Clear the search")
+        HStack(spacing: 5) {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+            TextField(prompt, text: $search)
+                .textFieldStyle(.plain)
+            if !search.isEmpty {
+                Button { search = "" } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
                 }
+                .buttonStyle(.plain)
+                .help("Clear the search")
             }
-            .font(.system(size: 13))
-            .padding(.horizontal, 7)
-            .padding(.vertical, 5)
-            .background(RoundedRectangle(cornerRadius: 7).fill(.quaternary.opacity(0.7)))
-            HStack(spacing: 6) {
-                title
-                    .font(.system(size: 13, weight: .semibold))
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .accessibilityAddTraits(.isHeader)
-                Spacer(minLength: 4)
-                trailing
-            }
-            .padding(.leading, 2)
-            .frame(height: 22)
         }
+        .font(.system(size: 13))
+        .padding(.horizontal, 7)
+        .padding(.vertical, 5)
+        .background(RoundedRectangle(cornerRadius: 7).fill(.quaternary.opacity(0.7)))
         .padding(.horizontal, 10)
         .padding(.top, 10)
         .padding(.bottom, 8)
-    }
-}
-
-extension StackListHeader where Trailing == EmptyView {
-    init(title: Text, search: Binding<String>, prompt: String = "Search") {
-        self.init(title: title, search: search, prompt: prompt) { EmptyView() }
     }
 }
 
@@ -484,7 +463,7 @@ struct CollectionPane: View {
         let cursor = navigator.cursor(at: depth)
         let pane = { (id: String) in rows.first(where: { $0.id == id })?.pane }
         VStack(spacing: 0) {
-            StackListHeader(title: Text(collection.title), search: $search)
+            StackListHeader(search: $search)
             Divider()
             if rows.isEmpty {
                 Text(search.isEmpty ? emptyText : "Nothing matches \u{201C}\(search)\u{201D}.")
@@ -608,8 +587,8 @@ struct CollectionPane: View {
 // MARK: - Pull request lists
 
 /// A saved filter's pull requests, drawn as the list draws them with the experiment off: the
-/// search, the tree with its grouping, and the filter and group by buttons, titled with the
-/// filter's name in place of the tab row. Its rows are drawn by `StackPullRequestTree`, so a
+/// search, the tree with its grouping, and the filter and group by buttons, which sit in the
+/// pane's title bar with the filter's name in place of the tab row. Its rows are drawn by `StackPullRequestTree`, so a
 /// click on the selected row releases it and a title row's overview is its pane.
 struct SavedFilterPane: View {
     @Bindable var model: AppModel
@@ -619,9 +598,7 @@ struct SavedFilterPane: View {
     var focusedDepth: FocusState<Int?>.Binding
 
     var body: some View {
-        let saved = navigator.savedFilter(filterID) ?? .everything
-        PullRequestList(model: model, title: saved.isEverything ? "All Pull Requests" : saved.name,
-                        stack: StackListContext(navigator: navigator, depth: depth, focusedDepth: focusedDepth))
+        PullRequestList(model: model, stack: StackListContext(navigator: navigator, depth: depth, focusedDepth: focusedDepth))
             .onChange(of: model.listSelection) { _, selection in
                 navigator.listSelectionChanged(to: selection, listAt: depth)
             }
@@ -647,16 +624,7 @@ struct PullRequestListPane: View {
         let offersOverview = WindowNavigation.listsOfferOverviewRow && !shown.isEmpty
         let rows = (offersOverview ? [overview] : []) + shown.map { WindowPane.pullRequest(id: $0.id).entry }
         VStack(spacing: 0) {
-            StackListHeader(title: title, search: $search, prompt: "Search title, number, author, path") {
-                if case .repository(let fullName) = pane, let repository = Repository(fullName: fullName) {
-                    if model.isStarredButNotWatched(repository) {
-                        UnwatchedStarMark(model: model, repository: repository)
-                    }
-                    StarToggle(isStarred: model.isStarred(repository), showsOutline: true, isEnabled: model.canChangeStars) {
-                        model.toggleStar(repository)
-                    }
-                }
-            }
+            StackListHeader(search: $search, prompt: "Search title, number, author, path")
             Divider()
             if shown.isEmpty {
                 Text(search.isEmpty ? "No open pull requests." : "Nothing matches \u{201C}\(search)\u{201D}.")
@@ -710,17 +678,6 @@ struct PullRequestListPane: View {
     private var named: Set<ListGrouping.Property> {
         if case .repository = pane { return [.repository] }
         return [.author]
-    }
-
-    private var title: Text {
-        switch pane {
-        case .repository(let fullName):
-            Text(Repository(fullName: fullName).map { model.shorthands.name(for: $0).text } ?? fullName)
-        case .author(let login):
-            Text(model.shorthands.name(forLogin: login).text)
-        default:
-            Text("")
-        }
     }
 
     /// A repository's or an author's open pull requests, most recently updated first.

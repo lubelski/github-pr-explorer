@@ -13,6 +13,9 @@ struct DiffPane: View {
     /// What a click on a thread in the diff does. Nil opens it, as it always has; the pane
     /// stack passes its own, where a click on the open thread releases it.
     var openThread: ((String) -> Void)?
+    /// What a click on a file in the tree does. Nil opens it, as it always has; the pane stack
+    /// passes its own, where a click on the open file releases the diff.
+    var selectFile: ((String) -> Void)?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -33,7 +36,7 @@ struct DiffPane: View {
             Divider()
             HStack(spacing: 0) {
                 DiffFileTree(pullRequest: pullRequest, selectedPath: path, isRail: treeIsRail) { newPath in
-                    model.openFile(newPath)
+                    if let selectFile { selectFile(newPath) } else { model.openFile(newPath) }
                 }
                 .frame(width: treeIsRail ? DiffPaneLayout.railWidth : DiffPaneLayout.treeWidth)
                 Divider()

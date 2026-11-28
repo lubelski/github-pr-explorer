@@ -51,16 +51,19 @@ enum ConfigurationReadme {
           you or your team. A folder with no file uses the defaults, "Needs my review" and
           "Mine". To check a filter before saving it, run
           `github-pr-explorer-ctl filters evaluate --filter '<json>'`.
-        - `layouts/<id>.json`: your own page layouts, one per file, named after the layout's id.
+        - `layouts/<id>.json`: the page layouts, one per file, named after the layout's id.
           A layout has `formatVersion` (`1`), `id` (lowercase letters, digits and hyphens),
           `name`, and `tabs`. A tab has `name` and `columns`. A column has `width` (a number
           above zero, relative to the other columns) and `blocks`. A block has `kind`
           (`description`, `checks`, `reviewers`, `ownersTouched`, `files`, `threads`, `activity`,
           `commits`, `labelsAndMetadata`) and `size` (`small` or `large`).
-          The built-in layouts, `decision-first` and `tabbed`, are not copied here. A file with a
-          built-in layout's id replaces it. To start from one, run
-          `github-pr-explorer-ctl layouts duplicate tabbed my-layout`, or use Duplicate to Edit
-          in Settings, Layouts.
+          The folder starts with the layouts that ship with the app, `decision-first` and
+          `tabbed`. They are ordinary layouts: change, rename or delete them as you like.
+          `layouts/.default-layouts-written` records that they were written, so one you delete
+          stays deleted. Restore Default Layouts in Settings, Layouts, or
+          `github-pr-explorer-ctl layouts restore-defaults`, adds them back without
+          overwriting anything: a changed one is kept under a new id and name. To start a new
+          layout from one, run `github-pr-explorer-ctl layouts duplicate tabbed my-layout`.
 
         The JSON Schemas for each are in the app's repository, under `schemas/`.
 

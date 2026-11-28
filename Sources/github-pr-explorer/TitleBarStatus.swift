@@ -101,19 +101,25 @@ struct TitleBarStatus: View {
         Text(verbatim: "·").foregroundStyle(.tertiary)
     }
 
-    /// A cog with the window's menu. Layout is a submenu with the current layout checked. Sync
+    /// A cog with the window's menu. Layout is a submenu with the layouts by name, the current
+    /// one checked, then Manage Layouts… (Settings on its Layouts section). Sync
     /// Now is there only to be meaningful in GitHub mode, and is turned off otherwise. Settings
     /// and Check for Updates do what the app menu's items do.
     private var windowMenu: some View {
         Menu {
-            Picker(selection: $model.layoutID) {
-                ForEach(model.library.layouts) { layout in
-                    Text(layout.name).tag(layout.id)
+            Menu {
+                Picker("Layout", selection: $model.layoutID) {
+                    ForEach(model.library.layouts) { layout in
+                        Text(layout.name).tag(layout.id)
+                    }
                 }
+                .pickerStyle(.inline)
+                .labelsHidden()
+                Divider()
+                Button("Manage Layouts\u{2026}") { LayoutsSettingsView.open(openSettings) }
             } label: {
                 Label("Layout", systemImage: "rectangle.3.group")
             }
-            .pickerStyle(.menu)
             Divider()
             Button("Sync Now", systemImage: "arrow.triangle.2.circlepath") { model.syncNow() }
                 .disabled(!model.canSyncNow)

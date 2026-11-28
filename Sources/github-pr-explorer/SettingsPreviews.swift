@@ -80,6 +80,18 @@ enum SettingsPreviews {
         return store
     }
 
+    /// A folder as an app from before the default layouts were files left it: no layout files
+    /// and no marker.
+    static func olderStore() -> ConfigurationStore {
+        let store = store()
+        _ = try? store.prepare(author: .app)
+        for name in (try? FileManager.default.contentsOfDirectory(atPath: store.layoutsURL.path)) ?? [] {
+            try? FileManager.default.removeItem(at: store.layoutsURL.appending(path: name))
+        }
+        store.reload(committingAs: .app)
+        return store
+    }
+
     /// Placeholder shorthands for the mock world's repositories and people.
     static let sampleShorthands: [(ShorthandKind, String, String)] = [
         (.repository, "acme/api", "API"), (.repository, "acme/web", "Web"), (.repository, "acme/infra", "Infra"),
@@ -128,13 +140,37 @@ enum SettingsPreviews {
                 write(#"{"formatVersion": 1, "appearance": "dark", "defaultLayuot": "triage"}"#, "settings.json", in: store)
                 return window(model(store), .general)
             },
-            State(name: "settings-layouts-built-in-only") {
+            // A new folder: the two default layouts, as ordinary files.
+            State(name: "settings-layouts-defaults-only") {
                 let store = store()
                 _ = try? store.prepare(author: .app)
                 return window(model(store), .layouts)
             },
+            // A folder made before the defaults were files looks the same, and nothing is written.
+            State(name: "settings-layouts-older-folder") {
+                window(model(olderStore()), .layouts)
+            },
             State(name: "settings-layouts") {
                 window(model(usedStore()), .layouts)
+            },
+            // Decision first was changed, and Restore Default Layouts kept the changed one under
+            // a new name and added the default back. Tabbed was deleted and came back.
+            State(name: "settings-layouts-restored") {
+                let store = usedStore()
+                if var edited = store.snapshot.entry(id: "decision-first")?.layout {
+                    edited.tabs[0].columns.removeLast()
+                    _ = try? store.saveLayout(edited, author: .settingsWindow)
+                }
+                _ = try? store.deleteLayout(id: "tabbed", author: .settingsWindow)
+                _ = try? store.restoreDefaultLayouts(author: .settingsWindow)
+                return window(model(store), .layouts)
+            },
+            // Every layout deleted: pages use the copy of Decision first kept in the app.
+            State(name: "settings-layouts-empty") {
+                let store = store()
+                _ = try? store.prepare(author: .app)
+                for entry in store.snapshot.layouts { _ = try? store.deleteLayout(id: entry.id, author: .settingsWindow) }
+                return window(model(store), .layouts)
             },
             State(name: "settings-layouts-broken-file") {
                 let store = usedStore()

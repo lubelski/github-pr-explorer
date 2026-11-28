@@ -21,7 +21,7 @@ final class AppModel {
     @ObservationIgnored var onSelect: ((PullRequest.ID) -> Void)?
     /// Told when the person picks Sync Now. Set only by the app, so renders never sync.
     @ObservationIgnored var onSyncNow: (() -> Void)?
-    /// The layouts the layout menu offers: the built-in ones and the configuration folder's.
+    /// The layouts the layout menu offers: the configuration folder's, by name.
     var library: LayoutLibrary
     /// Whether Activity starts with bot events folded away, from `settings.json`.
     var hidesBotEventsInActivity = true
@@ -333,7 +333,9 @@ final class AppModel {
         shorthands = configuration.shorthands
         applySavedFilters(configuration.filters)
         let defaultID = configuration.defaultLayout.id
-        if previous == nil || previous?.defaultLayout.id != defaultID {
+        // A layout the window chose that is gone, deleted or renamed away, gives way to the
+        // default, so the menu always has the shown layout checked.
+        if previous == nil || previous?.defaultLayout.id != defaultID || !library.layouts.contains(where: { $0.id == layoutID }) {
             layoutID = defaultID
         }
     }

@@ -50,19 +50,21 @@ let myLayout = """
         #expect(config.exists("settings.json"))
         #expect(config.exists("README.md"))
         #expect(config.exists(".git"))
-        #expect(try FileManager.default.contentsOfDirectory(atPath: config.store.layoutsURL.path).isEmpty,
-                "copies of the built-in layouts are not written")
+        let layoutFiles = Set(try FileManager.default.contentsOfDirectory(atPath: config.store.layoutsURL.path))
+        #expect(layoutFiles == ["decision-first.json", "tabbed.json", ".default-layouts-written"],
+                "the default layouts are ordinary files")
         #expect(try ConfigurationSettings.decode(Data(config.read("settings.json").utf8)) == .defaults)
         #expect(snapshot.problems.isEmpty, "\(snapshot.problems)")
         #expect(snapshot.layouts.map(\.id) == ["decision-first", "tabbed"])
-        #expect(snapshot.layouts.allSatisfy { $0.source == .builtIn })
+        #expect(snapshot.layouts.allSatisfy { $0.isWritten })
         #expect(try config.read("README.md").contains("github-pr-explorer-ctl config validate"))
 
         let versions = try config.versions()
         #expect(versions.count == 1)
         #expect(versions[0].summary == "Created the configuration folder")
         #expect(versions[0].author == "app")
-        #expect(Set(versions[0].files) == [".gitignore", "README.md", "saved-filters.json", "settings.json"])
+        #expect(Set(versions[0].files) == [".gitignore", "README.md", "saved-filters.json", "settings.json",
+                                           "layouts/decision-first.json", "layouts/tabbed.json", "layouts/.default-layouts-written"])
 
         // A second start changes nothing and records nothing.
         try config.store.prepare(author: .app)
@@ -136,7 +138,7 @@ let myLayout = """
         try config.store.prepare(author: .app)
         try config.write(myLayout, to: "layouts/mine.json")
         var snapshot = config.store.reload(committingAs: .editedOnDisk)
-        #expect(snapshot.entry(id: "mine")?.source == .file("layouts/mine.json", overridesBuiltIn: false))
+        #expect(snapshot.entry(id: "mine")?.file == "layouts/mine.json")
         try config.write(myLayout.replacingOccurrences(of: "\"width\": 1", with: "\"width\": 0"), to: "layouts/mine.json")
         snapshot = config.store.reload(committingAs: .editedOnDisk)
         #expect(snapshot.entry(id: "mine")?.layout.tabs[0].columns[0].width == 1)
@@ -185,14 +187,14 @@ let myLayout = """
         #expect(diff.contains("+  \"appearance\" : \"light\","))
     }
 
-    @Test func aLayoutFileOverridesTheBuiltInWithItsID() throws {
+    @Test func aDefaultLayoutIsAnOrdinaryFile() throws {
         let config = TemporaryConfiguration()
         try config.store.prepare(author: .app)
         let ours = myLayout.replacingOccurrences(of: "\"id\": \"mine\", \"name\": \"Mine\"", with: "\"id\": \"tabbed\", \"name\": \"Our tabbed\"")
         try config.write(ours, to: "layouts/tabbed.json")
         let snapshot = config.store.reload(committingAs: .editedOnDisk)
-        #expect(snapshot.layouts.map(\.id) == ["decision-first", "tabbed"], "it takes the built-in's place")
-        #expect(snapshot.layouts[1].source == .file("layouts/tabbed.json", overridesBuiltIn: true))
+        #expect(snapshot.layouts.map(\.id) == ["decision-first", "tabbed"], "an edit by hand is that layout")
+        #expect(snapshot.layouts[1].file == "layouts/tabbed.json")
         #expect(snapshot.library.layout(id: "tabbed").name == "Our tabbed")
         #expect(snapshot.problems.isEmpty)
 
@@ -296,7 +298,7 @@ let myLayout = """
         let copy = try config.store.duplicateLayout(id: "tabbed", author: .settingsWindow)
         #expect(copy.id == "tabbed-copy")
         #expect(copy.layout.name == "Tabbed copy")
-        #expect(copy.source == .file("layouts/tabbed-copy.json", overridesBuiltIn: false))
+        #expect(copy.file == "layouts/tabbed-copy.json")
         #expect(copy.layout.tabs == LayoutLibrary.builtIn().layout(id: "tabbed").tabs)
         #expect(try config.store.duplicateLayout(id: "tabbed", author: .settingsWindow).id == "tabbed-copy-2")
         #expect(throws: ConfigurationError.self) { try config.store.duplicateLayout(id: "tabbed", as: "tabbed-copy", author: .commandLine) }
@@ -306,7 +308,7 @@ let myLayout = """
         try config.store.deleteLayout(file: "layouts/tabbed-copy.json", author: .settingsWindow)
         #expect(config.store.snapshot.entry(id: "tabbed-copy") == nil)
         let latest = try #require(try config.versions().first)
-        #expect(latest.summary == "Deleted the layout Tabbed copy, layouts/tabbed-copy.json")
+        #expect(latest.summary == "Deleted the layout Tabbed copy")
         #expect(throws: ConfigurationError.self) { try config.store.deleteLayout(file: "settings.json", author: .settingsWindow) }
     }
 

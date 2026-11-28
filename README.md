@@ -97,7 +97,7 @@ The app creates it on first run. It holds:
 |---|---|
 | `settings.json` | `formatVersion` (always `1`), `appearance` (`system`, `light`, `dark`), `defaultLayout` (a layout id), `hidesBotEventsInActivity` (`true` or `false`), `updatesAutomatically` (`true` or `false`), and `experiments` (names to `true`; there are none right now, so `{}`). Only `formatVersion` is required: a key left out takes its default. |
 | `shorthands.json` | Short names drawn in place of repositories, people and organizations, such as `Web` for `acme/web`: `formatVersion` (`1`) and `shorthands`, a list of `{"kind": "repository", "person" or "organization", "for": "owner/name", a login or an organization's name, "shorthand": "Web"}`. Display only. Missing means none. Right-click a row of the pull request list and choose Set Shorthand to set one from there. |
-| `layouts/<id>.json` | One page layout per file, named after its id. The format is the built-in layouts' format. A file with a built-in layout's id (`decision-first`, `tabbed`) replaces it. Copies of the built-in layouts are not written until you ask for one. |
+| `layouts/<id>.json` | One page layout per file, named after its id. A new folder starts with the two that ship, `decision-first.json` and `tabbed.json`, as ordinary files: rename, change or delete them like any other. Restore Default Layouts (Settings, Layouts, or `layouts restore-defaults`) adds them back without overwriting: a changed one is kept under a new id and name. `layouts/.default-layouts-written` records that the defaults were written, so a deleted one stays deleted. A folder from before then shows the defaults it lacks without writing them, until a layout is first renamed, changed or deleted. |
 | `saved-filters.json` | The saved filters, in tab order. Each has an `id`, a `name`, a `filter`, and optionally `groupBy` (one or two groupings) and `showsAsTab`. A filter is `sets` joined by OR, each holding `conditions` joined by AND; a condition is a `field`, an `operator` (`is` or `isNot`) and `values` that are alternatives. "Everything" is built in, always first, and not in the file. A folder with no file uses "Needs my review" and "Mine". |
 | `README.md` | The same explanation, for whoever opens the folder. |
 
@@ -127,9 +127,13 @@ github-pr-explorer-ctl shorthands set repository acme/web Web
 github-pr-explorer-ctl shorthands set person ada-park Ada
 github-pr-explorer-ctl shorthands set organization globex Gx
 github-pr-explorer-ctl shorthands remove person ada-park
-github-pr-explorer-ctl layouts list
+github-pr-explorer-ctl layouts list                     # by name: id, name, file, default
 github-pr-explorer-ctl layouts show tabbed --json
 github-pr-explorer-ctl layouts duplicate tabbed my-layout --name "My layout"
+github-pr-explorer-ctl layouts rename tabbed "Review"
+github-pr-explorer-ctl layouts set-default tabbed
+github-pr-explorer-ctl layouts delete tabbed            # History keeps it
+github-pr-explorer-ctl layouts restore-defaults --dry-run
 github-pr-explorer-ctl filters list                     # id, tab or hidden, count, name, plain words
 github-pr-explorer-ctl filters evaluate --filter '{"sets": [{"conditions": [{"field": "status", "values": ["mergeConflicts", "checkFailed"]}]}]}'
 github-pr-explorer-ctl filters add blocked --name "Blocked" --filter '{"sets": [{"conditions": [{"field": "status", "values": ["mergeConflicts", "checkFailed"]}]}]}'
@@ -140,7 +144,7 @@ github-pr-explorer-ctl filters remove blocked
 
 ### Over MCP
 
-`github-pr-explorer-ctl mcp` is an MCP server over standard input and output. Its tools do what `filters` and `shorthands` do: `saved_filters_list`, `saved_filter_show`, `filter_evaluate`, `saved_filter_add`, `saved_filter_change`, `saved_filter_move`, `saved_filter_remove`, `shorthands_list`, `shorthand_set` and `shorthand_remove`. Settings and layouts are not tools yet.
+`github-pr-explorer-ctl mcp` is an MCP server over standard input and output. Its tools do what `filters`, `shorthands` and `layouts` do: `saved_filters_list`, `saved_filter_show`, `filter_evaluate`, `saved_filter_add`, `saved_filter_change`, `saved_filter_move`, `saved_filter_remove`, `shorthands_list`, `shorthand_set` and `shorthand_remove`, and for layouts `layouts_list`, `layout_show`, `layout_rename`, `layout_duplicate`, `layout_delete`, `layout_set_default` and `layouts_restore_defaults`. The general settings are not tools yet.
 
 ```json
 {"mcpServers": {"github-pr-explorer": {"command": "github-pr-explorer-ctl", "args": ["mcp"]}}}
@@ -159,7 +163,7 @@ To make a new layout, duplicate one, edit `layouts/my-layout.json`, run `config 
 | [planning/research/](planning/research/) | What was learned about GitHub's data sources and about existing tools. |
 | [AGENTS.md](AGENTS.md) | How to work in this repository. |
 | [Sources/GitHubPRExplorerCore/](Sources/GitHubPRExplorerCore/) | The models, the status sentence, the index protocol, and the mock world in `Mock/`. |
-| [Sources/GitHubPRExplorerCore/Layout/](Sources/GitHubPRExplorerCore/Layout/) | Page layouts as JSON documents, and the two built-in layouts. |
+| [Sources/GitHubPRExplorerCore/Layout/](Sources/GitHubPRExplorerCore/Layout/) | Page layouts as JSON documents, and the two that ship as defaults. |
 | [Sources/GitHubPRExplorerCore/Configuration/](Sources/GitHubPRExplorerCore/Configuration/) | The configuration folder: settings, validation, the folder watcher, and history. |
 | [schemas/](schemas/) | The JSON Schemas for `settings.json`, `saved-filters.json` and layout files. |
 | [Sources/GitHubPRExplorerCore/Blocks/](Sources/GitHubPRExplorerCore/Blocks/) | What each block shows, worked out without SwiftUI. |

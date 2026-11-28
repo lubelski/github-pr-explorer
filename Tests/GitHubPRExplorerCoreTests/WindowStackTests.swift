@@ -3,19 +3,16 @@ import Foundation
 import Testing
 @testable import GitHubPRExplorerCore
 
-/// The window as one stack of panes, behind the `paneStackWindow` experiment: what each
-/// navigation row opens, going back, what is remembered, the favorites' order, and the rule
-/// for how far each covered pane peeks out.
+/// The window as one stack of panes, behind the `paneStackWindow` experiment: the chain of
+/// selections, what each navigation row opens, releasing, what is remembered, which motion a
+/// change takes, the favorites' order, and the one rule for where each pane sits.
 @Suite struct WindowNavigationTests {
     @Test func eachNavigationRowOpensItsPane() {
         #expect(NavigationRow.favorite(.savedFilter("needs-my-review")).pane == .savedFilter(id: "needs-my-review"))
         #expect(NavigationRow.favorite(.repository("acme/api")).pane == .repository(fullName: "acme/api"))
         #expect(NavigationRow.allPullRequests.pane == .savedFilter(id: SavedFilter.everythingID))
         #expect(NavigationRow.collection(.repositories).pane == .collection(.repositories))
-        #expect(NavigationRow.collection(.savedFilters).pane == .collection(.savedFilters))
-        #expect(NavigationRow.collection(.people).pane == .collection(.people))
         #expect(NavigationRow.settings.pane == nil, "Settings opens the Settings window, not a pane")
-        // No Home row, and Settings is just another row, last.
         #expect(NavigationRow.collections.map(\.id) == [
             "allPullRequests", "collection:savedFilters", "collection:repositories", "collection:people", "settings",
         ])
@@ -24,95 +21,108 @@ import Testing
     @Test func entriesReadBack() {
         let panes: [WindowPane] = [
             .collection(.people), .savedFilter(id: "everything"), .repository(fullName: "globex/billing"),
-            .author(login: "ada-park"), .pullRequest(id: "PR_kwDO_1"),
+            .author(login: "ada-park"), .pullRequest(id: "PR_kwDO_1"), .listOverview,
+            .groupOverview(id: "organization:acme|repository:acme/api"),
         ]
         for pane in panes { #expect(WindowPane(entry: pane.entry) == pane) }
         #expect(WindowPane(entry: "collection:home") == nil)
         #expect(WindowPane(entry: "file:auth/session.ts") == nil, "the page's own panes are not window panes")
         #expect(WindowPane(entry: "filter:") == nil)
-        #expect(WindowPane.pullRequest(id: "x").layoutKind == .page)
-        #expect(WindowPane.collection(.repositories).layoutKind == .list)
+        #expect(WindowPane(entry: "overview:other") == nil)
+        #expect(WindowPane.pullRequest(id: "x").kind == .page)
+        #expect(WindowPane.collection(.repositories).kind == .collectionList)
+        #expect(WindowPane.savedFilter(id: "mine").kind == .pullRequestList)
+        #expect(WindowPane.groupOverview(id: "x").kind == .overview)
         #expect(WindowPane.repository(fullName: "acme/api").isPullRequestList)
         #expect(!WindowPane.collection(.repositories).isPullRequestList)
+        #expect(WindowPane.collection(.repositories).isList && !WindowPane.listOverview.isList)
     }
 
-    @Test func drillingInAndGoingBack() {
+    @Test func aPaneIsASelectionMadeVisible() {
         var navigation = WindowNavigation()
         #expect(navigation.isAtBase)
-        #expect(navigation.top == nil)
-        navigation.open(.collection(.repositories), from: 0)
-        navigation.open(.repository(fullName: "acme/api"), from: 1)
-        navigation.open(.pullRequest(id: "PR_1"), from: 2)
+        #expect(navigation.selection(at: 0) == nil, "nothing selected, nothing open")
+        navigation.select(.collection(.repositories), at: 0)
+        navigation.select(.repository(fullName: "acme/api"), at: 1)
+        navigation.select(.pullRequest(id: "PR_1"), at: 2)
         #expect(navigation.depth == 3)
         #expect(navigation.pageDepth == 3)
         #expect(navigation.openPullRequestID == "PR_1")
-        // Each pane keeps what it opened as its selection.
-        #expect(navigation.cursor(at: 0) == "collection:repositories")
-        #expect(navigation.cursor(at: 1) == "repository:acme/api")
-        #expect(navigation.cursor(at: 2) == "pullRequest:PR_1")
+        // Each pane's selection is the pane over it: the same entry, one fact.
+        #expect(navigation.selection(at: 0) == "collection:repositories")
+        #expect(navigation.selection(at: 1) == "repository:acme/api")
+        #expect(navigation.selection(at: 2) == "pullRequest:PR_1")
+        #expect(navigation.selection(at: 3) == nil, "the top pane has nothing selected")
+    }
 
-        // A live list under the page: choosing another pull request replaces the page.
-        navigation.open(.pullRequest(id: "PR_2"), from: 2)
-        #expect(navigation.depth == 3)
-        #expect(navigation.openPullRequestID == "PR_2")
+    @Test func selectingASiblingReplacesThePaneAndClosesWhatIsAbove() {
+        var navigation = WindowNavigation()
+        navigation.select(.collection(.savedFilters), at: 0)
+        navigation.select(.savedFilter(id: "mine"), at: 1)
+        navigation.select(.pullRequest(id: "PR_1"), at: 2)
+        navigation.select(.pullRequest(id: "PR_2"), at: 2)
+        #expect(navigation.entries == ["collection:savedFilters", "filter:mine", "pullRequest:PR_2"])
+        navigation.select(.collection(.people), at: 0)
+        #expect(navigation.entries == ["collection:people"])
+    }
 
-        // Escape closes one pane at a time, down to the navigation list.
-        var wentBack = navigation.goBack()
-        #expect(wentBack)
-        #expect(navigation.top == .repository(fullName: "acme/api"))
-        #expect(navigation.cursor(at: 2) == "pullRequest:PR_2", "the list keeps its selection")
-        navigation.goBack()
-        navigation.goBack()
+    @Test func releasingASelectionClosesItsPaneAndEveryPaneAbove() {
+        var navigation = WindowNavigation()
+        navigation.select(.collection(.repositories), at: 0)
+        navigation.select(.repository(fullName: "acme/api"), at: 1)
+        navigation.select(.pullRequest(id: "PR_1"), at: 2)
+        navigation.release(at: 1)
+        #expect(navigation.entries == ["collection:repositories"])
+        navigation.release(at: 5)
+        #expect(navigation.entries == ["collection:repositories"], "a depth above the top changes nothing")
+        navigation.release(at: 0)
         #expect(navigation.isAtBase)
-        wentBack = navigation.goBack()
-        #expect(!wentBack, "at the base Escape means what it meant before")
-        #expect(navigation.cursor(at: 0) == "collection:repositories", "the navigation list keeps its selection")
     }
 
-    @Test func aClickOnAPeekGoesBackToItsPane() {
+    @Test func aClickOnTheSelectedRowReleasesIt() {
         var navigation = WindowNavigation()
-        navigation.open(.collection(.savedFilters), from: 0)
-        navigation.open(.savedFilter(id: "mine"), from: 1)
-        navigation.open(.pullRequest(id: "PR_1"), from: 2)
-        navigation.goBack(to: 0)
-        #expect(navigation.isAtBase)
-        #expect(navigation.cursor(at: 0) == "collection:savedFilters")
-        // Choosing another row of the navigation list replaces everything above it.
-        navigation.open(.collection(.savedFilters), from: 0)
-        navigation.open(.savedFilter(id: "mine"), from: 1)
-        navigation.open(.collection(.people), from: 0)
-        #expect(navigation.depth == 1)
-        #expect(navigation.top == .collection(.people))
+        navigation.toggle(.savedFilter(id: "mine"), at: 0)
+        navigation.toggle(.pullRequest(id: "PR_1"), at: 1)
+        #expect(navigation.depth == 2)
+        navigation.toggle(.pullRequest(id: "PR_2"), at: 1)
+        #expect(navigation.openPullRequestID == "PR_2", "another row swaps")
+        navigation.toggle(.pullRequest(id: "PR_2"), at: 1)
+        #expect(navigation.entries == ["filter:mine"], "the selected row again releases it")
+        navigation.select(.pullRequest(id: "PR_3"), at: 1)
+        navigation.toggle(.savedFilter(id: "mine"), at: 0)
+        #expect(navigation.isAtBase, "releasing a lower selection closes everything above it")
     }
 
-    @Test func aPaneReopenedRightAfterGoingBackKeepsItsSelection() {
+    @Test func escapeReleasesTheTopmostSelectionOneLevelAtATime() {
         var navigation = WindowNavigation()
-        navigation.open(.collection(.people), from: 0)
-        navigation.setCursor("ada-park", at: 1)
-        navigation.goBack()
-        navigation.open(.collection(.people), from: 0)
-        #expect(navigation.cursor(at: 1) == "ada-park")
-        // Another pane chosen in between forgets it, so remembered state does not grow.
-        navigation.open(.collection(.repositories), from: 0)
-        navigation.open(.collection(.people), from: 0)
-        #expect(navigation.cursor(at: 1) == nil)
+        navigation.select(.savedFilter(id: "mine"), at: 0)
+        navigation.select(.groupOverview(id: "repository:acme/api"), at: 1)
+        var released = navigation.releaseTop()
+        #expect(released)
+        #expect(navigation.entries == ["filter:mine"])
+        released = navigation.releaseTop()
+        #expect(released)
+        released = navigation.releaseTop()
+        #expect(!released, "at the base Escape means what it meant before")
     }
 
-    @Test func isRememberedAndValidated() {
+    @Test func isRememberedAndValidated() throws {
         var navigation = WindowNavigation()
-        navigation.open(.savedFilter(id: "gone"), from: 0)
-        navigation.open(.pullRequest(id: "PR_1"), from: 1)
+        navigation.select(.savedFilter(id: "gone"), at: 0)
+        navigation.select(.pullRequest(id: "PR_1"), at: 1)
         let stored = navigation.storedValue
         #expect(WindowNavigation(storedValue: stored) == navigation)
         #expect(WindowNavigation(storedValue: "not json") == nil)
-        // A saved filter deleted since: the stack opens at the navigation list.
-        let checked = navigation.validated { pane in
+        // What the first build wrote, with a cursor per pane, reads as its entries.
+        let old = try #require(WindowNavigation(storedValue: #"{"cursors":{"navigation":"x"},"entries":["collection:people"]}"#))
+        #expect(old.entries == ["collection:people"])
+        let checked = navigation.validated { pane, _ in
             if case .savedFilter(let id) = pane { return id != "gone" }
             return true
         }
         #expect(checked.isAtBase)
-        let kept = navigation.validated { if case .pullRequest = $0 { false } else { true } }
-        #expect(kept.entries == ["filter:gone"], "a pull request gone from the index leaves its list open")
+        let depths = navigation.validated { _, depth in depth < 2 }
+        #expect(depths.entries == ["filter:gone"], "each pane is checked with its depth")
     }
 
     @Test func arrowKeysMoveThroughRows() {
@@ -121,9 +131,40 @@ import Testing
         #expect(WindowNavigation.row(movingFrom: nil, by: -1, in: rows) == "c")
         #expect(WindowNavigation.row(movingFrom: "a", by: 1, in: rows) == "b")
         #expect(WindowNavigation.row(movingFrom: "c", by: 1, in: rows) == "c", "stops at the end")
-        #expect(WindowNavigation.row(movingFrom: "a", by: -1, in: rows) == "a")
         #expect(WindowNavigation.row(movingFrom: "x", by: 1, in: rows) == "a")
         #expect(WindowNavigation.row(movingFrom: "a", by: 1, in: []) == nil)
+    }
+
+    @Test func theNavigationListMarksTheRowWhosePaneIsOpen() {
+        let rows = [NavigationRow.favorite(.savedFilter("everything"))] + NavigationRow.collections
+        var navigation = WindowNavigation()
+        #expect(NavigationRow.selected(in: rows, navigation: navigation) == nil)
+        navigation.select(.savedFilter(id: "everything"), at: 0)
+        #expect(NavigationRow.selected(in: rows, navigation: navigation) == .favorite(.savedFilter("everything")))
+        navigation.select(.collection(.people), at: 0)
+        #expect(NavigationRow.selected(in: rows, navigation: navigation) == .collection(.people))
+    }
+}
+
+/// The second principle: the motion is chosen from the stack before and after, in one place.
+@Suite struct WindowStackMotionTests {
+    typealias Motion = WindowStackMotion
+
+    @Test func deeperShallowerSiblingOrUnchanged() {
+        let list = ["filter:mine"], page = ["filter:mine", "pullRequest:1"]
+        #expect(Motion.between(list, list) == .unchanged)
+        #expect(Motion.between([], list) == .deeper)
+        #expect(Motion.between(list, page) == .deeper)
+        #expect(Motion.between(list, page + ["file:a.ts", "thread:t"]) == .deeper, "a thread opened from the page with its diff")
+        #expect(Motion.between(page, list) == .shallower)
+        #expect(Motion.between(page + ["file:a.ts"], []) == .shallower)
+        // Arrowing through a list with a page open is a run of swaps.
+        #expect(Motion.between(page, ["filter:mine", "pullRequest:2"]) == .sibling(level: 2))
+        // Another file with the diff open.
+        #expect(Motion.between(page + ["file:a.ts"], page + ["file:b.ts"]) == .sibling(level: 3))
+        // A sibling that also closes what was above the old one is still a swap at its level.
+        #expect(Motion.between(page + ["file:a.ts"], ["filter:mine", "pullRequest:2"]) == .sibling(level: 2))
+        #expect(Motion.between(["collection:people"], ["filter:mine"]) == .sibling(level: 1))
     }
 }
 
@@ -170,183 +211,182 @@ import Testing
 
 @Suite struct WindowStackLayoutTests {
     typealias Layout = WindowStackLayout
-    let peek = WindowStackLayout.peek
+    typealias Kind = WindowStackLayout.Kind
+    let floor = WindowStackLayout.peekFloor
+    let standard = WindowGeometry()
 
-    @Test func theNavigationListAloneFillsTheWindow() {
-        let widths = Layout.widths([.navigation], available: 900)
-        #expect(widths.strips.isEmpty)
-        #expect(widths.top == 900)
+    func place(_ kinds: [Kind], _ width: CGFloat, mode: DiffMode = .inline, geometry: WindowGeometry = WindowGeometry())
+        -> Layout.Placement {
+        geometry.place(kinds, windowWidth: width, mode: mode)
     }
 
-    @Test func aListSitsBesideTheFullNavigationListAtEveryWidth() {
+    @Test func theNumbersAreTheDefaults() {
+        #expect(floor == 48)
+        #expect(standard.width(.navigation) == 200)
+        #expect(standard.width(.pullRequestList) == 380)
+        #expect(standard.width(.collectionList) == 300)
+        #expect(standard.width(.page) == nil, "the page reaches to the window's edge")
+    }
+
+    @Test func theNavigationListAloneIsItsOwnWidth() {
+        let placement = place([.navigation], 900)
+        #expect(placement.leadingEdges == [0])
+        #expect(placement.drawnWidths == [200])
+        #expect(placement.topTrailingEdge == 200, "the space beside it is empty")
+    }
+
+    @Test func aListSitsBesideTheWholeNavigationList() {
         for width in stride(from: CGFloat(900), through: 2400, by: 50) {
-            let widths = Layout.widths([.navigation, .list], available: width)
-            #expect(widths.strips == [200])
-            #expect(widths.peeking == [false])
+            let placement = place([.navigation, .pullRequestList], width)
+            #expect(placement.visibleWidths == [200, 380])
+            #expect(placement.drawnWidths == [200, 380])
         }
     }
 
-    @Test func aPullRequestOpenFromAFavorite() {
-        // The smallest window: the navigation list peeks, and the list gives a little so the
-        // page keeps its 600 points.
-        let small = Layout.widths([.navigation, .list, .page], available: 900)
-        #expect(small.strips == [peek, 252])
-        #expect(small.top == 600)
-        #expect(small.peeking == [true, false])
-        // From 1100 everything shows in full.
-        for width in [CGFloat(1100), 1280, 1480, 1920] {
-            #expect(Layout.widths([.navigation, .list, .page], available: width).strips == [200, 300])
-        }
+    @Test func aPullRequestOpenFromAList() {
+        let figma = place([.navigation, .pullRequestList, .page], 1280)
+        #expect(figma.visibleWidths == [200, 380, 700])
+        let small = place([.navigation, .pullRequestList, .page], 900)
+        // The navigation list gives up only what is needed: 200 + 380 + 600 is 280 over.
+        #expect(small.visibleWidths == [floor, 252, 600])
+        #expect(small.drawnWidths[1] == 380, "the list keeps its own width under the page")
     }
 
-    @Test func theDrillThroughRepositoriesPeeksTheNavigationList() {
-        let panes: [Layout.Pane] = [.navigation, .list, .list, .page]
-        // Figma row 21 draws this at 1280: the navigation list is a 48-point peek.
-        let figma = Layout.widths(panes, available: 1280)
-        #expect(figma.strips == [peek, 300, 300])
-        #expect(figma.top == 632)
-        #expect(figma.peeking == [true, false, false])
-        #expect(Layout.widths(panes, available: 1480).strips == [200, 300, 300])
-        let small = Layout.widths(panes, available: 900)
-        #expect(small.strips == [peek, peek, 204])
-        #expect(small.top == 600)
+    @Test func coveredPanesGiveWayOldestFirstEachToTheFloorBeforeTheNext() {
+        // 200 + 300 + 380 + 600 = 1480.
+        let kinds: [Kind] = [.navigation, .collectionList, .pullRequestList, .page]
+        #expect(place(kinds, 1480).visibleWidths == [200, 300, 380, 600])
+        #expect(place(kinds, 1400).visibleWidths == [120, 300, 380, 600], "only as much as is needed")
+        #expect(place(kinds, 1280).visibleWidths == [floor, 252, 380, 600])
+        #expect(place(kinds, 1000).visibleWidths == [floor, floor, 304, 600])
+        #expect(place(kinds, 900).visibleWidths == [floor, floor, 204, 600])
     }
 
-    @Test func theDiffOnTop() {
-        let panes: [Layout.Pane] = [.navigation, .list, .page, .diff]
-        let usual = Layout.widths(panes, available: 1480)
-        #expect(usual.strips == [peek, peek, 300])
-        #expect(usual.top == 1084)
-        #expect(!usual.treeIsRail)
-        let wide = Layout.widths(panes, available: 1920)
-        #expect(wide.strips == [200, 300, 300])
-        #expect(!wide.treeIsRail)
-        // At the smallest window the diff wants more than there is, and the peek wins.
-        let small = Layout.widths(panes, available: 900)
-        #expect(small.strips == [peek, peek, peek])
-        #expect(small.top == 900 - 3 * peek)
-        #expect(small.treeIsRail)
-        // Side by side, the page peeks and the tree is a rail, as today.
-        let sideBySide = Layout.widths(panes, available: 1480, diffMode: .sideBySide)
-        #expect(sideBySide.strips == [peek, 300, peek])
-        #expect(sideBySide.treeIsRail)
+    @Test func thePageIsDrawnAsWideAsItWasOnTop() {
+        let page = place([.navigation, .pullRequestList, .page], 1480)
+        let diff = place([.navigation, .pullRequestList, .page, .diff], 1480)
+        // The diff makes older panes give way, but the page under it keeps the width it had.
+        #expect(diff.visibleWidths[0] == floor)
+        #expect(diff.drawnWidths[2] == page.drawnWidths[2])
+        #expect(diff.leadingEdges[2] < page.leadingEdges[2])
     }
 
-    @Test func aThreadOverTheDiffIsItsOwnWidth() {
-        let panes: [Layout.Pane] = [.navigation, .list, .page, .diff, .thread]
-        let usual = Layout.widths(panes, available: 1480)
-        #expect(usual.top == Layout.threadWidth)
-        #expect(usual.strips == [peek, peek, 300, 664], "what the thread does not need goes to the diff beside it")
-        let small = Layout.widths(panes, available: 900)
-        #expect(small.strips == [peek, peek, peek, 336])
-        #expect(small.top == Layout.threadWidth)
-    }
-
-    @Test func everyCoveredPanePeeksAtLeast48PointsAndNothingLeavesTheWindow() {
-        let stacks: [[Layout.Pane]] = [
-            [.navigation, .list], [.navigation, .list, .page], [.navigation, .list, .list],
-            [.navigation, .list, .list, .page], [.navigation, .list, .page, .diff],
-            [.navigation, .list, .list, .page, .diff], [.navigation, .list, .page, .diff, .thread],
-            [.navigation, .list, .list, .page, .diff, .thread],
-        ]
-        for panes in stacks {
-            for mode in DiffMode.allCases {
-                for width in stride(from: CGFloat(900), through: 2600, by: 10) {
-                    let widths = Layout.widths(panes, available: width, diffMode: mode)
-                    #expect(widths.strips.count == panes.count - 1)
-                    #expect(widths.strips.allSatisfy { $0 >= peek }, "\(panes) at \(width): \(widths.strips)")
-                    #expect(widths.strips.reduce(0, +) + widths.top == width)
-                    #expect(widths.top >= Layout.threadWidth || panes.last == .list || panes.last == .page,
-                            "\(panes) at \(width): the top pane has \(widths.top)")
-                }
+    @Test func aThreadDoesNotChangeTheDiffUnderIt() {
+        for mode in DiffMode.allCases {
+            for width in stride(from: CGFloat(900), through: 2600, by: 20) {
+                let diff = place([.navigation, .pullRequestList, .page, .diff], width, mode: mode)
+                let thread = place([.navigation, .pullRequestList, .page, .diff, .thread], width, mode: mode)
+                #expect(thread.drawnWidths[3] == diff.drawnWidths[3], "\(width): the diff is not reflowed by its thread")
+                #expect(Layout.treeIsRail(diffWidth: thread.drawnWidths[3], mode: mode)
+                        == Layout.treeIsRail(diffWidth: diff.drawnWidths[3], mode: mode))
+                #expect(thread.visibleWidths.last == Layout.threadWidth || thread.visibleWidths.dropLast().allSatisfy { $0 == floor })
             }
         }
     }
 
-    // The Files tab as the diff's navigation: the page keeps its file list showing beside the
-    // diff, and the diff has no tree of its own.
-
     @Test func theDiffBesideTheFileList() {
-        let panes: [Layout.Pane] = [.navigation, .list, .fileListPage, .fileListDiff]
+        let kinds: [Kind] = [.navigation, .pullRequestList, .fileListPage, .fileListDiff]
         for mode in DiffMode.allCases {
-            // Wide enough for everything in full.
-            let wide = Layout.widths(panes, available: 1920, diffMode: mode)
-            #expect(wide.strips == [200, 300, Layout.fileListWidth])
-            #expect(wide.top == 1160)
-            #expect(!wide.treeIsRail, "the diff has no tree here")
-            let usual = Layout.widths(panes, available: 1480, diffMode: mode)
-            #expect(usual.strips == [200, 300, 260])
-            #expect(usual.top == 720)
-            // Figma's 1280: the navigation list and the list fold to peeks, oldest first, and
-            // the file list stays whole.
-            let figma = Layout.widths(panes, available: 1280, diffMode: mode)
-            #expect(figma.strips == [peek, peek, 260])
-            #expect(figma.peeking == [true, true, false])
-            #expect(figma.top == 924)
-            // The smallest window: the file list gives way last, so the diff keeps 720.
-            let small = Layout.widths(panes, available: 900, diffMode: mode)
-            #expect(small.strips == [peek, peek, 84])
-            #expect(small.peeking == [true, true, false])
-            #expect(small.top == 720)
+            let wide = place(kinds, 1920, mode: mode)
+            #expect(wide.visibleWidths == [200, 380, 260, 1080])
+            let figma = place(kinds, 1280, mode: mode)
+            #expect(figma.visibleWidths == [floor, 252, 260, 720])
+            let small = place(kinds, 900, mode: mode)
+            #expect(small.visibleWidths == [floor, floor, 84, 720], "the file list gives way last")
         }
     }
 
-    @Test func whereTheDiffMeetsThePeekThePeekWins() {
-        let panes: [Layout.Pane] = [.navigation, .list, .list, .fileListPage, .fileListDiff]
-        for mode in DiffMode.allCases {
-            let small = Layout.widths(panes, available: 900, diffMode: mode)
-            #expect(small.strips == [peek, peek, peek, peek], "the file list narrows to the peek and no further")
-            #expect(small.top == 900 - 4 * peek)
-            let figma = Layout.widths(panes, available: 1280, diffMode: mode)
-            #expect(figma.strips == [peek, peek, peek, 260])
-        }
+    @Test func aListDraggedWiderThanTheWindowIsNotCapped() {
+        var geometry = WindowGeometry()
+        geometry.setWidth(3000, for: .pullRequestList)
+        #expect(geometry.width(.pullRequestList) == 3000)
+        let placement = place([.navigation, .pullRequestList], 1280, geometry: geometry)
+        #expect(placement.visibleWidths == [floor, 1280 - floor], "the covered list gives way to the floor, no further")
+        #expect(placement.drawnWidths[1] == 3000)
+        geometry.setWidth(10, for: .pullRequestList)
+        #expect(geometry.width(.pullRequestList) == Layout.pullRequestListLeastWidth, "never under the least")
+        geometry.resetWidth(.pullRequestList)
+        #expect(geometry.width(.pullRequestList) == 380)
+        geometry.setWidth(500, for: .page)
+        #expect(geometry.width(.page) == nil, "only a list has a width of its own")
     }
 
-    @Test func aThreadOverTheDiffBesideTheFileList() {
-        let panes: [Layout.Pane] = [.navigation, .list, .fileListPage, .fileListDiff, .thread]
-        for mode in DiffMode.allCases {
-            let usual = Layout.widths(panes, available: 1480, diffMode: mode)
-            #expect(usual.strips == [200, 300, 260, 300])
-            #expect(usual.top == Layout.threadWidth)
-            let wide = Layout.widths(panes, available: 1920, diffMode: mode)
-            #expect(wide.strips == [200, 300, 260, 740], "what the thread does not need goes to the diff beside it")
-            let small = Layout.widths(panes, available: 900, diffMode: mode)
-            #expect(small.strips == [peek, peek, peek, 336])
-            #expect(small.top == Layout.threadWidth)
-        }
+    @Test func aDraggedPeekIsFromTheFloorToTheFullWidth() {
+        var geometry = WindowGeometry()
+        geometry.setPeek(10, for: .pullRequestList, fullWidth: 380)
+        #expect(geometry.peek(.pullRequestList, mode: .inline) == floor)
+        geometry.setPeek(900, for: .pullRequestList, fullWidth: 380)
+        #expect(geometry.peek(.pullRequestList, mode: .inline) == 380)
+        geometry.setPeek(120, for: .pullRequestList, fullWidth: 380)
+        #expect(place([.navigation, .pullRequestList, .page], 1480, geometry: geometry).visibleWidths == [200, 120, 1160])
+        geometry.resetPeek(.pullRequestList)
+        #expect(geometry.peek(.pullRequestList, mode: .inline) == nil, "a list shows whole by default")
+        geometry.setPeek(520, for: .page, fullWidth: 1000)
+        #expect(place([.navigation, .pullRequestList, .page, .diff], 1920, geometry: geometry).visibleWidths[2] == 520)
+        // Side by side, the page shows its floor unless the person set a peek.
+        #expect(WindowGeometry().peek(.page, mode: .sideBySide) == floor)
     }
 
-    @Test func theFileListStacksKeepEveryPeekAndStayInTheWindow() {
-        let stacks: [[Layout.Pane]] = [
-            [.navigation, .list, .fileListPage], [.navigation, .list, .fileListPage, .fileListDiff],
-            [.navigation, .list, .list, .fileListPage, .fileListDiff],
-            [.navigation, .list, .fileListPage, .fileListDiff, .thread],
-            [.navigation, .list, .list, .fileListPage, .fileListDiff, .thread],
-        ]
-        for panes in stacks {
+    static let stacks: [[Kind]] = [
+        [.navigation], [.navigation, .collectionList], [.navigation, .pullRequestList],
+        [.navigation, .pullRequestList, .page], [.navigation, .pullRequestList, .overview],
+        [.navigation, .collectionList, .pullRequestList], [.navigation, .collectionList, .pullRequestList, .page],
+        [.navigation, .collectionList, .pullRequestList, .overview],
+        [.navigation, .pullRequestList, .page, .diff], [.navigation, .pullRequestList, .page, .diff, .thread],
+        [.navigation, .collectionList, .pullRequestList, .page, .diff, .thread],
+        [.navigation, .pullRequestList, .fileListPage, .fileListDiff],
+        [.navigation, .collectionList, .pullRequestList, .fileListPage, .fileListDiff, .thread],
+    ]
+
+    @Test func everyCoveredPaneShowsAtLeastTheFloorAndNothingLeavesTheWindow() {
+        for kinds in Self.stacks {
             for mode in DiffMode.allCases {
                 for width in stride(from: CGFloat(900), through: 2600, by: 10) {
-                    let widths = Layout.widths(panes, available: width, diffMode: mode)
-                    #expect(widths.strips.allSatisfy { $0 >= peek }, "\(panes) at \(width): \(widths.strips)")
-                    #expect(widths.strips.reduce(0, +) + widths.top == width)
-                    #expect(!widths.treeIsRail)
-                    if panes.last == .fileListDiff, let fileList = widths.strips.last {
-                        // The diff gets its 720 unless every strip under it is already a peek.
-                        #expect(widths.top >= Layout.fileListDiffMinimumWidth || fileList == peek, "\(panes) at \(width)")
-                        #expect(fileList <= Layout.fileListWidth)
+                    let placement = place(kinds, width, mode: mode)
+                    let covered = placement.visibleWidths.dropLast()
+                    #expect(covered.allSatisfy { $0 >= floor }, "\(kinds) at \(width): \(placement.visibleWidths)")
+                    #expect(placement.visibleWidths.reduce(0, +) <= width + 0.001, "\(kinds) at \(width)")
+                    if !(kinds.last?.isList ?? false) {
+                        #expect(abs(placement.visibleWidths.reduce(0, +) - width) < 0.001, "the top reaches the edge")
+                    }
+                    for index in covered.indices {
+                        #expect(placement.drawnWidths[index] >= placement.visibleWidths[index], "no gap under a pane")
                     }
                 }
             }
         }
     }
 
-    @Test func olderPanesGiveWayFirst() {
-        // The strips give way oldest first: the navigation list folds before a list does.
-        let strips = Layout.stripWidths(preferred: [200, 300, 300], available: 1000, topMinimum: 600)
-        #expect(strips == [peek, peek, 300])
-        let tight = Layout.stripWidths(preferred: [200, 300, 300], available: 700, topMinimum: 600)
-        #expect(tight == [peek, peek, peek], "never less than the peek, even when the top gets less than it asks")
-        // A strip asked narrower than the peek keeps its width.
-        #expect(Layout.stripWidths(preferred: [20, 300], available: 700, topMinimum: 600) == [20, 80])
+    @Test func theResultChangesContinuouslyAsTheWindowWidens() {
+        var dragged = WindowGeometry()
+        dragged.setWidth(700, for: .pullRequestList)
+        dragged.setPeek(150, for: .navigation, fullWidth: 200)
+        for geometry in [WindowGeometry(), dragged] {
+            for kinds in Self.stacks {
+                for mode in DiffMode.allCases {
+                    var before = place(kinds, 900, mode: mode, geometry: geometry)
+                    for width in stride(from: CGFloat(901), through: 2600, by: 1) {
+                        let after = place(kinds, width, mode: mode, geometry: geometry)
+                        for values in [\Layout.Placement.leadingEdges, \.visibleWidths, \.drawnWidths] {
+                            for (old, new) in zip(before[keyPath: values], after[keyPath: values]) {
+                                #expect(abs(new - old) <= 1.001, "\(kinds) at \(width): \(old) to \(new)")
+                            }
+                        }
+                        before = after
+                    }
+                }
+            }
+        }
+    }
+
+    @Test func thePlainRule() {
+        typealias Pane = Layout.Pane
+        let list = Pane(ownWidth: 300, preferredPeek: nil, need: 300)
+        let page = Pane(ownWidth: nil, preferredPeek: 300, need: 600)
+        // A peek asked narrower than the floor keeps its width.
+        let thin = Pane(ownWidth: 300, preferredPeek: 20, need: 300)
+        #expect(Layout.place([thin, page], windowWidth: 700).visibleWidths == [20, 680])
+        #expect(Layout.place([list, list, page], windowWidth: 700).visibleWidths == [floor, 52, 600], "the second gives only what is still needed")
+        #expect(Layout.place([], windowWidth: 700).leadingEdges.isEmpty)
     }
 }

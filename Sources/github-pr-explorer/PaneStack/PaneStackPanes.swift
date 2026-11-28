@@ -2,10 +2,13 @@ import GitHubPRExplorerCore
 import SwiftUI
 
 // The panes of the window's stack, behind the `paneStackWindow` experiment: the navigation
-// list with its dashboard, the lists of things (saved filters, repositories, people), a saved
-// filter's pull requests, and one repository's or author's pull requests. Each list is
-// `WindowStackLayout.listWidth` wide and never wider, and the rest of its pane is its empty
-// state. See `PaneStackWindowView`.
+// list, the lists of things (saved filters, repositories, people), a saved filter's pull
+// requests, one repository's or author's pull requests, and a list's overview. Each list is
+// drawn at the width its pane is given, which is its own width (`WindowGeometry`), and fills
+// it: nothing beside it belongs to it. See `PaneStackWindowView`.
+//
+// In every list a click on a row selects it, a click on the selected row releases it, and a
+// click on empty space releases the list's selection (`StackScrollList`).
 
 /// What the panes' rows count: open pull requests by saved filter, repository and author.
 @MainActor
@@ -33,11 +36,13 @@ struct StackCounts {
 // MARK: - Rows and keys
 
 /// One row of a list in the stack: an icon, a name, and things at the trailing edge. The row
-/// the pane has selected is filled, as a list's selection is.
+/// the pane has selected is filled, as a list's selection is. The row the arrow keys are on,
+/// when it is not the selected one, has a ring.
 struct StackRow<Trailing: View>: View {
     var icon: String?
     let title: Text
     var isSelected = false
+    var isCursor = false
     var indent: CGFloat = 0
     let action: () -> Void
     @ViewBuilder var trailing: (_ isHovering: Bool) -> Trailing
@@ -63,7 +68,7 @@ struct StackRow<Trailing: View>: View {
         .padding(.leading, 8 + indent)
         .padding(.trailing, 8)
         .frame(height: 28)
-        .background(RoundedRectangle(cornerRadius: 6).fill(isSelected ? Color.accentColor.opacity(0.18) : .clear))
+        .background(StackSelectionFill(isSelected: isSelected, isCursor: isCursor))
         .contentShape(Rectangle())
         .onTapGesture(perform: action)
         .onHover { isHovering = $0 }
@@ -71,6 +76,20 @@ struct StackRow<Trailing: View>: View {
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { action() }
+    }
+}
+
+/// A row's selection: filled when selected, a ring where the arrow keys are.
+struct StackSelectionFill: View {
+    let isSelected: Bool
+    var isCursor = false
+
+    var body: some View {
+        if isSelected {
+            RoundedRectangle(cornerRadius: 6).fill(Color.accentColor.opacity(0.18))
+        } else if isCursor {
+            RoundedRectangle(cornerRadius: 6).strokeBorder(Color.accentColor.opacity(0.5), lineWidth: 1)
+        }
     }
 }
 
@@ -108,21 +127,24 @@ struct StackSectionHeading: View {
     }
 }
 
-/// Up and down move the pane's selection, Right or Return drills in, and Left goes back, for a
-/// list of rows that has the keyboard.
+/// The keys of a list that has the keyboard. Up and down move (`move`): in a list of things
+/// they move the cursor, and in a list of pull requests they select, so the page swaps. Return
+/// selects the cursor's row, or releases it when it is the selected one (`toggle`). Right
+/// selects it (`select`), and Left releases the selection of the pane under this one (`back`).
 struct StackListKeys: ViewModifier {
     let rows: [String]
     let cursor: String?
     let move: (String) -> Void
-    let open: (String) -> Void
+    let toggle: (String) -> Void
+    let select: (String) -> Void
     let back: (() -> Void)?
 
     func body(content: Content) -> some View {
         content
             .onKeyPress(.downArrow) { step(1) }
             .onKeyPress(.upArrow) { step(-1) }
-            .onKeyPress(.rightArrow) { drill() }
-            .onKeyPress(.return) { drill() }
+            .onKeyPress(.rightArrow) { act(select) }
+            .onKeyPress(.return) { act(toggle) }
             .onKeyPress(.leftArrow) {
                 guard let back else { return .ignored }
                 back()
@@ -136,10 +158,29 @@ struct StackListKeys: ViewModifier {
         return .handled
     }
 
-    private func drill() -> KeyPress.Result {
+    private func act(_ action: (String) -> Void) -> KeyPress.Result {
         guard let cursor, rows.contains(cursor) else { return .ignored }
-        open(cursor)
+        action(cursor)
         return .handled
+    }
+}
+
+/// A list's rows in a scroll view, where a click on empty space, below the rows or beside
+/// them, releases the list's selection. Rows take their own clicks first.
+struct StackScrollList<Content: View>: View {
+    let release: () -> Void
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        GeometryReader { proxy in
+            ScrollView(.vertical) {
+                LazyVStack(alignment: .leading, spacing: 0) { content }
+                    .padding(.vertical, 4)
+                    .frame(maxWidth: .infinity, minHeight: proxy.size.height, alignment: .top)
+                    .contentShape(Rectangle())
+                    .onTapGesture(perform: release)
+            }
+        }
     }
 }
 
@@ -192,7 +233,7 @@ extension StackListHeader where Trailing == EmptyView {
     }
 }
 
-/// A list's empty state when there is nothing to show beside it: one quiet line.
+/// Empty space that says what would go there: one quiet line.
 struct QuietEmptyState: View {
     let text: String
 
@@ -207,21 +248,18 @@ struct QuietEmptyState: View {
     }
 }
 
-/// A list pane: the list, its own width, then its empty state beside it.
-struct ListBesideEmptyState<List: View, Empty: View>: View {
-    @ViewBuilder let list: List
-    @ViewBuilder let empty: Empty
+/// The first row of a list of pull requests, "Overview": selecting it opens the whole list's
+/// overview as the pane over the list. To take it out, set
+/// `WindowNavigation.listsOfferOverviewRow` to false.
+struct StackOverviewRow: View {
+    let isSelected: Bool
+    var isCursor = false
+    let action: () -> Void
 
     var body: some View {
-        HStack(spacing: 0) {
-            list
-                .frame(width: WindowStackLayout.listWidth)
-                .frame(maxHeight: .infinity, alignment: .top)
-                .background(Style.surface)
-            Divider()
-            empty
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
+        StackRow(icon: "rectangle.grid.2x2", title: Text("Overview"), isSelected: isSelected, isCursor: isCursor,
+                 action: action) { _ in EmptyView() }
+            .help("An overview of every pull request in this list")
     }
 }
 
@@ -251,8 +289,7 @@ struct WholeListOverview: View {
 
 // MARK: - The navigation list
 
-/// The stack's base: the favorites, then the collections, beside a dashboard of everything in
-/// the index.
+/// The stack's base: the favorites, then the collections.
 struct NavigationPane: View {
     @Bindable var model: AppModel
     let navigator: PaneStackNavigator
@@ -265,66 +302,61 @@ struct NavigationPane: View {
         Favorites.visible(model.stars, savedFilterIDs: Set(model.savedFilters.map(\.id)))
     }
 
-    var body: some View {
-        HStack(spacing: 0) {
-            list
-                .frame(width: WindowStackLayout.navigationWidth)
-                .frame(maxHeight: .infinity, alignment: .top)
-                .background(Style.surface)
-            Divider()
-            DashboardEmptyState(model: model, navigator: navigator)
-        }
-    }
-
     private var rows: [NavigationRow] {
         Self.favorites(model).map(NavigationRow.favorite) + NavigationRow.collections
     }
 
-    private var list: some View {
+    var body: some View {
         let favorites = Self.favorites(model)
         let counts = StackCounts(model: model)
         let byRepository = counts.byRepository
-        let cursor = navigator.navigation.cursor(at: 0)
-        return ScrollView(.vertical) {
-            VStack(alignment: .leading, spacing: 0) {
-                StackSectionHeading(title: "Favorites")
-                if favorites.isEmpty {
-                    Text("Star a saved filter or a repository to keep it here.")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.tertiary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 4)
-                }
-                ForEach(Array(favorites.enumerated()), id: \.element.id) { offset, star in
-                    FavoriteRow(model: model, star: star, isSelected: cursor == NavigationRow.favorite(star).id,
-                                count: star.kind == .repository ? (byRepository[star.target.lowercased()] ?? 0) : counts.count(savedFilter: star.target),
-                                choose: { navigator.choose(.favorite(star), openSettings: openSettings) })
-                        .draggable(star.id)
-                        .dropDestination(for: String.self) { items, _ in
-                            _ = move(items.first, to: offset, favorites: favorites)
-                        }
-                }
-                Divider()
+        let rows = rows
+        let selected = NavigationRow.selected(in: rows, navigation: navigator.navigation)?.id
+        let cursor = navigator.keyCursors[0] ?? selected
+        StackScrollList(release: { navigator.release(at: 0) }) {
+            StackSectionHeading(title: "Favorites")
+            if favorites.isEmpty {
+                Text("Star a saved filter or a repository to keep it here.")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.tertiary)
+                    .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 14)
-                    .padding(.vertical, 8)
-                ForEach(NavigationRow.collections) { row in
-                    StackRow(icon: icon(row), title: Text(title(row)), isSelected: cursor == row.id,
-                             action: { navigator.choose(row, openSettings: openSettings) }) { _ in
-                        StackCount(count: count(row, counts: counts))
+                    .padding(.vertical, 4)
+            }
+            ForEach(Array(favorites.enumerated()), id: \.element.id) { offset, star in
+                let row = NavigationRow.favorite(star)
+                FavoriteRow(model: model, star: star, isSelected: selected == row.id, isCursor: cursor == row.id && selected != row.id,
+                            count: star.kind == .repository ? (byRepository[star.target.lowercased()] ?? 0) : counts.count(savedFilter: star.target),
+                            choose: { navigator.click(row, openSettings: openSettings) })
+                    .draggable(star.id)
+                    .dropDestination(for: String.self) { items, _ in
+                        _ = move(items.first, to: offset, favorites: favorites)
                     }
+            }
+            Divider()
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+            ForEach(NavigationRow.collections) { row in
+                StackRow(icon: icon(row), title: Text(title(row)), isSelected: selected == row.id,
+                         isCursor: cursor == row.id && selected != row.id,
+                         action: { navigator.click(row, openSettings: openSettings) }) { _ in
+                    StackCount(count: count(row, counts: counts))
                 }
             }
-            .padding(.top, 4)
-            .padding(.bottom, 12)
         }
+        .padding(.bottom, 8)
+        .background(Style.surface)
         .focusable()
         .focusEffectDisabled()
         .focused(focusedDepth, equals: 0)
         .modifier(StackListKeys(
             rows: rows.map(\.id), cursor: cursor,
             move: { navigator.setCursor($0, at: 0) },
-            open: { id in if let row = rows.first(where: { $0.id == id }) { navigator.choose(row, openSettings: openSettings) } },
+            toggle: { id in if let row = rows.first(where: { $0.id == id }) { navigator.click(row, openSettings: openSettings) } },
+            select: { id in
+                guard let row = rows.first(where: { $0.id == id }) else { return }
+                if let pane = row.pane { navigator.select(pane, at: 0) } else { openSettings() }
+            },
             back: nil))
     }
 
@@ -375,12 +407,13 @@ struct FavoriteRow: View {
     let model: AppModel
     let star: Star
     let isSelected: Bool
+    var isCursor = false
     let count: Int?
     let choose: () -> Void
 
     var body: some View {
         StackRow(icon: star.kind == .repository ? "folder" : "line.3.horizontal.decrease", title: title,
-                 isSelected: isSelected, action: choose) { hovering in
+                 isSelected: isSelected, isCursor: isCursor, action: choose) { hovering in
             if star.kind == .repository, let repository = Repository(fullName: star.target),
                model.isStarredButNotWatched(repository) {
                 UnwatchedStarMark(model: model, repository: repository)
@@ -412,38 +445,9 @@ struct FavoriteRow: View {
     }
 }
 
-/// Beside the navigation list with nothing chosen: an overview of every open pull request in
-/// the index, by organization: the overview's summary and cards, as a title row's overview.
-struct DashboardEmptyState: View {
-    @Bindable var model: AppModel
-    let navigator: PaneStackNavigator
-
-    static let layout = OverviewLayout.standard
-
-    var body: some View {
-        let open = SavedFilter.everything.filter.pullRequests(in: model.openPullRequests, context: model.filterContext)
-        if open.isEmpty {
-            QuietEmptyState(text: "No open pull requests in the index yet.")
-        } else {
-            let tree = ListTree(grouping: ListGrouping(.organization), pullRequests: open, viewer: model.index.viewer,
-                                status: model.status(for:), shorthands: model.shorthands)
-            let overview = GroupOverview.wholeList(tree, name: DisplayName("Everything"), viewer: model.index.viewer,
-                                                   status: model.status(for:))
-            WholeListOverview(overview: overview, context: OverviewContext(
-                viewer: model.index.viewer, now: model.now, shorthands: model.shorthands,
-                unnarrowedCount: nil, narrowedBy: "",
-                select: { selection in
-                    if case .pullRequest(let id) = selection { navigator.open(.pullRequest(id: id), from: 0) }
-                },
-                listHeading: OverviewListHeading(kind: "Everything in the index", symbol: "square.stack")),
-                layout: Self.layout)
-        }
-    }
-}
-
 // MARK: - Lists of things
 
-/// Saved Filters, Repositories or People: a list of those things. Choosing one slides in its
+/// Saved Filters, Repositories or People: a list of those things. Selecting one slides in its
 /// pull requests as the next pane.
 struct CollectionPane: View {
     @Bindable var model: AppModel
@@ -478,48 +482,50 @@ struct CollectionPane: View {
     var body: some View {
         let rows = rows
         let choosable = rows.compactMap { $0.pane == nil ? nil : $0.id }
-        let cursor = navigator.navigation.cursor(at: depth)
-        ListBesideEmptyState {
-            VStack(spacing: 0) {
-                StackListHeader(title: Text(collection.title), search: $search)
-                Divider()
-                if rows.isEmpty {
-                    Text(search.isEmpty ? emptyText : "Nothing matches \u{201C}\(search)\u{201D}.")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.tertiary)
-                        .padding(16)
-                    Spacer()
-                } else {
-                    ScrollView(.vertical) {
-                        VStack(alignment: .leading, spacing: 0) {
-                            ForEach(rows) { row in rowView(row, isSelected: cursor == row.id) }
-                        }
-                        .padding(.vertical, 4)
+        let selected = navigator.navigation.selection(at: depth)
+        let cursor = navigator.cursor(at: depth)
+        let pane = { (id: String) in rows.first(where: { $0.id == id })?.pane }
+        VStack(spacing: 0) {
+            StackListHeader(title: Text(collection.title), search: $search)
+            Divider()
+            if rows.isEmpty {
+                Text(search.isEmpty ? emptyText : "Nothing matches \u{201C}\(search)\u{201D}.")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.tertiary)
+                    .padding(16)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                    .onTapGesture { navigator.release(at: depth) }
+                Spacer()
+            } else {
+                StackScrollList(release: { navigator.release(at: depth) }) {
+                    ForEach(rows) { row in
+                        rowView(row, isSelected: selected == row.id, isCursor: cursor == row.id && selected != row.id)
                     }
                 }
             }
-            .focusable()
-            .focusEffectDisabled()
-            .focused(focusedDepth, equals: depth)
-            .modifier(StackListKeys(
-                rows: choosable, cursor: cursor,
-                move: { navigator.setCursor($0, at: depth) },
-                open: { id in if let pane = rows.first(where: { $0.id == id })?.pane { navigator.open(pane, from: depth) } },
-                back: { navigator.goBack(to: depth - 1) }))
-        } empty: {
-            QuietEmptyState(text: hint)
         }
+        .background(Style.surface)
+        .focusable()
+        .focusEffectDisabled()
+        .focused(focusedDepth, equals: depth)
+        .modifier(StackListKeys(
+            rows: choosable, cursor: cursor,
+            move: { navigator.setCursor($0, at: depth) },
+            toggle: { if let pane = pane($0) { navigator.toggle(pane, at: depth) } },
+            select: { if let pane = pane($0) { navigator.select(pane, at: depth) } },
+            back: { navigator.release(at: depth - 1) }))
     }
 
     @ViewBuilder
-    private func rowView(_ row: Row, isSelected: Bool) -> some View {
-        let open = { if let pane = row.pane { navigator.open(pane, from: depth) } }
+    private func rowView(_ row: Row, isSelected: Bool, isCursor: Bool) -> some View {
+        let toggle = { if let pane = row.pane { navigator.toggle(pane, at: depth) } }
         switch row.kind {
         case .heading(let name, let count):
             StackSectionHeading(title: name, count: count)
         case .savedFilter(let saved, let count):
             StackRow(icon: saved.isEverything ? "square.stack" : "line.3.horizontal.decrease", title: Text(saved.name),
-                     isSelected: isSelected, action: open) { hovering in
+                     isSelected: isSelected, isCursor: isCursor, action: toggle) { hovering in
                 StarToggle(isStarred: model.stars.isStarred(savedFilter: saved.id), isHovering: hovering,
                            isEnabled: model.canChangeStars) {
                     model.starStore?.setStarred(.savedFilter, saved.id, !model.stars.isStarred(savedFilter: saved.id), fromSettings: false)
@@ -529,7 +535,7 @@ struct CollectionPane: View {
             .help(saved.isEverything ? "Every open pull request" : saved.summary)
         case .repository(let repository, let count):
             StackRow(icon: nil, title: Text(model.shorthands.shorthand(.repository, for: repository.fullName) ?? repository.name),
-                     isSelected: isSelected, indent: 8, action: open) { hovering in
+                     isSelected: isSelected, isCursor: isCursor, indent: 8, action: toggle) { hovering in
                 if model.isStarredButNotWatched(repository) {
                     UnwatchedStarMark(model: model, repository: repository)
                 }
@@ -542,7 +548,7 @@ struct CollectionPane: View {
         case .person(let person, let count):
             let name = model.shorthands.name(for: person)
             StackRow(icon: "person", title: Text(model.index.viewer.isViewer(person) ? "\(name.text) (you)" : name.text),
-                     isSelected: isSelected, action: open) { _ in
+                     isSelected: isSelected, isCursor: isCursor, action: toggle) { _ in
                 StackCount(count: count)
             }
             .help(person.login)
@@ -599,78 +605,33 @@ struct CollectionPane: View {
         case .people: "Nobody has an open pull request."
         }
     }
-
-    private var hint: String {
-        switch collection {
-        case .savedFilters: "Choose a saved filter to see its pull requests."
-        case .repositories: "Choose a repository to see its open pull requests."
-        case .people: "Choose someone to see their open pull requests."
-        }
-    }
 }
 
 // MARK: - Pull request lists
 
 /// A saved filter's pull requests, drawn as the list draws them with the experiment off: the
 /// search, the tree with its grouping, and the filter and group by buttons, titled with the
-/// filter's name in place of the tab row. Beside it, the selected title row's overview, or the
-/// whole list's.
+/// filter's name in place of the tab row. Its rows are drawn by `StackPullRequestTree`, so a
+/// click on the selected row releases it and a title row's overview is its pane.
 struct SavedFilterPane: View {
     @Bindable var model: AppModel
     let navigator: PaneStackNavigator
     let filterID: String
     let depth: Int
+    var focusedDepth: FocusState<Int?>.Binding
 
     var body: some View {
         let saved = navigator.savedFilter(filterID) ?? .everything
-        ListBesideEmptyState {
-            PullRequestList(model: model, title: saved.isEverything ? "All Pull Requests" : saved.name)
-                // Left goes back where the tree does not use it to close a title row; Right
-                // and Return open the selected pull request's page again.
-                .onKeyPress(.leftArrow) {
-                    navigator.goBack(to: depth - 1)
-                    return .handled
-                }
-                .onKeyPress(.rightArrow) { reopen() }
-                .onKeyPress(.return) { reopen() }
-        } empty: {
-            emptyState(saved)
-        }
-        .onChange(of: model.listSelection) { _, selection in
-            navigator.listSelectionChanged(to: selection, listAt: depth)
-        }
-    }
-
-    private func reopen() -> KeyPress.Result {
-        guard case .pullRequest(let id)? = model.listSelection else { return .ignored }
-        navigator.open(.pullRequest(id: id), from: depth)
-        return .handled
-    }
-
-    @ViewBuilder
-    private func emptyState(_ saved: SavedFilter) -> some View {
-        if model.listedPullRequests.isEmpty {
-            QuietEmptyState(text: "Nothing to show here right now.")
-        } else if let group = model.selectedGroup {
-            ListGroupOverview(model: model, group: group)
-                .id(group.id)
-        } else {
-            let tree = model.listTree
-            let name = saved.isEverything ? "All Pull Requests" : saved.name
-            WholeListOverview(
-                overview: GroupOverview.wholeList(tree, name: DisplayName(name), viewer: model.index.viewer, status: model.status(for:)),
-                context: OverviewContext(
-                    viewer: model.index.viewer, now: model.now, shorthands: model.shorthands,
-                    unnarrowedCount: nil, narrowedBy: model.narrowedBy,
-                    select: { model.listSelection = $0 },
-                    listHeading: OverviewListHeading(kind: saved.isEverything ? "Every open pull request" : "Saved filter",
-                                                     symbol: saved.isEverything ? "square.stack" : "line.3.horizontal.decrease")))
-        }
+        PullRequestList(model: model, title: saved.isEverything ? "All Pull Requests" : saved.name,
+                        stack: StackListContext(navigator: navigator, depth: depth, focusedDepth: focusedDepth))
+            .onChange(of: model.listSelection) { _, selection in
+                navigator.listSelectionChanged(to: selection, listAt: depth)
+            }
     }
 }
 
 /// One repository's or one author's open pull requests, as a flat list, most recently updated
-/// first. Beside it, the list's overview.
+/// first, after an Overview row.
 struct PullRequestListPane: View {
     @Bindable var model: AppModel
     let navigator: PaneStackNavigator
@@ -681,73 +642,71 @@ struct PullRequestListPane: View {
     @State private var search = ""
 
     var body: some View {
-        let all = pullRequests(searching: "")
-        let shown = search.isEmpty ? all : pullRequests(searching: search)
-        let cursor = navigator.navigation.cursor(at: depth)
-        let rows = shown.map { WindowPane.pullRequest(id: $0.id).entry }
-        ListBesideEmptyState {
-            VStack(spacing: 0) {
-                StackListHeader(title: title, search: $search, prompt: "Search title, number, author, path") {
-                    if case .repository(let fullName) = pane, let repository = Repository(fullName: fullName) {
-                        if model.isStarredButNotWatched(repository) {
-                            UnwatchedStarMark(model: model, repository: repository)
-                        }
-                        StarToggle(isStarred: model.isStarred(repository), showsOutline: true, isEnabled: model.canChangeStars) {
-                            model.toggleStar(repository)
-                        }
+        let shown = Self.pullRequests(for: pane, searching: search, model: model)
+        let selected = navigator.navigation.selection(at: depth)
+        let cursor = navigator.cursor(at: depth)
+        let overview = WindowPane.listOverview.entry
+        let offersOverview = WindowNavigation.listsOfferOverviewRow && !shown.isEmpty
+        let rows = (offersOverview ? [overview] : []) + shown.map { WindowPane.pullRequest(id: $0.id).entry }
+        VStack(spacing: 0) {
+            StackListHeader(title: title, search: $search, prompt: "Search title, number, author, path") {
+                if case .repository(let fullName) = pane, let repository = Repository(fullName: fullName) {
+                    if model.isStarredButNotWatched(repository) {
+                        UnwatchedStarMark(model: model, repository: repository)
                     }
-                }
-                Divider()
-                if shown.isEmpty {
-                    Text(search.isEmpty ? "No open pull requests." : "Nothing matches \u{201C}\(search)\u{201D}.")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.tertiary)
-                        .padding(16)
-                    Spacer()
-                } else {
-                    ScrollViewReader { proxy in
-                        ScrollView(.vertical) {
-                            LazyVStack(alignment: .leading, spacing: 0) {
-                                ForEach(shown) { pr in
-                                    let id = WindowPane.pullRequest(id: pr.id).entry
-                                    PullRequestRow(pullRequest: pr, status: model.status(for: pr),
-                                                   isViewer: model.index.viewer.isViewer(pr.author),
-                                                   namedByAncestors: named, shorthands: model.shorthands)
-                                        .padding(.horizontal, 8)
-                                        .background(RoundedRectangle(cornerRadius: 6)
-                                            .fill(cursor == id ? Color.accentColor.opacity(0.18) : .clear))
-                                        .contentShape(Rectangle())
-                                        .onTapGesture { navigator.open(.pullRequest(id: pr.id), from: depth) }
-                                        .padding(.horizontal, 6)
-                                        .id(id)
-                                }
-                            }
-                            .padding(.vertical, 4)
-                        }
-                        .onChange(of: cursor) { _, row in if let row { proxy.scrollTo(row) } }
+                    StarToggle(isStarred: model.isStarred(repository), showsOutline: true, isEnabled: model.canChangeStars) {
+                        model.toggleStar(repository)
                     }
                 }
             }
-            .focusable()
-            .focusEffectDisabled()
-            .focused(focusedDepth, equals: depth)
-            // In a list of pull requests the page follows the selection, as it does with the
-            // experiment off, so the arrow keys open pages.
-            .modifier(StackListKeys(
-                rows: rows, cursor: cursor,
-                move: { open($0) }, open: { open($0) },
-                back: { navigator.goBack(to: depth - 1) }))
-        } empty: {
-            if all.isEmpty {
-                QuietEmptyState(text: "Nothing here has an open pull request right now.")
+            Divider()
+            if shown.isEmpty {
+                Text(search.isEmpty ? "No open pull requests." : "Nothing matches \u{201C}\(search)\u{201D}.")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.tertiary)
+                    .padding(16)
+                Spacer()
             } else {
-                overview(all)
+                ScrollViewReader { proxy in
+                    StackScrollList(release: { navigator.release(at: depth) }) {
+                        if offersOverview {
+                            StackOverviewRow(isSelected: selected == overview, isCursor: cursor == overview && selected != overview) {
+                                navigator.toggle(.listOverview, at: depth)
+                            }
+                            .id(overview)
+                        }
+                        ForEach(shown) { pr in
+                            let id = WindowPane.pullRequest(id: pr.id).entry
+                            PullRequestRow(pullRequest: pr, status: model.status(for: pr),
+                                           isViewer: model.index.viewer.isViewer(pr.author),
+                                           namedByAncestors: named, shorthands: model.shorthands)
+                                .padding(.horizontal, 8)
+                                .background(StackSelectionFill(isSelected: selected == id, isCursor: cursor == id && selected != id))
+                                .contentShape(Rectangle())
+                                .onTapGesture { navigator.toggle(.pullRequest(id: pr.id), at: depth) }
+                                .padding(.horizontal, 6)
+                                .id(id)
+                        }
+                    }
+                    .onChange(of: cursor) { _, row in if let row { proxy.scrollTo(row) } }
+                }
             }
         }
-    }
-
-    private func open(_ row: String) {
-        if case .pullRequest(let id)? = WindowPane(entry: row) { navigator.open(.pullRequest(id: id), from: depth) }
+        .background(Style.surface)
+        .focusable()
+        .focusEffectDisabled()
+        .focused(focusedDepth, equals: depth)
+        // In a list of pull requests the page follows the arrow keys, as it does with the
+        // experiment off: each step is a swap.
+        .modifier(StackListKeys(
+            rows: rows, cursor: cursor,
+            move: { row in
+                navigator.setCursor(nil, at: depth)
+                if let pane = WindowPane(entry: row) { navigator.select(pane, at: depth) }
+            },
+            toggle: { if let pane = WindowPane(entry: $0) { navigator.toggle(pane, at: depth) } },
+            select: { if let pane = WindowPane(entry: $0) { navigator.select(pane, at: depth) } },
+            back: { navigator.release(at: depth - 1) }))
     }
 
     private var named: Set<ListGrouping.Property> {
@@ -766,7 +725,8 @@ struct PullRequestListPane: View {
         }
     }
 
-    private func pullRequests(searching words: String) -> [PullRequest] {
+    /// A repository's or an author's open pull requests, most recently updated first.
+    static func pullRequests(for pane: WindowPane, searching words: String, model: AppModel) -> [PullRequest] {
         let found = words.isEmpty ? model.openPullRequests : model.index.search(words, shorthands: model.shorthands).filter { $0.state == .open }
         let ordered = SavedFilter.everything.filter.pullRequests(in: found, context: model.filterContext)
         switch pane {
@@ -775,8 +735,47 @@ struct PullRequestListPane: View {
         default: return []
         }
     }
+}
 
-    private func overview(_ pullRequests: [PullRequest]) -> some View {
+/// The overview of the whole list under it, the pane its Overview row opens: the overview a
+/// title row has, for everything the list holds. A card selects its pull request in the list,
+/// so the page takes the overview's place.
+struct StackListOverview: View {
+    @Bindable var model: AppModel
+    let navigator: PaneStackNavigator
+    let listDepth: Int
+
+    var body: some View {
+        switch navigator.navigation.pane(at: listDepth) {
+        case .savedFilter(let id)?:
+            let saved = navigator.savedFilter(id) ?? .everything
+            let name = saved.isEverything ? "All Pull Requests" : saved.name
+            if model.listedPullRequests.isEmpty {
+                QuietEmptyState(text: "Nothing to show here right now.")
+            } else {
+                WholeListOverview(
+                    overview: GroupOverview.wholeList(model.listTree, name: DisplayName(name), viewer: model.index.viewer,
+                                                      status: model.status(for:)),
+                    context: OverviewContext(
+                        viewer: model.index.viewer, now: model.now, shorthands: model.shorthands,
+                        unnarrowedCount: nil, narrowedBy: model.narrowedBy,
+                        select: { model.listSelection = $0 },
+                        listHeading: OverviewListHeading(kind: saved.isEverything ? "Every open pull request" : "Saved filter",
+                                                         symbol: saved.isEverything ? "square.stack" : "line.3.horizontal.decrease")))
+            }
+        case let pane? where pane.isPullRequestList:
+            let all = PullRequestListPane.pullRequests(for: pane, searching: "", model: model)
+            if all.isEmpty {
+                QuietEmptyState(text: "Nothing here has an open pull request right now.")
+            } else {
+                overview(all, of: pane)
+            }
+        default:
+            QuietEmptyState(text: "Nothing to show here right now.")
+        }
+    }
+
+    private func overview(_ pullRequests: [PullRequest], of pane: WindowPane) -> some View {
         let tree = ListTree(grouping: .none, pullRequests: pullRequests, viewer: model.index.viewer,
                             status: model.status(for:), shorthands: model.shorthands)
         let property: ListGrouping.Property
@@ -798,7 +797,7 @@ struct PullRequestListPane: View {
                 viewer: model.index.viewer, now: model.now, shorthands: model.shorthands,
                 unnarrowedCount: nil, narrowedBy: "",
                 select: { selection in
-                    if case .pullRequest(let id) = selection { navigator.open(.pullRequest(id: id), from: depth) }
+                    if case .pullRequest(let id) = selection { navigator.select(.pullRequest(id: id), at: listDepth) }
                 },
                 listHeading: heading))
     }

@@ -138,6 +138,9 @@ struct PullRequestList: View {
     /// with its saved filter's name, beside the group by and filter buttons. Nil is the list
     /// as it has always been, with its tabs.
     var title: String?
+    /// In the pane stack, the rows are drawn as a list of the stack (`StackPullRequestTree`),
+    /// where a click on the selected row releases it. Nil is the `List` as it has always been.
+    var stack: StackListContext?
     @Environment(\.isRenderingPreview) private var rendering
     @FocusState private var searchFocused: Bool
     /// The Set Shorthand popover, when a row's right-click menu asked for it.
@@ -204,6 +207,8 @@ struct PullRequestList: View {
                     ContentUnavailableView.search(text: model.searchText)
                         .frame(maxHeight: .infinity)
                 }
+            } else if let stack {
+                StackPullRequestTree(model: model, stack: stack, shorthandEditor: $shorthandEditor)
             } else {
                 ScrollViewReader { proxy in
                 List(selection: rendering ? .constant(nil) : $model.listSelection) {

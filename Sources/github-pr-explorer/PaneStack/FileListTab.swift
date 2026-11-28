@@ -15,6 +15,7 @@ import SwiftUI
 /// the tab's leading edge when the tab has one, and otherwise exactly as `PageBlocks` draws them.
 struct StackPageBlocks: View {
     @Bindable var model: AppModel
+    let navigator: PaneStackNavigator
     let pullRequest: PullRequest
 
     var body: some View {
@@ -27,7 +28,7 @@ struct StackPageBlocks: View {
                 }
                 Divider()
                 HStack(spacing: 0) {
-                    FileListColumn(pullRequest: pullRequest)
+                    FileListColumn(navigator: navigator, pullRequest: pullRequest)
                         .frame(width: WindowStackLayout.fileListWidth)
                     Divider()
                     beside(split)
@@ -58,15 +59,31 @@ struct StackPageBlocks: View {
 
 /// Every file the pull request changes, as a tree: each folder a heading, with its code owner
 /// when one team or person owns it, and each file with a mark for its kind of change and its
-/// lines added and removed. The file whose diff is open stays marked. A click opens a file's
-/// diff, or swaps the open one, and up and down move through the files while the list has the
-/// keyboard, the diff following.
+/// lines added and removed. The file whose diff is open is the list's selection. A click opens
+/// a file's diff or swaps the open one, a click on the open file or on empty space in the list
+/// releases it, and up and down move through the files while the list has the keyboard, the
+/// diff following. Return opens the file the keys are on, or releases it when it is open.
 struct FileListColumn: View {
+    let navigator: PaneStackNavigator
     let pullRequest: PullRequest
 
     @Environment(\.pageActions) private var actions
     @Environment(\.isRenderingPreview) private var rendering
     @FocusState private var focused: Bool
+    /// The file released last, so Return opens it again.
+    @State private var lastReleased: String?
+
+    private var pageDepth: Int { navigator.pageDepth ?? 0 }
+
+    private func release() {
+        if let open = actions.openFilePath { lastReleased = open }
+        navigator.release(at: pageDepth)
+    }
+
+    private func toggle(_ path: String) {
+        if path == actions.openFilePath { lastReleased = path }
+        navigator.toggleFile(path)
+    }
 
     var body: some View {
         let groups = FileGroups(files: pullRequest.files, codeOwners: pullRequest.codeOwners)
@@ -82,17 +99,14 @@ struct FileListColumn: View {
                 Spacer()
             } else {
                 ScrollViewReader { proxy in
-                    ScrollView(.vertical) {
-                        LazyVStack(alignment: .leading, spacing: 0) {
-                            ForEach(groups.groups) { group in
-                                folderRow(group)
-                                ForEach(group.files, id: \.path) { file in
-                                    fileRow(file, isSelected: file.path == selected)
-                                        .id(file.path)
-                                }
+                    StackScrollList(release: release) {
+                        ForEach(groups.groups) { group in
+                            folderRow(group)
+                            ForEach(group.files, id: \.path) { file in
+                                fileRow(file, isSelected: file.path == selected)
+                                    .id(file.path)
                             }
                         }
-                        .padding(.vertical, 6)
                     }
                     .onAppear { if let selected { proxy.scrollTo(selected, anchor: .center) } }
                     .onChange(of: selected) { _, path in if let path { proxy.scrollTo(path) } }
@@ -106,6 +120,11 @@ struct FileListColumn: View {
         .focusEffectDisabled()
         .onKeyPress(.downArrow) { move(groups, by: 1, from: selected) }
         .onKeyPress(.upArrow) { move(groups, by: -1, from: selected) }
+        .onKeyPress(.return) {
+            guard let path = selected ?? lastReleased else { return .ignored }
+            toggle(path)
+            return .handled
+        }
         .onAppear { if selected != nil && !rendering { focused = true } }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Changed files")
@@ -129,13 +148,13 @@ struct FileListColumn: View {
     /// Down from no file opens the first, up the last, as in the diff's own tree.
     private func move(_ groups: FileGroups, by offset: Int, from current: String?) -> KeyPress.Result {
         let next: String?
-        if let current {
+        if let current = current ?? lastReleased {
             next = groups.path(movingFrom: current, by: offset)
         } else {
             let paths = groups.groups.flatMap(\.files).map(\.path)
             next = offset >= 0 ? paths.first : paths.last
         }
-        if let next, next != current { actions.openFile?(next) }
+        if let next, next != current { navigator.openFile(next) }
         return .handled
     }
 
@@ -185,7 +204,7 @@ struct FileListColumn: View {
         .contentShape(.rect)
         .onTapGesture {
             focused = true
-            if !isSelected { actions.openFile?(file.path) }
+            toggle(file.path)
         }
         .help(file.treeTooltip)
         .accessibilityElement(children: .combine)
@@ -198,9 +217,9 @@ struct FileListColumn: View {
 /// file list under it is the navigation.
 struct FileListDiffPane: View {
     @Bindable var model: AppModel
+    let navigator: PaneStackNavigator
     let pullRequest: PullRequest
     let path: String
-    let change: (_ body: @escaping () -> Void) -> Void
 
     var body: some View {
         let paths = FileGroups(files: pullRequest.files, codeOwners: pullRequest.codeOwners).groups.flatMap(\.files).map(\.path)
@@ -210,7 +229,7 @@ struct FileListDiffPane: View {
                        title: Text(position.map { "File \($0) of \(paths.count)" } ?? "Files · \(paths.count)")) {
                 Picker("Diff mode", selection: Binding(
                     get: { model.diffMode },
-                    set: { mode in change { model.diffMode = mode } })) {
+                    set: { mode in withAnimation(StackMotion.slideAnimation) { model.diffMode = mode } })) {
                     ForEach(DiffMode.allCases, id: \.self) { mode in
                         Text(mode.title).tag(mode)
                     }
@@ -230,7 +249,7 @@ struct FileListDiffPane: View {
         // Renders build the document before drawing (`PreviewRenderer`), so they never wait here.
         if let document = model.cachedDocument(for: pullRequest, path: path) {
             DiffFileView(document: document, mode: model.diffMode, openThreadID: model.panePath.openThreadID,
-                         openThread: { id in change { model.openThread(id) } })
+                         openThread: { navigator.toggleThread($0) })
                 .id(path)
         } else {
             ProgressView()

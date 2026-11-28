@@ -53,7 +53,7 @@ struct OverviewContext {
     let narrowedBy: String
     /// Selects a row of the list: a pull request, which opens its page, or a title row.
     let select: (ListSelection) -> Void
-    /// For an overview of a whole list (the pane stack's empty state), what the summary calls
+    /// For an overview of a whole list (the pane stack's Overview row), what the summary calls
     /// the list and its symbol, in place of the title row's kind. Nil for a title row.
     var listHeading: OverviewListHeading? = nil
 }

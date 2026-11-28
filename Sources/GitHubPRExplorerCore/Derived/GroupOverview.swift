@@ -153,7 +153,7 @@ extension GroupOverview {
 
     /// An overview of a whole list rather than one title row: everything the tree holds, in
     /// sections by its outermost title rows, or by status when it has none. It is what the pane
-    /// stack (the `paneStackWindow` experiment) shows beside a list with nothing selected.
+    /// stack (the `paneStackWindow` experiment) opens as a pane from a list's Overview row.
     ///
     /// - Parameters:
     ///   - name: The heading, such as the saved filter's name or the repository's.

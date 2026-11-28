@@ -38,10 +38,15 @@ enum ConfigurationReadme {
           `github-pr-explorer-ctl shorthands set`, its MCP tools, Settings, Shorthands and Set
           Shorthand on a row of the pull request list write it.
         - `saved-filters.json`: the saved filters, in the order of their tabs. "Everything" is
-          always first and is not in the file. Each saved filter has `id` (lowercase letters,
+          always first and is not among them. Each saved filter has `id` (lowercase letters,
           digits and hyphens), `name`, `filter`, and optionally `groupBy` (one or two
-          groupings, outer first, such as `["organization", "repository"]`) and `showsAsTab`
-          (`false` keeps it off the tab bar). A filter is `sets` of `conditions`: a pull request
+          groupings, outer first, such as `["organization", "repository"]`), `showsAsTab`
+          (`false` keeps it off the tab bar), `starredOnTop` (`true` puts starred repositories,
+          or pull requests from them, first) and `groupOrder` (the order title rows were
+          dragged into, one list per kind of group, such as
+          `{"repository": ["acme/web", "acme/api"]}`). Everything's own `groupBy`,
+          `starredOnTop` and `groupOrder` go under `everything`, and nothing else about it can
+          be set. A filter is `sets` of `conditions`: a pull request
           matches when any set matches, and a set matches when all its conditions do. A
           condition is `field` (`status`, `organization`, `repository`, `author`,
           `reviewState`, `draft`, `repositoryStarred`), `operator` (`is` or `isNot`, default `is`) and `values`,

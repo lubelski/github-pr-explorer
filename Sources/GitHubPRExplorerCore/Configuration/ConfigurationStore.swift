@@ -49,23 +49,28 @@ public struct ConfigurationSnapshot: Sendable, Hashable {
     public var shorthands: Shorthands
     /// The saved filters from `saved-filters.json`, in their order, without Everything.
     public var savedFilters: [SavedFilter]
+    /// Everything's grouping, Starred on Top and order, from `everything` in
+    /// `saved-filters.json`. The standard view when the file does not say.
+    public var everythingView: SavedFilterView
     /// From `stars.json`, in the favorites' order. None when the file is missing.
     public var stars: Stars
     public var problems: [ConfigurationProblem]
 
     public init(settings: ConfigurationSettings = .defaults, layouts: [LayoutEntry], shorthands: Shorthands = .none,
-                savedFilters: [SavedFilter] = SavedFilterFile.defaults.savedFilters, stars: Stars = .none,
-                problems: [ConfigurationProblem] = []) {
+                savedFilters: [SavedFilter] = SavedFilterFile.defaults.savedFilters, everythingView: SavedFilterView = .standard,
+                stars: Stars = .none, problems: [ConfigurationProblem] = []) {
         self.settings = settings
         self.layouts = layouts
         self.shorthands = shorthands
         self.savedFilters = savedFilters
+        self.everythingView = everythingView
         self.stars = stars
         self.problems = problems
     }
 
-    /// Everything first, then the saved filters in their order: the tabs and the » menu.
-    public var filters: [SavedFilter] { [.everything] + savedFilters }
+    /// Everything first, with its view, then the saved filters in their order: the tabs and the
+    /// » menu.
+    public var filters: [SavedFilter] { [.everything(view: everythingView)] + savedFilters }
 
     /// A filter by id, Everything included.
     public func filter(id: String) -> SavedFilter? { filters.first { $0.id == id } }
@@ -316,7 +321,8 @@ public final class ConfigurationStore {
         }
 
         snapshot = ConfigurationSnapshot(settings: settings, layouts: entries, shorthands: shorthands,
-                                         savedFilters: savedFilters.savedFilters, stars: stars, problems: problems)
+                                         savedFilters: savedFilters.savedFilters, everythingView: savedFilters.everything,
+                                         stars: stars, problems: problems)
 
         if let author, exists {
             let refused = Set(problems.filter(\.refusesFile).map(\.file))

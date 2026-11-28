@@ -47,6 +47,8 @@ struct MainWindowView: View {
             if model.showsList {
                 PullRequestList(model: model)
                     .frame(width: listWidth)
+                    // While a layout is edited the list dims and takes no clicks.
+                    .modifier(DimmedWhileEditingLayout(isEditing: model.isEditingLayout))
                     .transition(.move(edge: .leading))
                 Divider()
                     .overlay { ListResizeHandle(model: model, shownWidth: listWidth) }

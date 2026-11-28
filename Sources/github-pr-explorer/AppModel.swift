@@ -87,6 +87,13 @@ final class AppModel {
     }
     var selectedTab = 0
     var showsList = true
+    /// Edit Layout, while the page is being edited: the layout as edited so far and the drag in
+    /// progress. Nil, as it always is until Edit This Layout… or New Layout…, leaves the window
+    /// exactly as it was. See `AppModel+LayoutEditing.swift`.
+    var layoutEditing: LayoutEditingSession?
+    /// Writes an edited layout to the configuration folder. Set by the app, and by renders to a
+    /// temporary folder. Without one, Save does nothing.
+    @ObservationIgnored var layoutWriter: (any LayoutWriter)?
 
     /// The saved filter the list shows, by id. Choosing one drops a filter applied on the tab
     /// before, and a saved filter with a grouping sets the list's grouping. Remembered across
@@ -346,6 +353,7 @@ final class AppModel {
         watchedRepositories = configuration.settings.watchedRepositories
         pullRequestsComeFromGitHub = configuration.settings.pullRequestSource == .github
         applySavedFilters(configuration.filters)
+        noticeLayoutOnDisk()
         let defaultID = configuration.defaultLayout.id
         // A layout the window chose that is gone, deleted or renamed away, gives way to the
         // default, so the menu always has the shown layout checked.

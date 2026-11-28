@@ -115,6 +115,9 @@ struct TitleBarStatus: View {
                 }
                 .pickerStyle(.inline)
                 .labelsHidden()
+                .disabled(model.isEditingLayout)
+                Divider()
+                LayoutEditMenuItems(model: model)
                 Divider()
                 Button("Manage Layouts\u{2026}") { LayoutsSettingsView.open(openSettings) }
             } label: {

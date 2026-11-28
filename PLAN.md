@@ -38,6 +38,8 @@ Saved filters are in the window (MAC-113, Figma rows 11 and 13). The row of tabs
 
 No layout is special any more (MAC-130, Figma row 17). "Decision first" and "Tabbed" are the layouts a configuration folder starts with, as ordinary files that can be renamed, changed, duplicated and deleted, and Restore Default Layouts… adds them back without overwriting a changed one. Settings, Layouts is a plain list of names, the layout menu under the cog gained Manage Layouts…, and `ctl layouts` and MCP do everything Settings does. A folder made before this shows the defaults without writing them until a layout first changes. Editing a layout on the page is next, and builds on `ConfigurationStore.saveLayout`.
 
+A layout is edited on the page (Figma row 17, "Edit Layout, on the page", with the gestures of row 4). Edit This Layout… and New Layout… are in the layout menu under the cog and in the View menu, and Settings, Layouts has Edit on a Pull Request…. In edit mode every block has a dashed outline, a handle, a size toggle and a remove button, and is dragged to another place, column or tab; columns are resized by their edge; tabs are added, renamed, reordered and removed; and a tray holds the blocks not on the page. A bar at the bottom names the layout and has Revert and Save, and Save writes one version. The header is now two blocks, "Title and status" and "Actions", and a layout that places neither looks as before. The drag gestures are confirmed only in the running app. Probe 6 is answered by building it rather than by a throwaway window.
+
 The name is "saved filter". Earlier notes and `VISION.md` say "saved view": it is the same thing, renamed after the Figma rows. `VISION.md` is the owner's, so its wording is left for him.
 
 ## What the research says

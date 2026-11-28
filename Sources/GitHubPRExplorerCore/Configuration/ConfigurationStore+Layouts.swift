@@ -226,6 +226,32 @@ extension ConfigurationStore {
         return snapshot.entry(id: chosen) ?? LayoutEntry(layout: copy, file: file)
     }
 
+    /// Writes a new layout to `layouts/<id>.json`, as Save does for a layout made with New
+    /// Layout… on the page. Refused when a layout or a file already has its id.
+    @discardableResult
+    public func addLayout(_ layout: PageLayout, summary: String? = nil, author: ChangeAuthor) throws(ConfigurationError) -> LayoutEntry {
+        try prepare(author: author)
+        guard PageLayout.isValidID(layout.id) else {
+            throw ConfigurationError("\"\(layout.id)\" cannot be a layout id. Use lowercase letters, digits and hyphens, such as \"my-layout\".")
+        }
+        let file = Self.layoutFile(id: layout.id)
+        if snapshot.layouts.contains(where: { $0.id == layout.id }) || FileManager.default.fileExists(atPath: url(for: file).path) {
+            throw ConfigurationError("A layout with the id \"\(layout.id)\" already exists. Pick another id.")
+        }
+        try write(encodedLayout(layout), to: file)
+        reload(committingAs: author, summary: summary ?? "Added the layout \(layout.name)")
+        return snapshot.entry(id: layout.id) ?? LayoutEntry(layout: layout, file: file)
+    }
+
+    /// Every id a new layout must not take: the layouts listed and any file in `layouts/`.
+    public var takenLayoutIDs: Set<String> {
+        var ids = Set(snapshot.layouts.map(\.id))
+        for name in (try? FileManager.default.contentsOfDirectory(atPath: layoutsURL.path)) ?? [] where name.hasSuffix(".json") {
+            ids.insert(String(name.dropLast(5)))
+        }
+        return ids
+    }
+
     func freeLayoutID(for base: String) -> String {
         var candidate = base
         var number = 2

@@ -481,6 +481,8 @@ enum PreviewRenderer {
         })
         // A title row selected: the overview (Figma row 10), in OverviewPreviews.swift.
         states += overviewStates { model(example) }
+        // Edit Layout, in LayoutEditingPreviews.swift.
+        states += layoutEditingStates()
         return states
     }
 

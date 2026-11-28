@@ -4,8 +4,8 @@ import Foundation
 ///
 /// A layout is data, not code. It is stored as JSON with sorted keys, and the layouts that ship
 /// are JSON files read through the same decoding a person's own file goes through
-/// (`PageLayout.decode(_:fileName:)`). Rules that pick a layout, and Edit Layout, come later and
-/// build on this shape.
+/// (`PageLayout.decode(_:fileName:)`). Edit Layout changes it through the pure operations in
+/// `LayoutEditing.swift`. Rules that pick a layout come later and build on this shape.
 public struct PageLayout: Codable, Sendable, Hashable, Identifiable {
     /// The format this code reads and writes. A file with another version is refused, so an
     /// older app never half-reads a newer file.
@@ -85,8 +85,9 @@ public enum BlockSize: String, Codable, Sendable, Hashable, CaseIterable {
 
 /// The kinds of block a layout can place. A new piece of pull request information is a new kind.
 ///
-/// The header (repository and number, title, status sentence, actions) is not a block yet. It
-/// is fixed above the tabs for now: `planning/decided.md` says why, and that it is temporary.
+/// The header is two blocks, `titleAndStatus` and `actions`. A layout that places neither is
+/// drawn as it was before they existed, with the header fixed above the tabs
+/// (`PageLayout.headerIsFixed`), so older files look the same until someone edits them.
 public enum BlockKind: String, Codable, Sendable, Hashable, CaseIterable {
     case description
     case checks
@@ -97,6 +98,16 @@ public enum BlockKind: String, Codable, Sendable, Hashable, CaseIterable {
     case activity
     case commits
     case labelsAndMetadata
+    /// The repository and number, the title, and the status line: the top of the header.
+    case titleAndStatus
+    /// The review buttons and the line under them: the other half of the header.
+    case actions
+
+    /// The two kinds that make up the header.
+    public static let headerKinds: [BlockKind] = [.titleAndStatus, .actions]
+
+    /// Whether this is one of the header's two blocks.
+    public var isHeader: Bool { Self.headerKinds.contains(self) }
 
     /// The block's title, as its header shows it.
     public var title: String {
@@ -110,6 +121,8 @@ public enum BlockKind: String, Codable, Sendable, Hashable, CaseIterable {
         case .activity: "Activity"
         case .commits: "Commits"
         case .labelsAndMetadata: "Labels and metadata"
+        case .titleAndStatus: "Title and status"
+        case .actions: "Actions"
         }
     }
 

@@ -63,7 +63,12 @@ enum ConfigurationReadme {
           `name`, and `tabs`. A tab has `name` and `columns`. A column has `width` (a number
           above zero, relative to the other columns) and `blocks`. A block has `kind`
           (`description`, `checks`, `reviewers`, `ownersTouched`, `files`, `threads`, `activity`,
-          `commits`, `labelsAndMetadata`) and `size` (`small` or `large`).
+          `commits`, `labelsAndMetadata`, `titleAndStatus`, `actions`) and `size` (`small` or
+          `large`). `titleAndStatus` and `actions` are the page's header: a layout that places
+          neither has the header fixed above its tabs, and one that places either has the
+          header only where it puts them. Edit This Layout… in the app's View menu, or under
+          the cog, changes a layout by moving its blocks on a pull request's page, and writes
+          this same file when you save.
           The folder starts with the layouts that ship with the app, `decision-first` and
           `tabbed`. They are ordinary layouts: change, rename or delete them as you like.
           `layouts/.default-layouts-written` records that they were written, so one you delete

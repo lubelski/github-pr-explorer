@@ -25,7 +25,7 @@ Not settled, and built as proposed until the owner says otherwise: what the wind
 
 ## Seams
 
-Expected before the build. The build corrects this list in its own pull request.
+Corrected by the build.
 
 ```
 # The switch itself, and what lists every switch.
@@ -33,14 +33,12 @@ Sources/GitHubPRExplorerCore/Configuration/ConfigurationSettings.swift
 schemas/settings.schema.json
 # The new scene and its menu command.
 Sources/github-pr-explorer/GitHubPRExplorerApp.swift
-# Double-click and Return on a row.
-Sources/github-pr-explorer/PullRequestList.swift
+# Double-click and Return on a row. The rows' clicks and keys live here, not in PullRequestList.swift.
+Sources/github-pr-explorer/PaneStack/StackPullRequestTree.swift
 # Naming the new window's states for the offscreen renders.
 Sources/github-pr-explorer/PreviewRenderer.swift
 # Words about it.
 README.md
-PLAN.md
-planning/decided.md
 planning/experiments/README.md
 ```
 

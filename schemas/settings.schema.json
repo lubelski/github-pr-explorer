@@ -39,10 +39,10 @@
       "default": true
     },
     "experiments": {
-      "description": "Features being tried, by name, each true for on. One left out is off. A name the app does not know makes the file invalid. paneStackWindow lets the window's panes lie on one another as sheets of paper, and slides the diff in as a pane; off, the panes are side by side as columns and the diff opens over the window.",
+      "description": "Features being tried, by name, each true for on. One left out is off. A name the app does not know makes the file invalid. paneStackWindow lets the window's panes lie on one another as sheets of paper, and slides the diff in as a pane; off, the panes are side by side as columns and the diff opens over the window. pullRequestWindow lets a pull request open in a window of its own, the diff on the left and the description on the right; off, nothing opens a window.",
       "type": "object",
       "default": {},
-      "propertyNames": { "enum": ["paneStackWindow"] },
+      "propertyNames": { "enum": ["paneStackWindow", "pullRequestWindow"] },
       "additionalProperties": { "type": "boolean" }
     },
     "pullRequestSource": {

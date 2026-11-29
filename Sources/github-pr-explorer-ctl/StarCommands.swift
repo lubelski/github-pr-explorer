@@ -2,7 +2,7 @@ import Foundation
 import GitHubPRExplorerCore
 
 /// `stars`: read and change `stars.json`, what is starred, in the favorites' order. The same
-/// file the star on a title row of the list and Settings, Saved Filters write. Every change is
+/// file the star on a row of Saved Filters or Repositories and Settings, Saved Filters write. Every change is
 /// recorded in the folder's history as made by "ctl". MCP's star tools call the same functions.
 extension ControlCommand {
     static let starsHelp = """

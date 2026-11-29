@@ -11,10 +11,11 @@ import SwiftUI
 /// that moment, so the images read the same on every run.
 @MainActor
 enum SettingsPreviews {
-    /// The window the sections are drawn in: the navigation list, the list of sections, and a
-    /// section at its greatest, 720 points.
+    /// The window the sections are drawn in: the main window's width in its own renders
+    /// (`ListAndDetailsPreviews.size`), with the navigation list, the list of sections, and a
+    /// section.
     nonisolated static let size = CGSize(width: settingsWidth, height: 620)
-    nonisolated static let settingsWidth: CGFloat = 200 + 220 + 720
+    nonisolated static let settingsWidth: CGFloat = 1480
 
     struct State {
         let name: String
@@ -80,7 +81,6 @@ enum SettingsPreviews {
         store.reload(committingAs: .editedOnDisk)
         _ = try? store.set(key: "defaultLayout", value: "review", author: .commandLine)
         _ = try? store.set(key: "appearance", value: "dark", author: .settingsWindow)
-        _ = try? store.set(key: "hidesBotEventsInActivity", value: "false", author: .settingsWindow)
         return store
     }
 
@@ -137,8 +137,8 @@ enum SettingsPreviews {
         let context = SettingsContext(build: .preview, world: world, updater: .unavailable(), sync: sync,
                                       index: { [app] in app.index }, now: { [app] in app.now },
                                       savedFilterSelection: savedFilterSelection)
-        return AnyView(MainWindowView(model: app, navigator: navigator, updater: .unavailable(),
-                                      settings: SettingsPaneContext(configuration: model, context: context))
+        return AnyView(ListAndDetailsWindowView(model: app, navigator: navigator, updater: .unavailable(),
+                                                settings: SettingsPaneContext(configuration: model, context: context))
             .environment(\.historyNow, MockWorld.now))
     }
 
@@ -290,86 +290,5 @@ enum SettingsPreviews {
         status.rateLimits["core"] = RateLimitReading(resource: "core", limit: 5000, remaining: 4931,
                                                      resetAt: MockWorld.now.addingTimeInterval(22 * 60), readAt: MockWorld.now)
         return status
-    }
-
-    /// The main window after `settings.json` was changed: the default layout and the bot
-    /// events setting reach the open window through `AppModel.apply`, as they do in the app.
-    static func mainWindowStates(model: @escaping (ConfigurationSnapshot) -> AppModel) -> [State] {
-        // The same window with no shorthands and with the sample ones, each listing every open
-        // pull request, so the two can be compared row by row.
-        func shorthandWindow(_ store: ConfigurationStore, configure: (AppModel) -> Void = { _ in }) -> AnyView {
-            store.reload()
-            let snapshot = store.snapshot
-            let app = model(snapshot)
-            app.apply(snapshot, previous: nil)
-            app.selectedFilterID = SavedFilter.everythingID
-            configure(app)
-            return WindowPreviews.window(app)
-        }
-        return [
-            State(name: "shorthands-none", size: CGSize(width: 1560, height: 940)) {
-                let store = store()
-                _ = try? store.prepare(author: .app)
-                return shorthandWindow(store)
-            },
-            State(name: "shorthands-set", size: CGSize(width: 1560, height: 940)) {
-                shorthandWindow(shorthandStore())
-            },
-            // The search finds a pull request by its repository's shorthand.
-            State(name: "shorthands-search", size: CGSize(width: 1560, height: 940)) {
-                shorthandWindow(shorthandStore()) { $0.searchText = "Web Ada" }
-            },
-            // The grouped list: a repository's shorthand names its title row, and a person's
-            // shorthand names their author title row.
-            State(name: "shorthands-group-repository", size: CGSize(width: 1560, height: 940)) {
-                shorthandWindow(shorthandStore()) { $0.listGrouping = ListGrouping(.repository) }
-            },
-            // Every author title row closed but the one holding the selection, so their names
-            // show, among them Ada's under her shorthand.
-            State(name: "shorthands-group-author", size: CGSize(width: 1560, height: 940)) {
-                shorthandWindow(shorthandStore()) { app in
-                    app.listGrouping = ListGrouping(.author)
-                    app.setAllGroups(closed: true)
-                    app.selection = app.listedPullRequests.first { $0.author.login == MockCast.adaPark.login }?.id
-                }
-            },
-            // The tree, by organization then repository: an organization keeps its name, and a
-            // repository with a shorthand is named by it alone. globex's have none.
-            State(name: "shorthands-group-organization-repository", size: CGSize(width: 1560, height: 940)) {
-                shorthandWindow(shorthandStore()) { $0.listGrouping = ListGrouping(.organization, then: .repository) }
-            },
-            // The page's other tabs, where threads, owners and metadata draw names.
-            State(name: "shorthands-page-tabbed-threads", size: CGSize(width: 1560, height: 940)) {
-                shorthandWindow(shorthandStore()) { app in
-                    app.layoutID = "tabbed"
-                    app.selectedTab = 3
-                }
-            },
-            // The diff with a thread open: the line's marker and the thread's comments.
-            State(name: "shorthands-diff-thread", size: CGSize(width: 1560, height: 940)) {
-                shorthandWindow(shorthandStore()) { app in
-                    guard let pr = app.selectedPullRequest,
-                          let thread = pr.reviewThreads.first(where: { $0.path == "auth/middleware.ts" }),
-                          let path = pr.paneStack(showingThread: thread.id) else { return }
-                    app.panePath = path
-                    app.buildDocumentNow(for: pr, path: thread.path)
-                }
-            },
-            State(name: "shorthands-page-tabbed-overview", size: CGSize(width: 1560, height: 940)) {
-                shorthandWindow(shorthandStore()) { app in
-                    app.layoutID = "tabbed"
-                    app.selectedTab = 0
-                }
-            },
-
-            State(name: "page-4826-configured-default", size: CGSize(width: 1560, height: 940)) {
-                let store = usedStore()
-                store.reload()
-                let snapshot = store.snapshot
-                let app = model(snapshot)
-                app.apply(snapshot, previous: nil)
-                return WindowPreviews.window(app)
-            },
-        ]
     }
 }

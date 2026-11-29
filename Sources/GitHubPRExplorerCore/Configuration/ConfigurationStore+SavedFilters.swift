@@ -21,14 +21,14 @@ extension ConfigurationStore {
         return saved
     }
 
-    /// Changes one saved filter. The change may give it a new id, as long as no other filter has it.
-    ///
-    /// Everything can be changed here too, but only its view: its grouping, Starred on Top and
-    /// order. A change to its name, id, conditions or place on the tab bar is refused.
+    /// Changes one saved filter. The change may give it a new id, as long as no other filter has
+    /// it. Everything is built in, and a change to it is refused.
     @discardableResult
     public func changeSavedFilter(id: String, author: ChangeAuthor,
                                   _ change: (inout SavedFilter) -> Void) throws(ConfigurationError) -> SavedFilter {
-        if id == SavedFilter.everythingID { return try changeEverythingView(author: author, change) }
+        if id == SavedFilter.everythingID {
+            throw ConfigurationError("Everything is built in: its name, conditions and place cannot change.")
+        }
         var changed: SavedFilter?
         try changeSavedFilters(author: author, summary: nil) { (filters) throws(ConfigurationError) in
             let index = try Self.existing(id, in: filters)
@@ -48,36 +48,6 @@ extension ConfigurationStore {
             if let changed { try moveSavedFilterStar(from: id, to: changed.id) }
         }
         return changed!
-    }
-
-    /// Everything's view, kept under `everything` in the file. Nothing else about it changes.
-    private func changeEverythingView(author: ChangeAuthor, _ change: (inout SavedFilter) -> Void) throws(ConfigurationError) -> SavedFilter {
-        var changed = SavedFilter.everything
-        var old = SavedFilter.everything
-        try changeSavedFilterFile(author: author) { (file) throws(ConfigurationError) in
-            old = .everything(view: file.everything)
-            var saved = old
-            change(&saved)
-            guard saved.id == old.id, saved.name == old.name, saved.filter == old.filter, saved.showsAsTab == old.showsAsTab else {
-                throw ConfigurationError("Everything is built in: its name, conditions and place cannot change. Its grouping, Starred on Top and order can.")
-            }
-            if let problem = saved.view.problem() {
-                throw ConfigurationError("\(problem.path): \(problem.message).".replacingOccurrences(of: "..", with: "."))
-            }
-            file.everything = saved.view
-            changed = saved
-        } summarize: {
-            Self.describeChange(from: old, to: changed)
-        }
-        return changed
-    }
-
-    /// Sets the order of one kind of group in a filter's view, such as after a title row is
-    /// dragged. Everything included. Recorded as "Ordered … in <filter>".
-    public func setGroupOrder(_ order: [String], for kind: String, inFilter id: String, author: ChangeAuthor) throws(ConfigurationError) {
-        try changeSavedFilter(id: id, author: author) { saved in
-            if order.isEmpty { saved.groupOrder[kind] = nil } else { saved.groupOrder[kind] = order }
-        }
     }
 
     /// Moves a saved filter to `position`: 1 is first after Everything.
@@ -143,7 +113,7 @@ extension ConfigurationStore {
         if let problem = snapshot.problems.first(where: { $0.file == SavedFilterFile.fileName && $0.refusesFile }) {
             throw ConfigurationError("\(SavedFilterFile.fileName) has a problem, so it was not changed: \(problem). Fix the file, or restore an earlier version from History.")
         }
-        var file = SavedFilterFile(savedFilters: snapshot.savedFilters, everything: snapshot.everythingView)
+        var file = SavedFilterFile(savedFilters: snapshot.savedFilters)
         try change(&file)
         let data: Data
         do { data = try file.encoded() } catch { throw ConfigurationError("Could not encode the saved filters: \(error)") }
@@ -187,19 +157,7 @@ extension ConfigurationStore {
         if old.name != new.name { parts.append("renamed it \(new.name)") }
         if old.id != new.id { parts.append("gave it the id \(new.id)") }
         if old.filter != new.filter { parts.append("changed its conditions") }
-        if old.groupBy != new.groupBy {
-            parts.append(new.groupBy.isEmpty ? "turned off its grouping" : "grouped it by \(new.groupBy.joined(separator: ", then "))")
-        }
         if old.showsAsTab != new.showsAsTab { parts.append(new.showsAsTab ? "showed it as a tab" : "took it off the tab bar") }
-        if old.starredOnTop != new.starredOnTop { parts.append(new.starredOnTop ? "put starred things on top" : "stopped putting starred things on top") }
-        for kind in Set(old.groupOrder.keys).union(new.groupOrder.keys).sorted() where old.groupOrder[kind] != new.groupOrder[kind] {
-            let plural = ListGrouping.Property(rawValue: kind)?.pluralName.lowercased() ?? kind
-            if let order = new.groupOrder[kind], !order.isEmpty {
-                parts.append("ordered its \(plural): \(order.joined(separator: ", "))")
-            } else {
-                parts.append("dropped its order of \(plural)")
-            }
-        }
         let what = parts.isEmpty ? "changed nothing" : parts.joined(separator: ", ")
         return "Saved filter \(old.name): \(what)"
     }

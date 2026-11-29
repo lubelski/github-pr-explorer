@@ -4,14 +4,13 @@
 
 A native macOS app for finding, reading, and deciding on GitHub pull requests without the web page.
 
-The core library, a large set of mock data, and two kinds of window are built. The main window is a navigation list of favorites and built-in lists, then a list of pull requests, then the selected pull request's details, and it never shows a diff. Each row of the list shows the status with how long it has had it, and the lines changed by kind of file. A pull request opens in a window of its own, from Open in Window in its details or File, Open in New Window (Command-O): the diff on the left, grouped by folder, and the whole description on the right. Several can be open at once. Both work from the mock data with no network and no sign-in, or read real pull requests through the `gh` login. Settings is part of the main window. Approve and Comment are shown and disabled: the app reads pull requests and does not write to GitHub yet. The older window, with a pull request's page drawn as blocks from a layout, is no longer shown; its code is still in the repository until it is removed. This repository also holds the vision, the plan, and the research.
+The core library, a large set of mock data, and two kinds of window are built. The main window is a navigation list of favorites and built-in lists, then a list of pull requests, then the selected pull request's details, and it never shows a diff. Each row of the list shows the status with how long it has had it, and the lines changed by kind of file. A pull request opens in a window of its own, from Open in Window in its details or File, Open in New Window (Command-O): the diff on the left, grouped by folder, and the whole description on the right. Several can be open at once. Both work from the mock data with no network and no sign-in, or read real pull requests through the `gh` login. Settings is part of the main window. Approve and Comment are shown and disabled: the app reads pull requests and does not write to GitHub yet. This repository also holds the vision, the plan, and the research.
 
 ## The idea
 
 - **A local index.** The app keeps a copy of the pull requests you care about on this Mac. Every screen reads from that copy, so opening and searching never wait on the network.
 - **A sync layer.** It fills the index from GitHub by whatever source is fastest for each fact, and records how fresh each fact is.
-- **A page made of blocks.** The description, checks, reviewers, files, diff, and threads are each a block. Press Edit Layout and every block can be dragged to a new place or a new tab.
-- **Rules that pick the layout.** A team can give one repo one page and another repo a different one, down to who is reviewing or which file tree was touched. A rule is a filter, the same kind search uses.
+- **Pages people arrange.** The aim is a pull request page made of parts a person or a team arranges, and rules that pick an arrangement by repository, reviewer or files touched, using the same filters the saved filters use. The app does not do this today: the first version, a page drawn from a layout file with an editor for it, went with the old window on 2026-11-29. The layout files and Settings, Layouts are still there, and nothing draws a page from them.
 
 ## Running it
 
@@ -42,7 +41,7 @@ Each command takes `--help`.
 scripts/bundle.sh
 ```
 
-`scripts/render-previews.sh` draws states of the window to PNG files in `build/renders`, light and dark, without putting a window on screen. Use it for pull request evidence.
+`scripts/render-previews.sh` draws states of the windows and of Settings to PNG files in `build/renders`, light and dark, without putting a window on screen. Use it for pull request evidence.
 
 ```sh
 scripts/render-previews.sh                            # every state
@@ -115,11 +114,11 @@ The app creates it on first run. It holds:
 
 | File | What it holds |
 |---|---|
-| `settings.json` | `formatVersion` (always `1`), `appearance` (`system`, `light`, `dark`), `defaultLayout` (a layout id), `hidesBotEventsInActivity` (`true` or `false`), `updatesAutomatically` (`true` or `false`), and `experiments` (names to `true`, each off by default; there are none right now, so it is `{}`. The names of experiments that have ended, `paneStackWindow`, `pullRequestWindow` and `listAndDetailsWindow`, are still read without a problem and dropped). Only `formatVersion` is required: a key left out takes its default. |
-| `shorthands.json` | Short names drawn in place of repositories, people and organizations, such as `Web` for `acme/web`: `formatVersion` (`1`) and `shorthands`, a list of `{"kind": "repository", "person" or "organization", "for": "owner/name", a login or an organization's name, "shorthand": "Web"}`. Display only. Missing means none. Right-click a row of the pull request list and choose Set Shorthand to set one from there. |
-| `stars.json` | What is starred, repositories and saved filters in one list, in the favorites' order: `formatVersion` (`1`) and `stars`, a list of `{"kind": "repository" or "savedFilter", "for": "acme/api" or a saved filter's id}`. Everything's id is `everything`. Starring never changes what is synced. Missing means none. Click the star on a repository's title row in the list, on a row of Repositories or Saved Filters in the window, or in Settings, Saved Filters. |
-| `layouts/<id>.json` | One page layout per file, named after its id. A new folder starts with the two that ship, `decision-first.json` and `tabbed.json`, as ordinary files: rename, change or delete them like any other. Restore Default Layouts (Settings, Layouts, or `layouts restore-defaults`) adds them back without overwriting: a changed one is kept under a new id and name. `layouts/.default-layouts-written` records that the defaults were written, so a deleted one stays deleted. A folder from before then shows the defaults it lacks without writing them, until a layout is first renamed, changed or deleted. |
-| `saved-filters.json` | The saved filters, in the order Saved Filters lists them. Each has an `id`, a `name`, a `filter`, and optionally `groupBy` (one or two groupings), `showsAsTab` (kept from when the window had tabs; nothing reads it now), `starredOnTop` (starred repositories, or pull requests from them, first) and `groupOrder` (the order title rows were dragged into, one list per kind of group, such as `{"repository": ["acme/web", "acme/api"]}`). A filter is `sets` joined by OR, each holding `conditions` joined by AND; a condition is a `field`, an `operator` (`is` or `isNot`) and `values` that are alternatives. "Everything" is built in, always first, and not among them; only its view can be set, under `everything`: `{"groupBy": [...], "starredOnTop": true, "groupOrder": {...}}`. A folder with no file uses "Needs my review" and "Mine". |
+| `settings.json` | `formatVersion` (always `1`), `appearance` (`system`, `light`, `dark`), `defaultLayout` (the layout marked Default in Settings, Layouts), `updatesAutomatically` (`true` or `false`), `pullRequestSource`, `syncIntervalSeconds`, `watchedRepositories`, and `experiments` (names to `true`, each off by default; there are none right now, so it is `{}`. The names of experiments that have ended, `paneStackWindow`, `pullRequestWindow` and `listAndDetailsWindow`, are still read without a problem and dropped). Only `formatVersion` is required: a key left out takes its default. `hidesBotEventsInActivity` is no longer a setting: a file that still has it loads, and the key is ignored. |
+| `shorthands.json` | Short names drawn in place of repositories, people and organizations, such as `Web` for `acme/web`: `formatVersion` (`1`) and `shorthands`, a list of `{"kind": "repository", "person" or "organization", "for": "owner/name", a login or an organization's name, "shorthand": "Web"}`. Display only. Missing means none. Settings, Shorthands sets them. |
+| `stars.json` | What is starred, repositories and saved filters in one list, in the favorites' order: `formatVersion` (`1`) and `stars`, a list of `{"kind": "repository" or "savedFilter", "for": "acme/api" or a saved filter's id}`. Everything's id is `everything`. Starring never changes what is synced. Missing means none. Click the star on a row of Repositories or Saved Filters in the window, or in Settings, Saved Filters. |
+| `layouts/<id>.json` | One layout per file, named after its id. Nothing draws a page from them now; Settings, Layouts and `ctl layouts` still list and change them. A new folder starts with the two that ship, `decision-first.json` and `tabbed.json`, as ordinary files: rename, change or delete them like any other. Restore Default Layouts (Settings, Layouts, or `layouts restore-defaults`) adds them back without overwriting: a changed one is kept under a new id and name. `layouts/.default-layouts-written` records that the defaults were written, so a deleted one stays deleted. A folder from before then shows the defaults it lacks without writing them, until a layout is first renamed, changed or deleted. |
+| `saved-filters.json` | The saved filters, in the order Saved Filters lists them. Each has an `id`, a `name`, a `filter`, and optionally `showsAsTab` (kept from when the window had tabs; nothing reads it now). A filter is `sets` joined by OR, each holding `conditions` joined by AND; a condition is a `field`, an `operator` (`is` or `isNot`) and `values` that are alternatives. "Everything" is built in, always first, and not among them. A folder with no file uses "Needs my review" and "Mine". `groupBy`, `starredOnTop` and `groupOrder` on a saved filter, and `everything`, are no longer read: a file that still has them loads, and they are ignored. |
 | `README.md` | The same explanation, for whoever opens the folder. |
 
 The JSON Schemas are [schemas/settings.schema.json](schemas/settings.schema.json), [schemas/shorthands.schema.json](schemas/shorthands.schema.json), [schemas/saved-filters.schema.json](schemas/saved-filters.schema.json), [schemas/stars.schema.json](schemas/stars.schema.json) and [schemas/page-layout.schema.json](schemas/page-layout.schema.json). Every property is described there.
@@ -128,7 +127,7 @@ A file that does not validate is never applied. The app keeps using the last ver
 
 ### History
 
-The folder is a local git repository with no remote. Every valid change is committed, whoever made it, with a message saying what changed and a `Changed-By:` line saying who: `Settings window`, `main window` (such as Set Shorthand on a row of the list, or saving a filter), `edited on disk` (an agent, an editor, or you), `ctl`, `MCP`, or `app`. A file that does not validate is left out of the commit until it is fixed. Restoring a version adds a new version, so nothing is lost. History runs `/usr/bin/git` with its own identity and with your git configuration switched off, so it never reads or changes your git setup. If git is missing, the files are still saved and Settings, History says why versions are not being kept.
+The folder is a local git repository with no remote. Every valid change is committed, whoever made it, with a message saying what changed and a `Changed-By:` line saying who: `Settings window`, `main window` (such as saving a filter, or a star), `edited on disk` (an agent, an editor, or you), `ctl`, `MCP`, or `app`. A file that does not validate is left out of the commit until it is fixed. Restoring a version adds a new version, so nothing is lost. History runs `/usr/bin/git` with its own identity and with your git configuration switched off, so it never reads or changes your git setup. If git is missing, the files are still saved and Settings, History says why versions are not being kept.
 
 ### From the command line
 
@@ -138,7 +137,7 @@ Every command takes `--config <folder>` to use another folder, which is how the 
 github-pr-explorer-ctl config path                      # where the folder is
 github-pr-explorer-ctl config validate                  # every file; exits 1 when any has a problem
 github-pr-explorer-ctl config show                      # settings, layouts, problems (--json for JSON)
-github-pr-explorer-ctl config set defaultLayout tabbed  # also appearance, hidesBotEventsInActivity, updatesAutomatically
+github-pr-explorer-ctl config set defaultLayout tabbed  # also appearance, updatesAutomatically, pullRequestSource
 github-pr-explorer-ctl config history --limit 10        # id, time (UTC), who, what (--json for JSON)
 github-pr-explorer-ctl config diff 1a2b3c4              # what a version changed
 github-pr-explorer-ctl config restore 1a2b3c4           # the whole folder as it was then
@@ -158,9 +157,7 @@ github-pr-explorer-ctl layouts restore-defaults --dry-run
 github-pr-explorer-ctl filters list                     # id, tab or hidden, count, name, plain words
 github-pr-explorer-ctl filters evaluate --filter '{"sets": [{"conditions": [{"field": "status", "values": ["mergeConflicts", "checkFailed"]}]}]}'
 github-pr-explorer-ctl filters add blocked --name "Blocked" --filter '{"sets": [{"conditions": [{"field": "status", "values": ["mergeConflicts", "checkFailed"]}]}]}'
-github-pr-explorer-ctl filters change blocked --group-by repository --tab false
-github-pr-explorer-ctl filters change blocked --starred-on-top true
-github-pr-explorer-ctl filters change everything --group-order repository=acme/web,acme/api
+github-pr-explorer-ctl filters change blocked --name "Blocked work" --tab false
 github-pr-explorer-ctl filters move blocked 1           # 1 is first after Everything
 github-pr-explorer-ctl filters remove blocked
 github-pr-explorer-ctl stars list                       # position, kind, what is starred
@@ -191,11 +188,11 @@ To make a new layout, duplicate one, edit `layouts/my-layout.json`, run `config 
 | [planning/research/](planning/research/) | What was learned about GitHub's data sources and about existing tools. |
 | [AGENTS.md](AGENTS.md) | How to work in this repository. |
 | [Sources/GitHubPRExplorerCore/](Sources/GitHubPRExplorerCore/) | The models, the status sentence, the index protocol, and the mock world in `Mock/`. |
-| [Sources/GitHubPRExplorerCore/Layout/](Sources/GitHubPRExplorerCore/Layout/) | Page layouts as JSON documents, and the two that ship as defaults. |
+| [Sources/GitHubPRExplorerCore/Layout/](Sources/GitHubPRExplorerCore/Layout/) | Layouts as JSON documents, and the two that ship as defaults. |
 | [Sources/GitHubPRExplorerCore/Configuration/](Sources/GitHubPRExplorerCore/Configuration/) | The configuration folder: settings, validation, the folder watcher, and history. |
-| [schemas/](schemas/) | The JSON Schemas for `settings.json`, `saved-filters.json` and layout files. |
-| [Sources/GitHubPRExplorerCore/Blocks/](Sources/GitHubPRExplorerCore/Blocks/) | What each block shows, worked out without SwiftUI. |
-| [Sources/github-pr-explorer/](Sources/github-pr-explorer/) | The app: the main window in `ListAndDetailsWindow/`, the pull request window in `PullRequestWindow/`, Settings, the offscreen renders, and the older window's views, which nothing shows now. |
+| [schemas/](schemas/) | The JSON Schemas for the configuration files. |
+| [Sources/GitHubPRExplorerCore/Blocks/](Sources/GitHubPRExplorerCore/Blocks/) | The description's markdown, parsed without SwiftUI. |
+| [Sources/github-pr-explorer/](Sources/github-pr-explorer/) | The app: the main window in `ListAndDetailsWindow/`, the navigation list, lists and chain of selections it moves through in `PaneStack/`, the pull request window in `PullRequestWindow/`, Settings, and the offscreen renders. |
 | [Sources/github-pr-explorer-ctl/](Sources/github-pr-explorer-ctl/) | The command line tool. |
 | [scripts/](scripts/) | `bundle.sh`, `release.sh`, `render-previews.sh`, `check-default-window-renders.sh`, `render-icon.sh`, and `check-experiment-paths.sh`, with its test in `tests/`. |
 | [Tests/GitHubPRExplorerCoreTests/](Tests/GitHubPRExplorerCoreTests/) | Tests for both, with Swift Testing. |

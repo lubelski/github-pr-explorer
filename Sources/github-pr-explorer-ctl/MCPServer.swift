@@ -181,14 +181,8 @@ final class MCPServer {
             case .success(let parsed): filter = parsed
             case .failure(let error): return .failure(error)
             }
-            guard let groupOrder = Self.groupOrder(from: arguments["groupOrder"]) else {
-                return .failure(.init("groupOrder is an object of kinds of group, each with a list, such as {\"repository\": [\"acme/web\", \"acme/api\"]}."))
-            }
             let saved = SavedFilter(id: id, name: filterName, filter: filter,
-                                    groupBy: arguments["groupBy"] as? [String] ?? [],
-                                    showsAsTab: arguments["showsAsTab"] as? Bool ?? true,
-                                    starredOnTop: arguments["starredOnTop"] as? Bool ?? false,
-                                    groupOrder: groupOrder.filter { !$0.value.isEmpty })
+                                    showsAsTab: arguments["showsAsTab"] as? Bool ?? true)
             let store = store
             do throws(ConfigurationError) {
                 try store.addSavedFilter(saved, at: arguments["position"] as? Int, author: .mcp)
@@ -207,22 +201,14 @@ final class MCPServer {
                 }
             }
             let newName = arguments["name"] as? String, newID = arguments["newId"] as? String
-            let grouping = arguments["groupBy"] as? [String], tab = arguments["showsAsTab"] as? Bool
-            let starredOnTop = arguments["starredOnTop"] as? Bool
-            guard let groupOrder = Self.groupOrder(from: arguments["groupOrder"]) else {
-                return .failure(.init("groupOrder is an object of kinds of group, each with a list, such as {\"repository\": [\"acme/web\", \"acme/api\"]}."))
-            }
+            let tab = arguments["showsAsTab"] as? Bool
             let store = store
             do throws(ConfigurationError) {
                 let changed = try store.changeSavedFilter(id: id, author: .mcp) { saved in
                     if let newName { saved.name = newName }
                     if let newID { saved.id = newID }
                     if let filter { saved.filter = filter }
-                    if let grouping { saved.groupBy = grouping }
                     if let tab { saved.showsAsTab = tab }
-                    if let starredOnTop { saved.starredOnTop = starredOnTop }
-                    // A kind given replaces that kind's order; an empty list drops it.
-                    for (kind, order) in groupOrder { saved.groupOrder[kind] = order.isEmpty ? nil : order }
                 }
                 return reportAfterChange(store, id: changed.id)
             } catch {
@@ -316,38 +302,9 @@ final class MCPServer {
         ] as [String: Any],
     ] }
 
-    /// `groupOrder` as given: missing is no change, an object of string lists is the change,
-    /// anything else is nil.
-    static func groupOrder(from value: Any?) -> [String: [String]]? {
-        guard let value else { return [:] }
-        guard let object = value as? [String: Any] else { return nil }
-        var order: [String: [String]] = [:]
-        for (kind, list) in object {
-            guard let list = list as? [String] else { return nil }
-            order[kind] = list
-        }
-        return order
-    }
-
-    static var groupOrderSchema: [String: Any] { [
-        "type": "object",
-        "additionalProperties": ["type": "array", "items": ["type": "string"]],
-        "description": "The order title rows were dragged into, one list per kind of group: organization (names), repository (owner/name), author (logins), status, reviewState. Groups not named come after, in the usual order. On a change, each kind given replaces that kind's order, and an empty list drops it.",
-    ] }
-
-    static var starredOnTopSchema: [String: Any] { [
-        "type": "boolean",
-        "description": "Starred things first in the list while the filter is chosen: starred repositories inside each organization, or pull requests from starred repositories inside each group when not grouped by repository.",
-    ] }
-
-    static var groupBySchema: [String: Any] { [
-        "type": "array", "maxItems": 2, "items": ["type": "string"],
-        "description": "One or two groupings, outer first, such as [\"organization\", \"repository\"]. Empty for none.",
-    ] }
-
     static var tools: [Tool] { [
         Tool(name: "saved_filters_list",
-             description: "List every filter in tab order, Everything first: id, name, whether it is a tab, grouping, the filter in plain words and as JSON, and how many open pull requests match, by status.",
+             description: "List every filter in tab order, Everything first: id, name, whether it is a tab, the filter in plain words and as JSON, and how many open pull requests match, by status.",
              inputSchema: ["type": "object", "properties": [String: Any]()], readOnly: true),
         Tool(name: "saved_filter_show",
              description: "One filter by id, with its conditions and counts.",
@@ -365,23 +322,17 @@ final class MCPServer {
                 "id": ["type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$", "description": "Lowercase letters, digits and hyphens."],
                 "name": ["type": "string", "minLength": 1],
                 "filter": filterSchema,
-                "groupBy": groupBySchema,
                 "showsAsTab": ["type": "boolean", "default": true],
-                "starredOnTop": starredOnTopSchema,
-                "groupOrder": groupOrderSchema,
                 "position": ["type": "integer", "minimum": 1],
              ] as [String: Any]], readOnly: false),
         Tool(name: "saved_filter_change",
-             description: "Change a saved filter's name, id, filter, grouping, Starred on Top, order of title rows, or whether it is a tab. Only the fields given change. Everything (id everything) takes only groupBy, starredOnTop and groupOrder.",
+             description: "Change a saved filter's name, id, filter, or whether it is a tab. Only the fields given change. Everything (id everything) is built in and cannot change.",
              inputSchema: ["type": "object", "required": ["id"], "properties": [
                 "id": ["type": "string", "description": "The filter to change."],
                 "newId": ["type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"],
                 "name": ["type": "string", "minLength": 1],
                 "filter": filterSchema,
-                "groupBy": groupBySchema,
                 "showsAsTab": ["type": "boolean"],
-                "starredOnTop": starredOnTopSchema,
-                "groupOrder": groupOrderSchema,
              ] as [String: Any]], readOnly: false),
         Tool(name: "saved_filter_move",
              description: "Move a saved filter to a position: 1 is first after Everything. Returns the new order.",

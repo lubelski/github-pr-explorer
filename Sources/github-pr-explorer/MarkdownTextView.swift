@@ -12,7 +12,6 @@ import SwiftUI
 /// text at the width it is offered and never scrolls on its own.
 struct MarkdownTextView: NSViewRepresentable {
     let document: MarkdownDocument
-    @Environment(\.previewMarkdownSelection) private var previewSelection
 
     func makeNSView(context: Context) -> MarkdownNSTextView {
         let view = MarkdownNSTextView(usingTextLayoutManager: false)
@@ -34,7 +33,6 @@ struct MarkdownTextView: NSViewRepresentable {
 
     func updateNSView(_ view: MarkdownNSTextView, context: Context) {
         view.show(document, width: view.builtWidth ?? max(view.bounds.width, 1))
-        if previewSelection != .none { view.applyPreviewSelection(previewSelection) }
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView view: MarkdownNSTextView, context: Context) -> CGSize? {
@@ -53,7 +51,6 @@ struct MarkdownTextView: NSViewRepresentable {
 final class MarkdownNSTextView: NSTextView {
     private var document: MarkdownDocument?
     private(set) var builtWidth: CGFloat?
-    private var appliedPreview = false
 
     /// Builds the text again when the body changes, or when the width changes and a table's
     /// column widths depend on it. A selection is kept as far as the new text allows.
@@ -99,44 +96,6 @@ final class MarkdownNSTextView: NSTextView {
         }
         return out
     }
-
-    /// For renders only: selects part or all of the text, and prints what Copy would give,
-    /// written to a private pasteboard, never the one the person uses.
-    func applyPreviewSelection(_ selection: MarkdownPreviewSelection) {
-        guard !appliedPreview, let document else { return }
-        appliedPreview = true
-        let string = self.string as NSString
-        switch selection {
-        case .none: return
-        case .all: selectAll(nil)
-        case .spanning:
-            let start = string.range(of: "column menu moved").location
-            let end = NSMaxRange(string.range(of: "Scroll the table"))
-            guard start != NSNotFound, end != NSNotFound, end > start else { return }
-            setSelectedRange(NSRange(location: start, length: end - start))
-        }
-        let pasteboard = NSPasteboard(name: NSPasteboard.Name("github-pr-explorer.render-copy-check"))
-        pasteboard.clearContents()
-        // The types Copy writes.
-        _ = writeSelection(to: pasteboard, types: writablePasteboardTypes)
-        let rich = pasteboard.data(forType: .rtf).flatMap { NSAttributedString(rtf: $0, documentAttributes: nil) }
-        let copied = pasteboard.string(forType: .string) ?? ""
-        pasteboard.releaseGlobally()
-        if selection == .all {
-            print("description copy check: Select All then Copy \(copied == document.plainText ? "matches" : "DOES NOT MATCH") MarkdownDocument.plainText")
-        }
-        print("description copy check, \(selection): rich text \(rich?.string == copied ? "has the same text" : "DIFFERS")")
-        print("description copy check, \(selection):\n\(copied)\n-- end of copied text")
-    }
-}
-
-/// A selection a render draws in the Description, to show it spanning blocks.
-enum MarkdownPreviewSelection: String, Sendable {
-    case none, spanning, all
-}
-
-extension EnvironmentValues {
-    @Entry var previewMarkdownSelection = MarkdownPreviewSelection.none
 }
 
 /// Turns a `MarkdownDocument` into the attributed string the text view draws. It matches the

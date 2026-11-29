@@ -242,17 +242,6 @@ public struct Shorthands: Sendable, Hashable {
         return DisplayName(text: short, fullName: handle, isShortened: true)
     }
 
-    /// An Activity line split into the actor's name, drawn bold, and the rest. A summary that
-    /// starts with the actor's display name or login takes the actor's shorthand there. The
-    /// rest of the summary is left as it is.
-    public func activityLine(_ event: TimelineEvent) -> (actor: DisplayName?, rest: String) {
-        let names = [event.actor.displayName, event.actor.login]
-        guard let written = names.first(where: { event.summary.hasPrefix($0 + " ") }) else { return (nil, event.summary) }
-        let rest = String(event.summary.dropFirst(written.count))
-        guard let short = shorthand(.person, for: event.actor.login) else { return (DisplayName(written), rest) }
-        return (DisplayName(text: short, fullName: Self.fullName(of: event.actor), isShortened: true), rest)
-    }
-
     /// "Ada Park, @ada-park", or "@ci-bot" when the display name is the login.
     static func fullName(of person: Person) -> String {
         person.displayName == person.login ? person.handle : "\(person.displayName), \(person.handle)"

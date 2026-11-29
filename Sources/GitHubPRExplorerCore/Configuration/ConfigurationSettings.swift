@@ -13,11 +13,8 @@ public struct ConfigurationSettings: Codable, Sendable, Hashable {
     public var formatVersion: Int
     /// Light, dark, or whatever the system uses.
     public var appearance: Appearance
-    /// The layout every pull request page opens with. The layout menu in the window changes
-    /// the layout of the open window only.
+    /// The layout marked Default in Settings, Layouts.
     public var defaultLayout: String
-    /// Whether Activity starts with bot events folded into one row.
-    public var hidesBotEventsInActivity: Bool
     /// Whether a release build checks for, downloads and installs updates without asking.
     /// A build with no update feed ignores it.
     public var updatesAutomatically: Bool
@@ -35,14 +32,13 @@ public struct ConfigurationSettings: Codable, Sendable, Hashable {
     public static let syncIntervalRange = 60...3600
 
     public init(formatVersion: Int = currentFormatVersion, appearance: Appearance = .system,
-                defaultLayout: String = LayoutLibrary.fallbackID, hidesBotEventsInActivity: Bool = true,
+                defaultLayout: String = LayoutLibrary.fallbackID,
                 updatesAutomatically: Bool = true, experiments: [String: Bool] = [:],
                 pullRequestSource: PullRequestSource = .mock, syncIntervalSeconds: Int = 300,
                 watchedRepositories: [String] = []) {
         self.formatVersion = formatVersion
         self.appearance = appearance
         self.defaultLayout = defaultLayout
-        self.hidesBotEventsInActivity = hidesBotEventsInActivity
         self.updatesAutomatically = updatesAutomatically
         self.experiments = experiments
         self.pullRequestSource = pullRequestSource
@@ -59,11 +55,17 @@ public struct ConfigurationSettings: Codable, Sendable, Hashable {
     public static let defaults = ConfigurationSettings()
 
     /// The keys a settings file may hold, for the unknown-key check and `config set`.
-    public static let keys = ["formatVersion", "appearance", "defaultLayout", "hidesBotEventsInActivity", "updatesAutomatically", "experiments",
+    public static let keys = ["formatVersion", "appearance", "defaultLayout", "updatesAutomatically", "experiments",
                               "pullRequestSource", "syncIntervalSeconds", "watchedRepositories"]
 
+    /// Keys of settings that have gone. A file written while one was a setting may still hold
+    /// it, so it is read without a problem and ignored: the next write leaves it out.
+    /// `hidesBotEventsInActivity` folded bot events in the page's Activity block, which went
+    /// with the old window on 2026-11-29.
+    public static let retiredKeys: Set<String> = ["hidesBotEventsInActivity"]
+
     enum CodingKeys: String, CodingKey {
-        case formatVersion, appearance, defaultLayout, hidesBotEventsInActivity, updatesAutomatically, experiments
+        case formatVersion, appearance, defaultLayout, updatesAutomatically, experiments
         case pullRequestSource, syncIntervalSeconds, watchedRepositories
     }
 
@@ -73,8 +75,6 @@ public struct ConfigurationSettings: Codable, Sendable, Hashable {
         formatVersion = try container.decode(Int.self, forKey: .formatVersion)
         appearance = try container.decodeIfPresent(Appearance.self, forKey: .appearance) ?? defaults.appearance
         defaultLayout = try container.decodeIfPresent(String.self, forKey: .defaultLayout) ?? defaults.defaultLayout
-        hidesBotEventsInActivity = try container.decodeIfPresent(Bool.self, forKey: .hidesBotEventsInActivity)
-            ?? defaults.hidesBotEventsInActivity
         updatesAutomatically = try container.decodeIfPresent(Bool.self, forKey: .updatesAutomatically)
             ?? defaults.updatesAutomatically
         experiments = try container.decodeIfPresent([String: Bool].self, forKey: .experiments) ?? defaults.experiments

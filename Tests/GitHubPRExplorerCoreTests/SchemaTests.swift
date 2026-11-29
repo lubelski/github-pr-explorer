@@ -23,9 +23,15 @@ import Testing
     @Test func settingsSchemaNamesMatchTheType() throws {
         let schema = try Self.schema("settings.schema.json")
         let properties = try #require(schema["properties"] as? [String: [String: Any]])
-        #expect(Set(properties.keys) == Set(ConfigurationSettings.keys + ["$schema"]))
+        let retired = ConfigurationSettings.retiredKeys
+        #expect(Set(properties.keys) == Set(ConfigurationSettings.keys + ["$schema"]).union(retired))
         guard case .object(let shape) = JSONKeyCheck.settingsShape else { Issue.record("not an object"); return }
-        #expect(Set(shape.keys) == Set(ConfigurationSettings.keys))
+        #expect(Set(shape.keys) == Set(ConfigurationSettings.keys).union(retired))
+        // A retired key is described as such, and takes anything.
+        for key in retired {
+            #expect((properties[key]?["description"] as? String)?.hasPrefix("Retired.") == true, "\(key)")
+            #expect(properties[key]?["type"] == nil, "\(key)")
+        }
         #expect(properties["appearance"]?["enum"] as? [String] == Appearance.allCases.map(\.rawValue))
         let experimentNames = (properties["experiments"]?["propertyNames"] as? [String: Any])?["enum"] as? [String]
         #expect(experimentNames == Experiment.allCases.map(\.key))
@@ -38,7 +44,6 @@ import Testing
         let defaults = try #require(try Self.json(ConfigurationSettings.defaults.encoded()) as? [String: Any])
         #expect(properties["appearance"]?["default"] as? String == defaults["appearance"] as? String)
         #expect(properties["defaultLayout"]?["default"] as? String == defaults["defaultLayout"] as? String)
-        #expect(properties["hidesBotEventsInActivity"]?["default"] as? Bool == defaults["hidesBotEventsInActivity"] as? Bool)
         #expect(properties["updatesAutomatically"]?["default"] as? Bool == defaults["updatesAutomatically"] as? Bool)
         #expect(properties["pullRequestSource"]?["enum"] as? [String] == PullRequestSource.allCases.map(\.rawValue))
         #expect(properties["pullRequestSource"]?["default"] as? String == defaults["pullRequestSource"] as? String)
@@ -104,7 +109,6 @@ import Testing
         #"{"appearance": "dark"}"#,
         #"{"formatVersion": 1, "appearance": "purple"}"#,
         #"{"formatVersion": 1, "defaultLayuot": "tabbed"}"#,
-        #"{"formatVersion": 1, "hidesBotEventsInActivity": "yes"}"#,
         #"{"formatVersion": 1, "experiments": {"warpDrive": true}}"#,
         #"{"formatVersion": 1, "defaultLayout": ""}"#,
         #"{"formatVersion": 1, "pullRequestSource": "gitlab"}"#,
@@ -130,6 +134,10 @@ import Testing
         let partial = #"{"$schema": "../schemas/settings.schema.json", "formatVersion": 1, "defaultLayout": "tabbed"}"#
         #expect(settingsSchema.validate(try Self.json(Data(partial.utf8))).isEmpty)
         #expect(try ConfigurationSettings.decode(Data(partial.utf8)).defaultLayout == "tabbed")
+        // A file with a retired key passes both, and the key is ignored.
+        let old = #"{"formatVersion": 1, "hidesBotEventsInActivity": false}"#
+        #expect(settingsSchema.validate(try Self.json(Data(old.utf8))).isEmpty)
+        #expect(try ConfigurationSettings.decode(Data(old.utf8)) == .defaults)
     }
 }
 
@@ -163,8 +171,14 @@ extension SchemaTests {
                 #expect(valuesText.contains(value), "\(field.rawValue) \(value) is not described")
             }
         }
-        let groupBy = try #require((definitions["savedFilter"]?["properties"] as? [String: [String: Any]])?["groupBy"])
-        #expect(groupBy["maxItems"] as? Int == SavedFilter.maximumGroupingLevels)
+        // A retired key is described as such, and takes anything.
+        let savedProperties = try #require(definitions["savedFilter"]?["properties"] as? [String: [String: Any]])
+        let topProperties = try #require(schema["properties"] as? [String: [String: Any]])
+        for (key, property) in SavedFilter.retiredKeys.map({ ($0, savedProperties[$0]) })
+            + SavedFilterFile.retiredKeys.map({ ($0, topProperties[$0]) }) {
+            #expect((property?["description"] as? String)?.hasPrefix("Retired.") == true, "\(key)")
+            #expect(property?["type"] == nil && property?["$ref"] == nil, "\(key)")
+        }
         #expect(schema["properties"].flatMap { ($0 as? [String: [String: Any]])?["formatVersion"]?["enum"] as? [Int] } == [SavedFilterFile.currentFormatVersion])
 
         for (name, definition) in [("file", schema)] + definitions.map({ ($0.key, $0.value) }) {
@@ -181,7 +195,6 @@ extension SchemaTests {
         #"{"formatVersion": 1, "savedFilters": [{"id": "a", "name": "", "filter": {"sets": []}}]}"#,
         #"{"formatVersion": 1, "savedFilters": [{"id": "a", "name": "A"}]}"#,
         #"{"formatVersion": 1, "savedFilters": [{"id": "a", "name": "A", "filter": {"sets": []}, "colour": "red"}]}"#,
-        #"{"formatVersion": 1, "savedFilters": [{"id": "a", "name": "A", "filter": {"sets": []}, "groupBy": ["a", "b", "c"]}]}"#,
         #"{"formatVersion": 1, "savedFilters": [{"id": "a", "name": "A", "filter": {"sets": [{"conditions": [{"field": "label", "values": ["x"]}]}]}}]}"#,
         #"{"formatVersion": 1, "savedFilters": [{"id": "a", "name": "A", "filter": {"sets": [{"conditions": [{"field": "status", "operator": "isn't", "values": ["blocked"]}]}]}}]}"#,
         #"{"formatVersion": 1, "savedFilters": [{"id": "a", "name": "A", "filter": {"sets": [{"conditions": [{"field": "status", "values": []}]}]}}]}"#,
@@ -199,6 +212,10 @@ extension SchemaTests {
         let minimal = #"{"$schema": "../schemas/saved-filters.schema.json", "formatVersion": 1, "savedFilters": [{"id": "a", "name": "A", "filter": {"sets": [{"conditions": [{"field": "author", "values": ["@me"]}]}]}}]}"#
         #expect(validator.validate(try Self.json(Data(minimal.utf8))).isEmpty)
         #expect(try SavedFilterFile.decode(Data(minimal.utf8)).savedFilters[0].filter == SavedFilter.mine.filter)
+        // A file with the retired keys passes both.
+        let old = #"{"formatVersion": 1, "everything": {"starredOnTop": true}, "savedFilters": [{"id": "a", "name": "A", "filter": {"sets": []}, "groupBy": ["a", "b", "c"], "starredOnTop": true, "groupOrder": {"repository": ["acme/api"]}}]}"#
+        #expect(validator.validate(try Self.json(Data(old.utf8))).isEmpty)
+        #expect(try SavedFilterFile.decode(Data(old.utf8)).savedFilters.map(\.id) == ["a"])
     }
 }
 

@@ -28,7 +28,7 @@ let blockedInAPIFilter = #"{"sets": [{"conditions": [{"field": "status", "values
     }
 
     @Test func addEvaluateMoveChangeRemove() throws {
-        var result = run("filters", "add", "blocked-in-api", "--name", "Blocked in api", "--filter", blockedInAPIFilter, "--group-by", "author", "--hidden")
+        var result = run("filters", "add", "blocked-in-api", "--name", "Blocked in api", "--filter", blockedInAPIFilter, "--hidden")
         #expect(result.exitCode == 0, "\(result.errorOutput)")
         #expect(result.output == "Added the saved filter Blocked in api: Merge conflicts or check failed and in acme/api.\n")
 
@@ -43,13 +43,17 @@ let blockedInAPIFilter = #"{"sets": [{"conditions": [{"field": "status", "values
         result = run("filters", "move", "blocked-in-api", "1")
         #expect(result.output == "The order is now: Everything, Blocked in api, Needs my review, Mine.\n")
 
-        result = run("filters", "change", "blocked-in-api", "--tab", "true", "--group-by", "", "--name", "API blocked")
+        result = run("filters", "change", "blocked-in-api", "--tab", "true", "--name", "API blocked")
         #expect(result.exitCode == 0, "\(result.errorOutput)")
-        #expect(result.output == "Saved filter Blocked in api: renamed it API blocked, turned off its grouping, showed it as a tab.\n")
+        #expect(result.output == "Saved filter Blocked in api: renamed it API blocked, showed it as a tab.\n")
+
+        // The grouping options went with the list's grouping.
+        result = run("filters", "change", "blocked-in-api", "--group-by", "author")
+        #expect(result.exitCode == 2)
 
         result = run("filters", "show", "blocked-in-api", "--json")
         let shown = try JSONDecoder().decode(ControlCommand.SavedFilterReport.self, from: Data(result.output.utf8))
-        #expect(shown.name == "API blocked" && shown.showsAsTab && shown.groupBy.isEmpty && shown.position == 1)
+        #expect(shown.name == "API blocked" && shown.showsAsTab && shown.position == 1)
 
         result = run("filters", "remove", "blocked-in-api")
         #expect(result.exitCode == 0)
@@ -150,10 +154,10 @@ let blockedInAPIFilter = #"{"sets": [{"conditions": [{"field": "status", "values
         #expect(report.matches.count == 1 && report.truncated)
 
         answer = try call(server, "saved_filter_add", ["id": "blocked-in-api", "name": "Blocked in api", "filter": filter,
-                                                       "groupBy": ["organization", "repository"], "position": 1])
+                                                       "position": 1])
         #expect(!answer.isError, "\(answer.text)")
         let added = try JSONDecoder().decode(ControlCommand.SavedFilterReport.self, from: Data(answer.text.utf8))
-        #expect(added.position == 1 && added.groupBy == ["organization", "repository"] && added.counts?.matching == report.counts.matching)
+        #expect(added.position == 1 && added.counts?.matching == report.counts.matching)
 
         answer = try call(server, "saved_filter_change", ["id": "mine", "showsAsTab": false])
         #expect(!answer.isError, "\(answer.text)")

@@ -9,8 +9,7 @@ import Testing
     var blockedInAPI: SavedFilter {
         SavedFilter(id: "blocked-in-api", name: "Blocked in api",
                     filter: PullRequestFilter([FilterCondition(field: .status, values: ["mergeConflicts", "checkFailed"]),
-                                               FilterCondition(field: .repository, values: ["acme/api"])]),
-                    groupBy: ["author"])
+                                               FilterCondition(field: .repository, values: ["acme/api"])]))
     }
 
     @Test func aNewFolderStartsWithEverythingAndTodaysViews() throws {
@@ -47,10 +46,9 @@ import Testing
         try store.changeSavedFilter(id: "mine", author: .settingsWindow) {
             $0.name = "My pull requests"
             $0.showsAsTab = false
-            $0.groupBy = ["organization", "repository"]
         }
         let mine = try #require(store.snapshot.filter(id: "mine"))
-        #expect(mine.name == "My pull requests" && !mine.showsAsTab && mine.groupBy == ["organization", "repository"])
+        #expect(mine.name == "My pull requests" && !mine.showsAsTab)
 
         try store.removeSavedFilter(id: "needs-my-review", author: .mcp)
         #expect(store.snapshot.savedFilters.map(\.id) == ["blocked-in-api", "mine"])
@@ -58,7 +56,7 @@ import Testing
         let versions = try config.versions()
         #expect(versions.map(\.summary).prefix(4) == [
             "Removed the saved filter Needs my review",
-            "Saved filter Mine: renamed it My pull requests, grouped it by organization, then repository, took it off the tab bar",
+            "Saved filter Mine: renamed it My pull requests, took it off the tab bar",
             "Moved the saved filter Blocked in api to position 1",
             "Added the saved filter Blocked in api",
         ])
@@ -84,7 +82,6 @@ import Testing
         try store.addSavedFilter(blockedInAPI, author: .commandLine)
         #expect(throws: ConfigurationError.self) { try store.addSavedFilter(blockedInAPI, author: .commandLine) }
         #expect(throws: ConfigurationError.self) { try store.changeSavedFilter(id: "mine", author: .commandLine) { $0.id = "blocked-in-api" } }
-        #expect(throws: ConfigurationError.self) { try store.changeSavedFilter(id: "mine", author: .commandLine) { $0.groupBy = ["a", "b", "c"] } }
         #expect(throws: ConfigurationError.self) { try store.changeSavedFilter(id: "mine", author: .commandLine) { $0.name = " " } }
         #expect(throws: ConfigurationError.self) { try store.changeSavedFilter(id: "mine", author: .commandLine) { $0.id = "Not OK" } }
         #expect(throws: ConfigurationError.self) { try store.moveSavedFilter(id: "mine", to: 9, author: .commandLine) }
@@ -133,8 +130,6 @@ import Testing
         (#"{"formatVersion": 1, "savedFilters": [{"id": "a", "name": "A", "filter": {"sets": []}, "colour": "red"}]}"#, "savedFilters[0].colour"),
         (#"{"formatVersion": 1, "savedFilters": [{"id": "a", "name": "A", "filter": {"sets": []}}, {"id": "a", "name": "B", "filter": {"sets": []}}]}"#, "savedFilters[1].id"),
         (#"{"formatVersion": 1, "savedFilters": [{"id": "everything", "name": "A", "filter": {"sets": []}}]}"#, "savedFilters[0].id"),
-        (#"{"formatVersion": 1, "savedFilters": [{"id": "a", "name": "A", "filter": {"sets": []}, "groupBy": ["repository", "repository"]}]}"#, "savedFilters[0].groupBy[1]"),
-        (#"{"formatVersion": 1, "savedFilters": [{"id": "a", "name": "A", "filter": {"sets": []}, "groupBy": ["none"]}]}"#, "savedFilters[0].groupBy[0]"),
         (#"{"formatVersion": 1, "savedFilters": [{"id": "a", "name": "A"}]}"#, "savedFilters[0].filter"),
     ])
     func badFilesNameWhere(text: String, path: String) {
@@ -145,13 +140,33 @@ import Testing
         }
     }
 
-    @Test func groupByAndShowsAsTabMayBeLeftOut() throws {
+    @Test func showsAsTabMayBeLeftOut() throws {
         let text = #"{"formatVersion": 1, "savedFilters": [{"id": "a", "name": "A", "filter": {"sets": []}}]}"#
         let file = try SavedFilterFile.decode(Data(text.utf8))
-        #expect(file.savedFilters[0].groupBy.isEmpty)
         #expect(file.savedFilters[0].showsAsTab)
-        // A grouping this file does not know yet, such as one the window adds later, is kept.
-        let later = #"{"formatVersion": 1, "savedFilters": [{"id": "a", "name": "A", "filter": {"sets": []}, "groupBy": ["organization", "repository"]}]}"#
-        #expect(try SavedFilterFile.decode(Data(later.utf8)).savedFilters[0].groupBy == ["organization", "repository"])
+    }
+
+    /// A file from when the list had a grouping and an order of its own still loads, with no
+    /// problem: `groupBy`, `starredOnTop` and `groupOrder` on a filter, and `everything`, are
+    /// read and ignored, whatever they hold, and the next write leaves them out.
+    @Test func aFileWithTheOldGroupingKeysStillLoads() throws {
+        let old = #"""
+            {"formatVersion": 1,
+             "everything": {"groupBy": ["organization", "repository"], "starredOnTop": true, "groupOrder": {"organization": ["globex", "acme"]}},
+             "savedFilters": [{"id": "a", "name": "A", "filter": {"sets": []}, "groupBy": ["author", "nonsense", "third"],
+                               "showsAsTab": false, "starredOnTop": true, "groupOrder": {"repository": ["acme/web"]}}]}
+            """#
+        let file = try SavedFilterFile.decode(Data(old.utf8))
+        #expect(file.savedFilters == [SavedFilter(id: "a", name: "A", filter: PullRequestFilter(sets: []), showsAsTab: false)])
+        let written = try #require(String(data: try file.encoded(), encoding: .utf8))
+        for key in SavedFilter.retiredKeys.union(SavedFilterFile.retiredKeys) { #expect(!written.contains(key)) }
+
+        try config.write(old, to: "saved-filters.json")
+        let snapshot = config.store.reload()
+        #expect(snapshot.problems.isEmpty)
+        #expect(snapshot.savedFilters.map(\.id) == ["a"])
+        // A key that never was one is still refused.
+        badFilesNameWhere(text: #"{"formatVersion": 1, "savedFilters": [{"id": "a", "name": "A", "filter": {"sets": []}, "grupBy": []}]}"#,
+                          path: "savedFilters[0].grupBy")
     }
 }

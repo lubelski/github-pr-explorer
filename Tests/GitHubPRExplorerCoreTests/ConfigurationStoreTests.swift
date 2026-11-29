@@ -78,7 +78,7 @@ let myLayout = """
         let snapshot = config.store.reload(committingAs: .editedOnDisk)
         #expect(snapshot.settings.defaultLayout == "tabbed")
         #expect(snapshot.settings.appearance == .dark)
-        #expect(snapshot.settings.hidesBotEventsInActivity, "a key left out takes its default")
+        #expect(snapshot.settings.updatesAutomatically, "a key left out takes its default")
         #expect(snapshot.defaultLayout.id == "tabbed")
         let latest = try #require(try config.versions().first)
         #expect(latest.summary == "Changed settings.json")
@@ -102,6 +102,12 @@ let myLayout = """
         #expect(problem.problem.contains("not valid JSON"))
         #expect(problem.description.contains("The last version that worked is still in use."))
         #expect(try config.versions().count == 2, "a refused file is not committed")
+
+        // A key that was a setting once is read and ignored, so an old file still loads.
+        try config.write(#"{"formatVersion": 1, "defaultLayout": "tabbed", "hidesBotEventsInActivity": false}"#, to: "settings.json")
+        snapshot = config.store.reload(committingAs: .editedOnDisk)
+        #expect(!snapshot.problems.contains { $0.file == "settings.json" }, "\(snapshot.problems)")
+        #expect(snapshot.settings == ConfigurationSettings(defaultLayout: "tabbed"))
 
         // A misspelled key is refused too, with where it is.
         try config.write(#"{"formatVersion": 1, "defaultLayuot": "decision-first"}"#, to: "settings.json")
@@ -225,10 +231,10 @@ let myLayout = """
         try config.store.prepare(author: .app)
         // Two changes through the store, one straight after the other: two versions.
         try config.store.set(key: "appearance", value: "dark", author: .settingsWindow)
-        try config.store.set(key: "hidesBotEventsInActivity", value: "false", author: .settingsWindow)
+        try config.store.set(key: "updatesAutomatically", value: "false", author: .settingsWindow)
         var versions = try config.versions()
         #expect(versions.count == 3)
-        #expect(versions[0].summary == "Bot events start shown in Activity")
+        #expect(versions[0].summary == "Updates wait to be checked for by hand")
         #expect(versions[1].summary == "Set appearance to Dark")
 
         // Two files changed on disk before the app looks: both are in the next version.
@@ -325,7 +331,9 @@ let myLayout = """
         try config.store.prepare(author: .app)
         #expect(throws: ConfigurationError.self) { try config.store.set(key: "appearance", value: "purple", author: .commandLine) }
         #expect(throws: ConfigurationError.self) { try config.store.set(key: "defaultLayout", value: "nope", author: .commandLine) }
-        #expect(throws: ConfigurationError.self) { try config.store.set(key: "hidesBotEventsInActivity", value: "maybe", author: .commandLine) }
+        #expect(throws: ConfigurationError.self) { try config.store.set(key: "updatesAutomatically", value: "maybe", author: .commandLine) }
+        // A setting that has gone is not set any more.
+        #expect(throws: ConfigurationError.self) { try config.store.set(key: "hidesBotEventsInActivity", value: "false", author: .commandLine) }
         #expect(throws: ConfigurationError.self) { try config.store.set(key: "experiments.none", value: "true", author: .commandLine) }
         #expect(throws: ConfigurationError.self) { try config.store.set(key: "colour", value: "red", author: .commandLine) }
         #expect(try config.versions().count == 1)

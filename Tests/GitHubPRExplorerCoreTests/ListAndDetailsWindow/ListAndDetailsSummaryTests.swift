@@ -196,7 +196,11 @@ import Testing
         #expect(description.hasText)
         #expect(description.images.map(\.caption) == ["Before", "Image"])
         #expect(!description.blocks.contains { if case .image = $0 { true } else { false } })
-        #expect(MarkdownBlock.firstText(description.blocks) == "Moves the checkout address form to the shared field components.")
+        if case .paragraph(let text)? = description.blocks.first {
+            #expect(text == "Moves the checkout address form to the shared field components.")
+        } else {
+            Issue.record("the description starts with its first paragraph")
+        }
     }
 
     @Test func emptyDescriptionHasNoText() {

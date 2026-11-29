@@ -23,8 +23,7 @@ struct GitHubPRExplorerApp: App {
         let model = AppModel(
             index: MockWorld.standard.index,
             now: MockWorld.now,
-            library: .builtIn(),
-            windowState: .standard)
+            library: .builtIn())
         let configuration = ConfigurationModel(store: ConfigurationStore(folder: ConfigurationStore.defaultFolder))
         let updater = AppUpdater()
         let sync = SyncModel(app: model)
@@ -36,7 +35,7 @@ struct GitHubPRExplorerApp: App {
         configuration.onApply = { [weak model, weak navigator] snapshot, previous in
             model?.apply(snapshot, previous: previous)
             // The first time, what the windows before this one remembered is carried over, once.
-            if previous == nil { navigator?.carryEarlierState(liftsSheets: false) }
+            if previous == nil { navigator?.carryEarlierState() }
             // Where pull requests come from, how often to sync, and what to watch.
             sync.apply(snapshot.settings)
             AppAppearance.apply(snapshot.settings.appearance)
@@ -48,8 +47,6 @@ struct GitHubPRExplorerApp: App {
         model.savedFilterStore = configuration
         // Stars, and Watch Repository from the "starred, not watched" mark, too.
         model.starStore = configuration
-        // And a layout edited on the page.
-        model.layoutWriter = configuration
         configuration.start()
         _model = State(initialValue: model)
         _configuration = State(initialValue: configuration)
@@ -58,8 +55,7 @@ struct GitHubPRExplorerApp: App {
         _navigator = State(initialValue: navigator)
     }
 
-    /// The main window: the navigation list, the list and the details pane. The window of
-    /// stacked panes before it, `MainWindowView`, is no longer shown.
+    /// The main window: the navigation list, the list and the details pane.
     private var mainWindow: some View {
         ListAndDetailsWindowView(model: model, navigator: navigator, updater: updater,
                                  settings: SettingsPaneContext(configuration: configuration, context: settingsContext))
@@ -74,15 +70,6 @@ struct GitHubPRExplorerApp: App {
     var body: some Scene {
         Window(AppName.display, id: "main") {
             mainWindow
-                .environment(\.hidesBotEventsInActivity, model.hidesBotEventsInActivity)
-                // Set Shorthand on a row of the list writes the same file Settings does.
-                .environment(\.shorthandWriter, ShorthandWriter { [configuration] kind, target, text in
-                    if let text {
-                        configuration.setShorthand(kind, for: target, to: text, author: .mainWindow)
-                    } else {
-                        configuration.removeShorthand(kind, for: target, author: .mainWindow)
-                    }
-                })
                 // No narrower than the columns shown need.
                 .frame(minWidth: ListAndDetailsWindowView.minimumWidth(showsNavigationList: navigator.showsNavigationList),
                        minHeight: 560)
@@ -106,15 +93,10 @@ struct GitHubPRExplorerApp: App {
                 PaneStackSettingsMenuItem(navigator: navigator)
             }
             CommandGroup(after: .sidebar) {
-                // Only the flush columns can hide the navigation list.
-                if model.layoutStyle.rule.canHideNavigationList {
-                    Button(NavigationListButton.title(showing: navigator.showsNavigationList)) {
-                        navigator.toggleNavigationList()
-                    }
-                    .keyboardShortcut("s", modifiers: [.control, .command])
+                Button(NavigationListButton.title(showing: navigator.showsNavigationList)) {
+                    navigator.toggleNavigationList()
                 }
-                Divider()
-                LayoutEditMenuItems(model: model, withShortcut: true)
+                .keyboardShortcut("s", modifiers: [.control, .command])
             }
             // File, Open in New Window.
             PullRequestWindowCommands(model: model)

@@ -1,11 +1,9 @@
 import GitHubPRExplorerCore
 import SwiftUI
 
-/// Render states for stars: the tree with starred repositories, the outline star a row shows
-/// under the pointer, the "starred, not watched" mark with its popover, and Settings, Saved
-/// Filters with stars. Menus do not draw offscreen, so Star and Unstar in the right-click menus
-/// are covered by `ListRowMenuTests`. Every state uses a temporary configuration folder of its
-/// own.
+/// Render states for stars: Repositories with starred repositories, the "starred, not watched"
+/// mark with its popover, and Settings, Saved Filters with stars. Every state uses a temporary
+/// configuration folder of its own.
 @MainActor
 enum StarPreviews {
     /// A configuration with acme/api, globex/billing and two saved filters starred.
@@ -29,10 +27,6 @@ enum StarPreviews {
         configuration.onApply = { [weak app] snapshot, previous in app?.apply(snapshot, previous: previous) }
         app.apply(configuration.snapshot, previous: nil)
         app.chooseFilter(SavedFilter.everythingID)
-        app.listGrouping = ListGrouping(.organization, then: .repository)
-        // Every repository's row closed, so every repository and its star shows.
-        let tree = app.listTree
-        app.closedGroups = Set(tree.groups.flatMap { tree.groupIDs(within: $0.id) }.filter { $0.contains("|repository:") })
         configure(app)
         return app
     }
@@ -40,15 +34,10 @@ enum StarPreviews {
     static func states() -> [SettingsPreviews.State] {
         let size = CGSize(width: 1560, height: 940)
         return [
-            // The tree by organization, then repository: acme/api and globex/billing starred,
-            // with a filled star before their counts. A repository's own title row selected.
-            SettingsPreviews.State(name: "stars-tree", size: size) {
-                SavedFilterPreviews.window(app { $0.listSelection = .group("organization:acme|repository:acme/api") })
-            },
-            // The pointer over acme/web, which is not starred: an outline star.
-            SettingsPreviews.State(name: "stars-tree-hover-outline", size: size) {
-                AnyView(SavedFilterPreviews.window(app { $0.listSelection = .group("organization:acme|repository:acme/api") })
-                    .environment(\.previewHoveredGroupID, "organization:acme|repository:acme/web"))
+            // Repositories: acme/api and globex/billing starred, with a filled star before their
+            // counts.
+            SettingsPreviews.State(name: "stars-repositories", size: size) {
+                SavedFilterPreviews.window(app { _ in }, navigation: repositoriesOpen)
             },
             // Pull requests from GitHub and nothing watched: the starred repositories show the
             // eye with a slash, and acme/api's popover is open.
@@ -56,11 +45,10 @@ enum StarPreviews {
                 let model = app {
                     $0.pullRequestsComeFromGitHub = true
                     $0.watchedRepositories = ["globex/billing"]
-                    $0.listSelection = .group("organization:acme|repository:acme/api")
                 }
                 return SavedFilterPreviews.window(model, popover: StarredNotWatchedPopover(
                     repository: Repository(owner: "acme", name: "api"), watch: {}, dismiss: {}),
-                    at: notWatchedPopoverOrigin)
+                    at: notWatchedPopoverOrigin, navigation: repositoriesOpen)
             },
             // Settings, Saved Filters: a star on each row, filled on Everything and Blocked in api.
             SettingsPreviews.State(name: "settings-saved-filters-stars", size: SettingsPreviews.size) {
@@ -69,6 +57,8 @@ enum StarPreviews {
         ]
     }
 
-    /// Where the popover opens, under the mark on acme/api's title row.
-    static let notWatchedPopoverOrigin = CGPoint(x: 96, y: 178)
+    /// Repositories open in the navigation list, with nothing chosen in it.
+    static let repositoriesOpen = WindowNavigation(entries: [WindowPane.collection(.repositories).entry])
+    /// Where the popover is drawn, near acme/api's row in Repositories.
+    static let notWatchedPopoverOrigin = CGPoint(x: 400, y: 130)
 }

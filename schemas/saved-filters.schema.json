@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/lubelski/github-pr-explorer/schemas/saved-filters.schema.json",
   "title": "github-pr-explorer saved filters",
-  "description": "saved-filters.json in the configuration folder (~/Library/Application Support/github-pr-explorer/config): the saved filters, in the order Saved Filters lists them. Everything, which matches every open pull request, is built in, always first, and not among the saved filters: only its view (grouping, Starred on Top and order) can be set, under everything. A folder with no file uses the defaults, Needs my review and Mine. A file that does not validate is not applied, and the app keeps using the last version that worked. The filter object is the one filter language: a layout rule or a search that needs a filter writes the same shape.",
+  "description": "saved-filters.json in the configuration folder (~/Library/Application Support/github-pr-explorer/config): the saved filters, in the order Saved Filters lists them. Everything, which matches every open pull request, is built in, always first, not among the saved filters, and cannot be changed. A folder with no file uses the defaults, Needs my review and Mine. A file that does not validate is not applied, and the app keeps using the last version that worked. The keys groupBy, starredOnTop and groupOrder on a saved filter, and everything at the top, are retired: they are accepted and ignored, so a file written before they went still loads. The filter object is the one filter language: a layout rule or a search that needs a filter writes the same shape.",
   "type": "object",
   "required": ["formatVersion", "savedFilters"],
   "additionalProperties": false,
@@ -22,8 +22,7 @@
       "items": { "$ref": "#/$defs/savedFilter" }
     },
     "everything": {
-      "description": "Optional. Everything's view: its grouping, Starred on Top and the order of its title rows. Its name, conditions and place are built in and cannot be set. Left out: no grouping of its own, starred things not on top, no order of its own.",
-      "$ref": "#/$defs/view"
+      "description": "Retired. Everything's grouping, Starred on Top and order were kept here. The app reads it and ignores it, whatever it holds, so a file from before still loads. The next write leaves it out."
     }
   },
   "$defs": {
@@ -48,11 +47,7 @@
           "$ref": "#/$defs/filter"
         },
         "groupBy": {
-          "description": "How the list is grouped while this filter is chosen: one or two groupings, outer first, such as [\"organization\", \"repository\"]. Left out or empty: no grouping. A grouping the app does not know is treated as no grouping.",
-          "type": "array",
-          "maxItems": 2,
-          "items": { "type": "string", "pattern": "^[a-z][A-Za-z]*$" },
-          "default": []
+          "description": "Retired. The app reads it and ignores it, whatever it holds, so a file from when the list could be grouped still loads. The next write leaves it out."
         },
         "showsAsTab": {
           "description": "Kept from when the window had a row of tabs, where true showed the filter as a tab. Nothing reads it now. Default: true.",
@@ -60,42 +55,10 @@
           "default": true
         },
         "starredOnTop": {
-          "description": "True to put starred things first in the list while this filter is chosen: starred repositories first inside each organization, with a faint line before the rest, or, when the list is not grouped by repository, pull requests from starred repositories first inside each group and first in a flat list. An organization does not rise for holding a starred repository. Default: false.",
-          "type": "boolean",
-          "default": false
+          "description": "Retired. The app reads it and ignores it, whatever it holds, so a file from when the list had a Starred on Top setting still loads. The next write leaves it out."
         },
         "groupOrder": {
-          "description": "The order title rows were dragged into while this filter is chosen, one list per kind of group, not per parent: organization (names such as acme), repository (owner/name such as acme/api, applied wherever repository rows appear), author (logins), status and reviewState (their values). A group the list does not name comes after the ones it does, in the usual order. With starredOnTop, starred rows still come first. Matched ignoring case. Left out or empty: the usual order.",
-          "type": "object",
-          "propertyNames": { "pattern": "^[a-z][A-Za-z]*$" },
-          "additionalProperties": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
-          "default": {}
-        }
-      }
-    },
-    "view": {
-      "description": "How the list is arranged while a filter is chosen, apart from which pull requests it shows.",
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "groupBy": {
-          "description": "How the list is grouped while this filter is chosen: one or two groupings, outer first, such as [\"organization\", \"repository\"]. Left out or empty: no grouping. A grouping the app does not know is treated as no grouping.",
-          "type": "array",
-          "maxItems": 2,
-          "items": { "type": "string", "pattern": "^[a-z][A-Za-z]*$" },
-          "default": []
-        },
-        "starredOnTop": {
-          "description": "True to put starred things first in the list while this filter is chosen: starred repositories first inside each organization, with a faint line before the rest, or, when the list is not grouped by repository, pull requests from starred repositories first inside each group and first in a flat list. An organization does not rise for holding a starred repository. Default: false.",
-          "type": "boolean",
-          "default": false
-        },
-        "groupOrder": {
-          "description": "The order title rows were dragged into while this filter is chosen, one list per kind of group, not per parent: organization (names such as acme), repository (owner/name such as acme/api, applied wherever repository rows appear), author (logins), status and reviewState (their values). A group the list does not name comes after the ones it does, in the usual order. With starredOnTop, starred rows still come first. Matched ignoring case. Left out or empty: the usual order.",
-          "type": "object",
-          "propertyNames": { "pattern": "^[a-z][A-Za-z]*$" },
-          "additionalProperties": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
-          "default": {}
+          "description": "Retired. The app reads it and ignores it, whatever it holds, so a file from when title rows could be dragged into an order still loads. The next write leaves it out."
         }
       }
     },

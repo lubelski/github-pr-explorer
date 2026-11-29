@@ -140,14 +140,4 @@ import Testing
         #expect(SavedFilter.id(forName: "!!!", taken: []) == "filter")
         #expect(SavedFilter.isValidID(SavedFilter.id(forName: String(repeating: "word ", count: 30), taken: [])))
     }
-
-    @Test func aSavedFiltersGroupingIsTheLists() {
-        var saved = SavedFilter.mine
-        #expect(saved.grouping == nil)
-        saved.groupBy = ["organization", "repository"]
-        #expect(saved.grouping == ListGrouping(.organization, then: .repository))
-        saved.groupBy = ["unknownThing"]
-        #expect(saved.grouping == nil)
-        #expect(ListGrouping(.author, then: .status).savedFilterGroupBy == ["author", "status"])
-    }
 }

@@ -19,8 +19,7 @@ enum SavedFilterPreviews {
     static let blockedInAPI = SavedFilter(
         id: "blocked-in-api", name: "Blocked in api",
         filter: PullRequestFilter([FilterCondition(field: .status, values: ["mergeConflicts", "checkFailed"]),
-                                   FilterCondition(field: .repository, values: ["acme/api"])]),
-        groupBy: ["author"])
+                                   FilterCondition(field: .repository, values: ["acme/api"])]))
     static let agents = SavedFilter(
         id: "agent-pull-requests", name: "Agent pull requests",
         filter: PullRequestFilter([FilterCondition(field: .author, values: [MockCast.agentOne.login, MockCast.agentTwo.login])]),
@@ -28,7 +27,7 @@ enum SavedFilterPreviews {
     static let globex = SavedFilter(
         id: "globex", name: "Globex",
         filter: PullRequestFilter([FilterCondition(field: .organization, values: ["globex"])]),
-        groupBy: ["repository"], showsAsTab: false)
+        showsAsTab: false)
     static let readyToMerge = SavedFilter(
         id: "ready-to-merge", name: "Ready to merge",
         filter: PullRequestFilter([FilterCondition(field: .status, values: ["ready"]),
@@ -79,7 +78,7 @@ enum SavedFilterPreviews {
     }
 
     static func window(_ app: AppModel, navigation: WindowNavigation? = nil) -> AnyView {
-        WindowPreviews.window(app, navigation: navigation)
+        ListAndDetailsPreviews.window(app, navigation: navigation)
     }
 
     /// The window with a popover's content drawn where it opens: `at` is its top-leading
@@ -87,7 +86,7 @@ enum SavedFilterPreviews {
     static func window(_ app: AppModel, popover: some View, at origin: CGPoint,
                        second: (view: AnyView, origin: CGPoint)? = nil, navigation: WindowNavigation? = nil) -> AnyView {
         AnyView(ZStack(alignment: .topLeading) {
-            WindowPreviews.window(app, navigation: navigation)
+            ListAndDetailsPreviews.window(app, navigation: navigation)
             popover
                 .modifier(PopoverChrome())
                 .offset(x: origin.x, y: origin.y)
@@ -104,16 +103,11 @@ enum SavedFilterPreviews {
     static let filterPopoverOrigin = CGPoint(x: 300, y: 30)
     /// Where a saved filter's popover opens, beside its row in the list of saved filters.
     static func rowPopoverOrigin(_ y: CGFloat) -> CGPoint { CGPoint(x: 560, y: y) }
-    /// Where Save… on the line under the search opens its popover.
-    static let savePopoverOrigin = CGPoint(x: 330, y: 108)
     /// Saved Filters open in the navigation list, with nothing chosen in it.
     static let savedFiltersOpen = WindowNavigation(entries: [WindowPane.collection(.savedFilters).entry])
 
     static func states() -> [SettingsPreviews.State] {
         [
-            // A saved filter with a grouping: choosing it groups the list by author. It is not
-            // starred, so it is opened from Saved Filters, and the title bar names the path.
-            State(name: "filters-saved-filter-with-grouping") { window(app { $0.chooseFilter(blockedInAPI.id) }) },
             // The right-click menu on a saved filter's row in Saved Filters, drawn as a list of
             // its items.
             State(name: "filters-row-menu") {
@@ -169,17 +163,14 @@ enum SavedFilterPreviews {
             },
             // Save as Filter… asks for a name in the footer.
             State(name: "filters-popover-saving") {
-                let app = app { $0.listGrouping = ListGrouping(.organization, then: .repository) }
+                let app = app()
                 return window(app, popover: FilterPopover(model: app, draft: FilterDraft(figmaFilter), saving: true),
                               at: filterPopoverOrigin)
             },
 
-            // Applied and not saved: a dot after the list's title and a line under the search.
+            // Applied and not saved: "Filtered" after the list's title.
             State(name: "filters-applied") {
-                window(app { app in
-                    app.listGrouping = ListGrouping(.organization, then: .repository)
-                    app.applyFilter(figmaFilter)
-                })
+                window(app { $0.applyFilter(figmaFilter) })
             },
             // Applied on a saved filter's list.
             State(name: "filters-applied-on-a-saved-filter") {
@@ -199,25 +190,6 @@ enum SavedFilterPreviews {
                                                        FilterCondition(field: .status, values: ["merging"])]))
                 })
             },
-            // Save… on the line: on Everything, a name and the grouping.
-            State(name: "filters-save") {
-                let app = app { app in
-                    app.listGrouping = ListGrouping(.organization, then: .repository)
-                    app.applyFilter(figmaFilter)
-                }
-                return window(app, popover: SaveFilterPopover(model: app, filter: figmaFilter, name: "My blocked work") {},
-                              at: savePopoverOrigin)
-            },
-            // On a saved filter's list: update it, or save as new.
-            State(name: "filters-save-on-a-saved-filter") {
-                let app = app { app in
-                    app.chooseFilter(SavedFilter.mine.id)
-                    app.applyFilter(PullRequestFilter([FilterCondition(field: .author, values: [FilterValues.me]),
-                                                       FilterCondition(field: .status, values: ["mergeConflicts", "checkFailed", "changesRequested"])]))
-                }
-                return window(app, popover: SaveFilterPopover(model: app, filter: app.currentFilter) {}, at: savePopoverOrigin)
-            },
-
             // Editing a saved filter, from Edit Filter… on its row in Saved Filters.
             State(name: "filters-edit-saved-filter") {
                 let store = filterStore()
@@ -228,7 +200,6 @@ enum SavedFilterPreviews {
                         FilterConditionSet([FilterCondition(field: .status, values: ["mergeConflicts", "checkFailed"]),
                                             FilterCondition(field: .repository, values: ["acme/api"])]),
                     ])
-                    saved.groupBy = ["organization", "repository"]
                 }
                 let app = app(store) { $0.chooseFilter(SavedFilter.needsMyReview.id) }
                 return window(app, popover: SavedFilterPopover(model: app, saved: app.selectedFilter),

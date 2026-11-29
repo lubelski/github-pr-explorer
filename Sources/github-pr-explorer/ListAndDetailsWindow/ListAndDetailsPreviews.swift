@@ -67,16 +67,19 @@ enum ListAndDetailsPreviews {
             })
         }
         add("list-and-details-saved-filters", nil) { _ in WindowNavigation(entries: [WindowPane.collection(.savedFilters).entry]) }
-        add("list-and-details-settings", nil) { _ in
-            WindowNavigation(entries: [WindowPane.settings.entry, WindowPane.settingsSection(id: SettingsSection.experiments.rawValue).entry])
-        }
+        // Settings open over the window, on General, with a pull request selected behind it.
+        states.append(SettingsPreviews.State(name: "list-and-details-settings-modal", size: size) {
+            let settings = settingsContext(for: nil)
+            return SettingsPreviews.withSheet(window(example, replacing: false, opener: true, navigation: nil, settings: settings),
+                                              section: .general, settings: settings)
+        })
         return states
     }
 
     /// The window over a model of the mock world, with `pullRequest` selected in All Pull
     /// Requests. With `replacing`, the pull request takes the place of the one with its id.
     static func window(_ pullRequest: PullRequest?, replacing: Bool, opener: Bool,
-                       navigation: ((AppModel) -> WindowNavigation)?) -> AnyView {
+                       navigation: ((AppModel) -> WindowNavigation)?, settings: SettingsPaneContext? = nil) -> AnyView {
         let world = MockWorld.standard
         var pullRequests = world.pullRequests
         if replacing, let pullRequest, let index = pullRequests.firstIndex(where: { $0.id == pullRequest.id }) {
@@ -88,11 +91,9 @@ enum ListAndDetailsPreviews {
         let chain = navigation?(model)
             ?? .opening(savedFilter: SavedFilter.everythingID, selection: pullRequest?.id, stars: model.stars)
         navigator.show(chain)
-        let settings = SettingsPaneContext(
-            configuration: SettingsPreviews.model(SettingsPreviews.store()),
-            context: SettingsContext(build: .preview, world: .standard, updater: .unavailable(), sync: SettingsPreviews.previewSync(),
-                                     index: { [model] in model.index }, now: { [model] in model.now }))
-        return AnyView(ListAndDetailsWindowView(model: model, navigator: navigator, updater: .unavailable(), settings: settings)
+        let settings = settings ?? settingsContext(for: model)
+        return AnyView(ListAndDetailsWindowView(model: model, navigator: navigator, settingsPresenter: SettingsPresenter(),
+                                                updater: .unavailable(), settings: settings)
             .environment(\.pullRequestWindowOpener, opener ? PullRequestWindowOpener { _ in } : nil)
             .environment(\.historyNow, MockWorld.now))
     }
@@ -103,13 +104,30 @@ enum ListAndDetailsPreviews {
                        configuration: ConfigurationModel? = nil) -> AnyView {
         let navigator = PaneStackNavigator(model: model)
         navigator.show(navigation ?? .opening(savedFilter: model.selectedFilterID, selection: model.selection, stars: model.stars))
-        let settings = SettingsPaneContext(
-            configuration: configuration ?? SettingsPreviews.model(SettingsPreviews.store()),
-            context: SettingsContext(build: .preview, world: .standard, updater: .unavailable(), sync: SettingsPreviews.previewSync(),
-                                     index: { [model] in model.index }, now: { [model] in model.now }))
-        return AnyView(ListAndDetailsWindowView(model: model, navigator: navigator, updater: .unavailable(), settings: settings)
+        let settings = settingsContext(for: model, configuration: configuration)
+        return AnyView(ListAndDetailsWindowView(model: model, navigator: navigator, settingsPresenter: SettingsPresenter(),
+                                                updater: .unavailable(), settings: settings)
             .environment(\.pullRequestWindowOpener, PullRequestWindowOpener { _ in })
             .environment(\.historyNow, MockWorld.now))
+    }
+
+    /// What Settings is given in a render: a temporary configuration folder of its own, and the
+    /// window's index and clock, or the mock world's when there is no window model.
+    static func settingsContext(for model: AppModel?, configuration: ConfigurationModel? = nil) -> SettingsPaneContext {
+        SettingsPaneContext(
+            configuration: configuration ?? SettingsPreviews.model(SettingsPreviews.store()),
+            context: SettingsContext(build: .preview, world: .standard, updater: .unavailable(), sync: SettingsPreviews.previewSync(),
+                                     index: index(of: model), now: now(of: model)))
+    }
+
+    private static func index(of model: AppModel?) -> (@MainActor () -> any PullRequestIndex)? {
+        guard let model else { return nil }
+        return { model.index }
+    }
+
+    private static func now(of model: AppModel?) -> (@MainActor () -> Date)? {
+        guard let model else { return nil }
+        return { model.now }
     }
 
     /// A pull request given a file of every kind, so its pill and Code Change have all four.

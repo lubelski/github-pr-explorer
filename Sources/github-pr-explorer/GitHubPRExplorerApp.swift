@@ -2,8 +2,8 @@ import AppKit
 import GitHubPRExplorerCore
 import SwiftUI
 
-/// The app's main window, a navigation list, a list of pull requests and a details pane, which
-/// holds Settings too, and a window of its own for each pull request opened from it. Started
+/// The app's main window, a navigation list, a list of pull requests and a details pane, with
+/// Settings as a sheet over it, and a window of its own for each pull request opened from it. Started
 /// from `main.swift`, which handles `--render-previews` first, so a render never opens the real
 /// configuration folder.
 ///
@@ -18,6 +18,8 @@ struct GitHubPRExplorerApp: App {
     @State private var sync: SyncModel
     /// The window's stack of panes: what is open.
     @State private var navigator: PaneStackNavigator
+    /// Whether Settings is open over the window, and on which section.
+    @State private var settingsPresenter: SettingsPresenter
 
     init() {
         let model = AppModel(
@@ -27,6 +29,7 @@ struct GitHubPRExplorerApp: App {
         let updater = AppUpdater()
         let sync = SyncModel(app: model)
         let navigator = PaneStackNavigator(model: model, windowState: .standard)
+        let settingsPresenter = SettingsPresenter(windowState: .standard)
         // Opening a pull request asks the sync to fetch it sooner. It is never a fetch.
         model.onSelect = { [weak sync] id in sync?.requestSooner(id) }
         model.onSyncNow = { [weak sync] in sync?.syncNow() }
@@ -52,15 +55,16 @@ struct GitHubPRExplorerApp: App {
         _updater = State(initialValue: updater)
         _sync = State(initialValue: sync)
         _navigator = State(initialValue: navigator)
+        _settingsPresenter = State(initialValue: settingsPresenter)
     }
 
     /// The main window: the navigation list, the list and the details pane.
     private var mainWindow: some View {
-        ListAndDetailsWindowView(model: model, navigator: navigator, updater: updater,
+        ListAndDetailsWindowView(model: model, navigator: navigator, settingsPresenter: settingsPresenter, updater: updater,
                                  settings: SettingsPaneContext(configuration: configuration, context: settingsContext))
     }
 
-    /// What Settings needs besides the configuration, in its panes.
+    /// What Settings needs besides the configuration, in its sheet.
     private var settingsContext: SettingsContext {
         SettingsContext(build: .current, world: .standard, updater: updater, sync: sync,
                         index: { [model] in model.index }, now: { [model] in model.now })
@@ -87,9 +91,9 @@ struct GitHubPRExplorerApp: App {
                         .disabled(!updater.canCheck)
                 }
             }
-            // Settings… and Command-comma open Settings as panes of the window.
+            // Settings… and Command-comma open Settings over the main window.
             CommandGroup(replacing: .appSettings) {
-                PaneStackSettingsMenuItem(navigator: navigator)
+                SettingsMenuItem(presenter: settingsPresenter)
             }
             CommandGroup(after: .sidebar) {
                 Button(NavigationListButton.title(showing: navigator.showsNavigationList)) {

@@ -2,8 +2,8 @@ import AppKit
 import GitHubPRExplorerCore
 import SwiftUI
 
-/// Settings' render states, for `--render-previews`: each section as the pane of the window it
-/// is, with Settings selected in the navigation list. Each fills a temporary configuration
+/// Settings' render states, for `--render-previews`: each section in the Settings sheet, drawn
+/// over the main window. Each fills a temporary configuration
 /// folder of its own, made for the render and removed afterwards. A render never reads or writes
 /// the real folder under ~/Library, nor the preferences.
 ///
@@ -11,10 +11,9 @@ import SwiftUI
 /// that moment, so the images read the same on every run.
 @MainActor
 enum SettingsPreviews {
-    /// The window the sections are drawn in: the main window's width in its own renders
-    /// (`ListAndDetailsPreviews.size`), with the navigation list, the list of sections, and a
-    /// section.
-    nonisolated static let size = CGSize(width: settingsWidth, height: 620)
+    /// The window the sections are drawn over: the main window's width in its own renders
+    /// (`ListAndDetailsPreviews.size`), tall enough for the sheet.
+    nonisolated static let size = CGSize(width: settingsWidth, height: 740)
     nonisolated static let settingsWidth: CGFloat = 1480
 
     struct State {
@@ -102,22 +101,55 @@ enum SettingsPreviews {
 
     /// The window with Settings open on `section`, over the configuration `model` holds.
     static func window(_ model: ConfigurationModel, _ section: SettingsSection, sync: SyncModel = previewSync(),
-                       savedFilterSelection: String? = nil) -> AnyView {
+                       savedFilterSelection: String? = nil, sheetHeight: CGFloat? = nil) -> AnyView {
         let world = MockWorld.standard
         let app = AppModel(index: world.index, now: world.now, build: .preview)
         app.apply(model.snapshot, previous: nil)
         let navigator = PaneStackNavigator(model: app)
-        navigator.openSettings(section)
+        navigator.show(.opening(savedFilter: SavedFilter.everythingID, selection: nil, stars: app.stars))
         let context = SettingsContext(build: .preview, world: world, updater: .unavailable(), sync: sync,
                                       index: { [app] in app.index }, now: { [app] in app.now },
                                       savedFilterSelection: savedFilterSelection)
-        return AnyView(ListAndDetailsWindowView(model: app, navigator: navigator, updater: .unavailable(),
-                                                settings: SettingsPaneContext(configuration: model, context: context))
+        let settings = SettingsPaneContext(configuration: model, context: context)
+        let window = ListAndDetailsWindowView(model: app, navigator: navigator, settingsPresenter: SettingsPresenter(),
+                                              updater: .unavailable(), settings: settings)
+        return withSheet(AnyView(window), section: section, settings: settings, height: sheetHeight ?? drawingSheetHeight)
+    }
+
+    /// A window with Settings drawn over it on `section`. A sheet is a window of its own, which
+    /// an offscreen render cannot attach, so it is drawn in the window's content instead: at the
+    /// top, centered, with rounded corners and a shadow, as a sheet sits.
+    static func withSheet(_ window: AnyView, section: SettingsSection, settings: SettingsPaneContext,
+                          height: CGFloat = SettingsSheet.size.height) -> AnyView {
+        let presenter = SettingsPresenter(section: section)
+        presenter.isPresented = true
+        let shape = RoundedRectangle(cornerRadius: 12)
+        return AnyView(window
+            .overlay(alignment: .top) {
+                SettingsSheet(presenter: presenter, settings: settings,
+                              size: CGSize(width: SettingsSheet.size.width, height: height))
+                    .clipShape(shape)
+                    .overlay(shape.strokeBorder(Style.hairline))
+                    .shadow(color: .black.opacity(0.25), radius: 18, y: 6)
+                    .padding(.top, 6)
+            }
             .environment(\.historyNow, MockWorld.now))
     }
 
+    /// The sheet's height for the state being drawn.
+    private static var drawingSheetHeight = SettingsSheet.size.height
+
+    /// Each section's state: the sheet over the main window, the window as tall as the sheet
+    /// needs. A tall section has a taller sheet, to show the whole section.
     static func states() -> [State] {
-        sectionStates().map { State(name: $0.name, size: CGSize(width: settingsWidth, height: $0.size.height), view: $0.view) }
+        sectionStates().map { state in
+            let sheetHeight = state.size.height
+            return State(name: state.name, size: CGSize(width: settingsWidth, height: sheetHeight + 120)) {
+                drawingSheetHeight = sheetHeight
+                defer { drawingSheetHeight = SettingsSheet.size.height }
+                return state.view()
+            }
+        }
     }
 
     private static func sectionStates() -> [State] {

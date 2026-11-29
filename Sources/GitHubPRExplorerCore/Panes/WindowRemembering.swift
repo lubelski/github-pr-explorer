@@ -79,7 +79,7 @@ extension RememberedWindowState {
     /// neither did, the window opens on All Pull Requests.
     public static func carried(from earlier: EarlierWindowState, stars: Stars) -> RememberedWindowState {
         if earlier.tabbed.isEmpty && !earlier.stack.isEmpty {
-            let navigation = earlier.stack.navigation.flatMap(WindowNavigation.init(storedValue:)) ?? WindowNavigation()
+            let navigation = WindowNavigation.remembered(earlier.stack.navigation) ?? WindowNavigation()
             return RememberedWindowState(navigation: navigation)
         }
         guard !earlier.tabbed.isEmpty else {

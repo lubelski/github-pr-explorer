@@ -10,10 +10,9 @@ import Testing
         #expect(NavigationRow.favorite(.repository("acme/api")).pane == .repository(fullName: "acme/api"))
         #expect(NavigationRow.allPullRequests.pane == .savedFilter(id: SavedFilter.everythingID))
         #expect(NavigationRow.collection(.repositories).pane == .collection(.repositories))
-        #expect(NavigationRow.settings.pane == .settings, "Settings is a selection like any other row")
         #expect(NavigationRow.collections.map(\.id) == [
-            "allPullRequests", "collection:savedFilters", "collection:repositories", "collection:people", "settings",
-        ])
+            "allPullRequests", "collection:savedFilters", "collection:repositories", "collection:people",
+        ], "Settings is not a row: it opens over the window")
     }
 
     /// The fixed rows come first and the favorites after them, so the fixed rows start at the
@@ -34,15 +33,16 @@ import Testing
     @Test func entriesReadBack() {
         let panes: [WindowPane] = [
             .collection(.people), .savedFilter(id: "everything"), .repository(fullName: "globex/billing"),
-            .author(login: "ada-park"), .pullRequest(id: "PR_kwDO_1"), .settings, .settingsSection(id: "layouts"),
+            .author(login: "ada-park"), .pullRequest(id: "PR_kwDO_1"),
         ]
         for pane in panes { #expect(WindowPane(entry: pane.entry) == pane) }
         #expect(WindowPane(entry: "collection:home") == nil)
         #expect(WindowPane(entry: "file:auth/session.ts") == nil, "the page's own panes are not window panes")
         #expect(WindowPane(entry: "filter:") == nil)
         #expect(WindowPane(entry: "overview:other") == nil)
-        #expect(WindowPane(entry: "settings:other") == nil)
-        #expect(WindowPane(entry: "settingsSection:") == nil)
+        // Settings' panes, from when Settings was part of the window, read as nothing.
+        #expect(WindowPane(entry: "settings:sections") == nil)
+        #expect(WindowPane(entry: "settingsSection:general") == nil)
         // The overviews the window before this one had read as nothing.
         #expect(WindowPane(entry: "overview:list") == nil)
         #expect(WindowPane(entry: "group:repository:acme/api") == nil)
@@ -88,25 +88,22 @@ import Testing
         #expect(navigation.entries.isEmpty)
     }
 
-    /// Settings is a row of the navigation list, its sections a list, and each section a pane.
-    @Test func settingsIsAChainOfSelectionsLikeAnyOther() {
-        var navigation = WindowNavigation()
-        navigation.select(.savedFilter(id: "mine"), at: 0)
-        navigation.select(.pullRequest(id: "PR_1"), at: 1)
-        navigation.select(NavigationRow.settings.pane, at: 0)
-        #expect(navigation.entries == ["settings:sections"], "selecting Settings replaces the sibling's panes")
-        navigation.select(.settingsSection(id: "general"), at: 1)
-        #expect(navigation.entries == ["settings:sections", "settingsSection:general"])
-        navigation.select(.settingsSection(id: "layouts"), at: 1)
-        #expect(navigation.entries == ["settings:sections", "settingsSection:layouts"], "another section swaps")
-        navigation.release(at: 1)
-        #expect(navigation.entries == ["settings:sections"], "releasing the list's selection closes the section")
-        navigation.release(at: 0)
-        #expect(navigation.entries.isEmpty)
-        let rows = NavigationRow.collections
-        navigation.select(.settings, at: 0)
-        #expect(NavigationRow.selected(in: rows, navigation: navigation) == .settings)
-        #expect(WindowNavigation(storedValue: navigation.storedValue) == navigation, "remembered across launches")
+    /// A window remembered with Settings open, from when Settings was panes of the window,
+    /// opens on All Pull Requests. Settings itself never opens at launch.
+    @Test func aRememberedSettingsOpensOnTheList() {
+        let everything = [WindowPane.savedFilter(id: SavedFilter.everythingID).entry]
+        let withSection = #"{"entries":["settings:sections","settingsSection:experiments"]}"#
+        #expect(WindowNavigation.remembered(withSection)?.entries == everything)
+        #expect(WindowNavigation.remembered(#"{"entries":["settings:sections"]}"#)?.entries == everything)
+        // Anything else is taken as it was.
+        let people = #"{"entries":["collection:people","author:ada-park"]}"#
+        #expect(WindowNavigation.remembered(people)?.entries == ["collection:people", "author:ada-park"])
+        #expect(WindowNavigation.remembered(#"{"entries":[]}"#)?.entries == [])
+        #expect(WindowNavigation.remembered(nil) == nil)
+        #expect(WindowNavigation.remembered("not json") == nil)
+        // The stack's window, carried over once, the same way.
+        let carried = RememberedWindowState.carried(from: EarlierWindowState(stack: .init(navigation: withSection)), stars: Stars())
+        #expect(carried.navigation.entries == everything)
     }
 
     @Test func isRememberedAndValidated() throws {

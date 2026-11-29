@@ -2,7 +2,7 @@ import AppKit
 import GitHubPRExplorerCore
 import SwiftUI
 
-/// The sections of Settings, in the order its list of sections shows them.
+/// The sections of Settings, in the order its sheet lists them.
 ///
 /// Experiments is second to last and Debugging is always last. A new section goes above
 /// Experiments, with its view in `SettingsSectionView`.
@@ -59,7 +59,7 @@ struct SettingsContext {
     var savedFilterSelection: String?
 }
 
-/// One section of Settings, as its pane in the main window shows it.
+/// One section of Settings, as its sheet shows it.
 struct SettingsSectionView: View {
     let section: SettingsSection
     let configuration: ConfigurationModel
@@ -80,8 +80,8 @@ struct SettingsSectionView: View {
     }
 }
 
-/// Opens Settings on a section, or on its list of sections when nil. Settings is panes of the
-/// main window, which sets this in its environment.
+/// Opens Settings on a section, or on the section it last showed when nil. Settings is a sheet
+/// over the main window, which sets this in its environment.
 struct OpenSettingsSectionAction {
     let open: @MainActor (SettingsSection?) -> Void
 

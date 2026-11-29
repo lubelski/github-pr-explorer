@@ -303,7 +303,6 @@ struct NavigationPane: View {
         case .collection(.savedFilters): "line.3.horizontal.decrease"
         case .collection(.repositories): "folder"
         case .collection(.people): "person.2"
-        case .settings: "gearshape"
         }
     }
 
@@ -311,7 +310,6 @@ struct NavigationPane: View {
         switch row {
         case .allPullRequests: "All Pull Requests"
         case .collection(let collection): collection.title
-        case .settings: "Settings"
         case .favorite(let star): star.target
         }
     }

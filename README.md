@@ -4,7 +4,7 @@
 
 A native macOS app for finding, reading, and deciding on GitHub pull requests without the web page.
 
-The core library, a large set of mock data, and two kinds of window are built. The main window is a navigation list of built-in lists with your favorites below them, then a list of pull requests, then the selected pull request's details, and it never shows a diff. Each row of the list shows the status with how long it has had it, and the lines changed by kind of file. A pull request opens in a window of its own, from Open in Window in its details or File, Open in New Window (Command-O): the diff on the left, grouped by folder, and the whole description on the right. Several can be open at once. Both work from the mock data with no network and no sign-in, or read real pull requests through the `gh` login. Settings is part of the main window. Approve and Comment are shown and disabled: the app reads pull requests and does not write to GitHub yet. This repository also holds the vision, the plan, and the research.
+The core library, a large set of mock data, and two kinds of window are built. The main window is a navigation list of built-in lists with your favorites below them, then a list of pull requests, then the selected pull request's details, and it never shows a diff. Each row of the list shows the status with how long it has had it, and the lines changed by kind of file. A pull request opens in a window of its own, from Open in Window in its details or File, Open in New Window (Command-O): the diff on the left, grouped by folder, and the whole description on the right. Several can be open at once. Both work from the mock data with no network and no sign-in, or read real pull requests through the `gh` login. Settings opens as a sheet over the main window, from Settings… under the cog at the right of the title bar or Command-comma. Approve and Comment are shown and disabled: the app reads pull requests and does not write to GitHub yet. This repository also holds the vision, the plan, and the research.
 
 ## The idea
 
@@ -102,7 +102,7 @@ scripts/release.sh 1.2.0            # build, sign, notarize, and publish v1.2.0 
 
 ## Configuration
 
-Everything that can be configured is a plain file in one folder, so you, an editor, or a coding agent can change it. The app's Settings (Command-comma, or Settings in the window's navigation list) writes the same files. The app watches the folder and applies a change as soon as a file is saved.
+Everything that can be configured is a plain file in one folder, so you, an editor, or a coding agent can change it. The app's Settings (Command-comma, or Settings… under the cog at the right of the title bar) writes the same files. The app watches the folder and applies a change as soon as a file is saved.
 
 The folder is:
 
@@ -185,7 +185,7 @@ From a checkout, put `swift run` in front of each command.
 | [Sources/GitHubPRExplorerCore/Configuration/](Sources/GitHubPRExplorerCore/Configuration/) | The configuration folder: settings, validation, the folder watcher, and history. |
 | [schemas/](schemas/) | The JSON Schemas for the configuration files. |
 | [Sources/GitHubPRExplorerCore/Blocks/](Sources/GitHubPRExplorerCore/Blocks/) | The description's markdown, parsed without SwiftUI. |
-| [Sources/github-pr-explorer/](Sources/github-pr-explorer/) | The app: the main window in `ListAndDetailsWindow/`, the navigation list, lists and chain of selections it moves through in `PaneStack/`, the pull request window in `PullRequestWindow/`, Settings, and the offscreen renders. |
+| [Sources/github-pr-explorer/](Sources/github-pr-explorer/) | The app: the main window in `ListAndDetailsWindow/`, the navigation list, lists and chain of selections it moves through in `PaneStack/`, the pull request window in `PullRequestWindow/`, Settings and its sheet, and the offscreen renders. |
 | [Sources/github-pr-explorer-ctl/](Sources/github-pr-explorer-ctl/) | The command line tool. |
 | [scripts/](scripts/) | `bundle.sh`, `release.sh`, `render-previews.sh`, `check-default-window-renders.sh`, `render-icon.sh`, and `check-experiment-paths.sh`, with its test in `tests/`. |
 | [Tests/GitHubPRExplorerCoreTests/](Tests/GitHubPRExplorerCoreTests/) | Tests for both, with Swift Testing. |

@@ -137,6 +137,8 @@ enum PreviewRenderer {
         return window + configured + SettingsPreviews.states() + SavedFilterPreviews.states() + RowMenuPreviews.states(model: makeModel) + StarPreviews.states()
             + ListOrderPreviews.states()
             + PaneStackPreviews.states()
+            // The `pullRequestWindow` experiment's own window.
+            + PullRequestWindowPreviews.states()
     }
 
     // MARK: States

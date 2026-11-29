@@ -72,9 +72,9 @@ Every view has a least and a greatest width (see the sixth principle), so one ru
 - For a list, "its range" on this edge runs from its least width up to the width the person set at its trailing edge, not up to the greatest a list may be. Otherwise the edge would behave differently depending on how the list was last dragged.
 - Once the pane is at its greatest width, the same tug **moves** it, and what is left on its trailing side is dead space.
 - A view with no greatest width, such as a diff, only resizes. A view with a single width, such as a thread, only moves.
-- The panes under the top pane share the room on its leading side, and their peeks "try to keep their relative proportions (pursuant to min widths)".
+- During a drag the other sheets stay where they are, by the seventh principle. Only the dragged sheet moves, until a limit catches.
 
-The same proportions hold when nobody is dragging. When a pane is added or the window narrows, the peeks under the top pane shrink together, in proportion, each no further than the floor. The floor is 48 points today. The owner: "48 is a current min but we'll probably massage that behavior over time."
+Proportion is for when the layout makes room by itself. When a pane is added or the window narrows, the peeks under the top pane shrink together and "try to keep their relative proportions (pursuant to min widths)", each no further than the floor. The owner first asked for the same proportions under a drag, and least disruption replaced that. The floor is 48 points today. The owner: "48 is a current min but we'll probably massage that behavior over time."
 
 A list's own width is set at its trailing edge, within its range. That part is the session's wording: the owner named only the driving edge.
 
@@ -176,7 +176,8 @@ The first build of the experiment, on the same day, did these. Each is supersede
 - A list with no greatest width.
 - Two rules for the driving edge, one for a pane that fills and one for a pane with a fixed width.
 - One driving edge, on the top pane only. Every sheet's own handle moves it.
-- Every sheet moving when one edge was dragged.
+- Every sheet moving when one edge was dragged. Now the others move only when a limit catches.
+- A drag that saved the place of every covered sheet, including room the layout had made. Only the dragged sheet's place is saved.
 - A navigation list with no border.
 - A separate default window, with tabs for saved filters, a list and a page with a fixed header, and no navigation list.
 

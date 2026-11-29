@@ -20,6 +20,11 @@ enum SettingsPreviews {
     struct State {
         let name: String
         var size = CGSize(width: 900, height: 620)
+        /// Lays the window out as the app's window does on its first showing: the content is
+        /// not pinned to the image's size, and once it is laid out, its least size is measured,
+        /// as a window that keeps its content's minimum size measures it. Without this the
+        /// renders never measure at another width (`MarkdownTextView`).
+        var measuresLeastSize = false
         let view: () -> AnyView
     }
 

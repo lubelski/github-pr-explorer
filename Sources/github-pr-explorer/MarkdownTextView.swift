@@ -32,17 +32,18 @@ struct MarkdownTextView: NSViewRepresentable {
     }
 
     func updateNSView(_ view: MarkdownNSTextView, context: Context) {
-        view.show(document, width: view.builtWidth ?? max(view.bounds.width, 1))
+        view.show(document, width: view.bounds.width > 0 ? view.bounds.width : (view.builtWidth ?? 1))
     }
 
+    /// Measures without touching what is drawn. SwiftUI asks for sizes at widths the view is
+    /// never given, such as the window's least width when it works out the window's minimum
+    /// size. Laying out the drawn text at such a width left it there: the view's frame did not
+    /// change afterwards, so its container never followed the frame back, and the description
+    /// stayed in a narrow column until the window was resized.
     func sizeThatFits(_ proposal: ProposedViewSize, nsView view: MarkdownNSTextView, context: Context) -> CGSize? {
         guard let proposed = proposal.width, proposed.isFinite, proposed > 0 else { return nil }
         let width = floor(proposed)
-        view.show(document, width: width)
-        guard let container = view.textContainer, let layout = view.layoutManager else { return nil }
-        container.containerSize = NSSize(width: width, height: .greatestFiniteMagnitude)
-        layout.ensureLayout(for: container)
-        return CGSize(width: width, height: ceil(layout.usedRect(for: container).height))
+        return CGSize(width: width, height: view.height(of: document, at: width))
     }
 }
 
@@ -51,12 +52,17 @@ struct MarkdownTextView: NSViewRepresentable {
 final class MarkdownNSTextView: NSTextView {
     private var document: MarkdownDocument?
     private(set) var builtWidth: CGFloat?
+    /// A text system of its own for measuring, so a measurement never lays out the drawn text.
+    private let measuring = MarkdownMeasuring()
+
+    private static func hasTable(_ document: MarkdownDocument) -> Bool {
+        document.paragraphs.contains { if case .tableCell = $0.role { true } else { false } }
+    }
 
     /// Builds the text again when the body changes, or when the width changes and a table's
     /// column widths depend on it. A selection is kept as far as the new text allows.
     func show(_ document: MarkdownDocument, width: CGFloat) {
-        let hasTable = document.paragraphs.contains { if case .tableCell = $0.role { true } else { false } }
-        if document == self.document, builtWidth == width || !hasTable { return }
+        if document == self.document, builtWidth == width || !Self.hasTable(document) { return }
         let text = MarkdownTextBuilder(width: width).build(document)
         let selection = selectedRange()
         textStorage?.setAttributedString(text)
@@ -64,6 +70,30 @@ final class MarkdownNSTextView: NSTextView {
         setSelectedRange(NSRange(location: start, length: min(selection.length, text.length - start)))
         self.document = document
         builtWidth = width
+    }
+
+    /// The height `document` takes at `width`, measured apart from the drawn text. A body with
+    /// a table is built for that width, since the table's columns depend on it.
+    func height(of document: MarkdownDocument, at width: CGFloat) -> CGFloat {
+        if self.document == nil { show(document, width: width) }
+        let text: () -> NSAttributedString = {
+            if document == self.document, self.builtWidth == width || !Self.hasTable(document), let storage = self.textStorage {
+                return NSAttributedString(attributedString: storage)
+            }
+            return MarkdownTextBuilder(width: width).build(document)
+        }
+        return measuring.height(of: document, at: width, text: text)
+    }
+
+    /// The drawn text always takes the view's own width, whatever was last measured, and a
+    /// table is built again for it.
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        guard newSize.width > 0 else { return }
+        if let document, Self.hasTable(document), builtWidth != newSize.width { show(document, width: newSize.width) }
+        if let container = textContainer, container.containerSize.width != newSize.width {
+            container.containerSize = NSSize(width: newSize.width, height: .greatestFiniteMagnitude)
+        }
     }
 
     /// Rich text and plain text. Not RTFD, which would carry the marker pictures as images.
@@ -95,6 +125,45 @@ final class MarkdownNSTextView: NSTextView {
             out.append(MarkdownTextBuilder.copy(storage, range: range))
         }
         return out
+    }
+}
+
+/// The text system `MarkdownNSTextView` measures with: its own storage, layout manager and
+/// container, set up as the view's are, and the last height it found for each width.
+@MainActor
+final class MarkdownMeasuring {
+    private let storage = NSTextStorage()
+    private let layout = NSLayoutManager()
+    private let container = NSTextContainer(size: NSSize(width: 1, height: CGFloat.greatestFiniteMagnitude))
+    private var document: MarkdownDocument?
+    private var heights: [CGFloat: CGFloat] = [:]
+    private var storedWidth: CGFloat?
+
+    init() {
+        container.lineFragmentPadding = 0
+        container.widthTracksTextView = false
+        layout.addTextContainer(container)
+        storage.addLayoutManager(layout)
+    }
+
+    /// The height of the text at `width`. `text` gives the text when it has to be laid out.
+    func height(of document: MarkdownDocument, at width: CGFloat, text: () -> NSAttributedString) -> CGFloat {
+        if document != self.document {
+            self.document = document
+            heights = [:]
+            storedWidth = nil
+        }
+        if let known = heights[width] { return known }
+        let hasTable = document.paragraphs.contains { if case .tableCell = $0.role { true } else { false } }
+        if storedWidth == nil || (hasTable && storedWidth != width) {
+            storage.setAttributedString(text())
+            storedWidth = width
+        }
+        container.containerSize = NSSize(width: width, height: .greatestFiniteMagnitude)
+        layout.ensureLayout(for: container)
+        let height = ceil(layout.usedRect(for: container).height)
+        heights[width] = height
+        return height
     }
 }
 

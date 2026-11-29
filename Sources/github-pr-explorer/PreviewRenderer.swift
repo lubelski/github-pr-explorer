@@ -52,7 +52,7 @@ enum PreviewRenderer {
             for (look, appearance) in appearances {
                 let url = folder.appending(path: "\(state.name)-\(look).png")
                 let started = Date()
-                guard let image = draw(state.view(), size: state.size, appearance: appearance),
+                guard let image = draw(state.view(), size: state.size, measuresLeastSize: state.measuresLeastSize, appearance: appearance),
                       let png = image.representation(using: .png, properties: [:])
                 else {
                     FileHandle.standardError.write(Data("Could not render \(state.name) in \(look)\n".utf8))
@@ -72,10 +72,12 @@ enum PreviewRenderer {
     }
 
     /// Draws a view in a titled window that is never ordered in, title bar included.
-    private static func draw(_ view: some View, size: CGSize, appearance: NSAppearance.Name) -> NSBitmapImageRep? {
+    private static func draw(_ view: some View, size: CGSize, measuresLeastSize: Bool = false,
+                             appearance: NSAppearance.Name) -> NSBitmapImageRep? {
         let root = view
             .environment(\.isRenderingPreview, true)
-            .frame(width: size.width, height: size.height)
+            .frame(width: measuresLeastSize ? nil : size.width, height: measuresLeastSize ? nil : size.height)
+            .frame(maxWidth: measuresLeastSize ? .infinity : nil, maxHeight: measuresLeastSize ? .infinity : nil)
         let hosting = NSHostingView(rootView: root)
         let window = NSWindow(
             contentRect: CGRect(origin: CGPoint(x: -20000, y: -20000), size: size),
@@ -87,6 +89,15 @@ enum PreviewRenderer {
         for _ in 0..<6 {
             hosting.layoutSubtreeIfNeeded()
             RunLoop.current.run(until: Date().addingTimeInterval(0.08))
+        }
+        if measuresLeastSize {
+            // What the app's window does when it works out its minimum size: the content is
+            // asked for its size with nothing proposed, so it is laid out at its least width.
+            _ = hosting.fittingSize
+            for _ in 0..<3 {
+                hosting.layoutSubtreeIfNeeded()
+                RunLoop.current.run(until: Date().addingTimeInterval(0.08))
+            }
         }
         // The frame view holds the title bar and the content, so the image is the whole window.
         guard let frame = hosting.superview else { return nil }

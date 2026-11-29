@@ -48,6 +48,15 @@ enum ListAndDetailsPreviews {
         add("list-and-details-empty-description", emptyBody)
         add("list-and-details-long-description", example.map { long($0, in: world.pullRequests) }, replacing: true)
         add("list-and-details-long-list", farDown)
+        // The window as it first shows, with the least size the app gives it: the description
+        // must still take its whole column, as it did not before it was measured apart from
+        // what it draws.
+        if let example {
+            states.append(SettingsPreviews.State(name: "list-and-details-first-layout", size: size, measuresLeastSize: true) {
+                AnyView(window(example, replacing: false, opener: true, navigation: nil)
+                    .frame(minWidth: ListAndDetailsWindowView.minimumWidth(showsNavigationList: true), minHeight: 560))
+            })
+        }
         add("list-and-details-saved-filters", nil) { _ in WindowNavigation(entries: [WindowPane.collection(.savedFilters).entry]) }
         add("list-and-details-settings", nil) { _ in
             WindowNavigation(entries: [WindowPane.settings.entry, WindowPane.settingsSection(id: SettingsSection.experiments.rawValue).entry])

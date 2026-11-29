@@ -4,7 +4,7 @@ What the main window's stack of panes is judged against. [decided.md](decided.md
 
 The owner asked for this on 2026-11-28, after using the first build of the `paneStackWindow` experiment: "lets discuss a bunch of features but then try to back out some axioms rather than make tactical fixes." The metaphor and the quoted lines are his. The principles are the session's wording of what he described, and he agreed to them the same day. The numbers are defaults, and he expects to change them.
 
-These apply to the window while the `paneStackWindow` experiment is on. They are the direction for the window, not yet the only way it draws.
+There is one window. The `paneStackWindow` experiment only decides whether its sheets may lie on one another. See "One window, with or without lifting" below.
 
 ## The metaphor: sheets of paper
 
@@ -111,6 +111,25 @@ The owner, on 2026-11-28: "I want to maybe call this the 'principle of least dis
 - **Closing puts back what opening displaced.** The owner: "say I have [A, B] panes and that fits. then [A, B, C] and now B is partially on top of A. if I close C, then in the same animation I'd like B to try to swing back to its old hooked home." What a sheet gave up to make room is given back when the room returns, in the one animation that closes the pane. Making room is never remembered as if the person had chosen it.
 - **What the person placed stays placed.** A sheet moved by hand keeps its place until it is moved again or reset.
 
+## One window, with or without lifting
+
+The owner, on 2026-11-28: "what I'd like to do is have the main view use basically the same layout and then the experiment is really just the 'unhook' behavior. so in the default view, the same panes and titlebar and whatnot, just lay themselves out like apple mail or whatever … a lot of this can get promoted beyond experiment." Asked whether the new default window should sit behind a second switch: "reuse the current experiment."
+
+So the navigation list, the lists, the page, the title bars, Settings as panes, releasing by a second click, the swap between siblings, the single line between panes, and each view's range of widths belong to the window itself. The experiment switch turns on one thing, lifting.
+
+**With the experiment off, nothing is lifted.**
+
+- The navigation list, a list and a page are three flush columns, as in Mail. Every pane is hooked, always.
+- A column shows the deepest sheet of its kind. Two lists deep, such as Repositories and then a repository, the list column shows the deeper one and its title bar is the path, where a click on an earlier part goes back to it. That part is the session's choice: the owner settled the diff, and a modal list makes no sense.
+- A fourth level is a modal. The owner chose it over replacing the page column: the diff, and a thread on it, open over the window. The cost was put to him and accepted: a modal cuts the diff off from the list and the page.
+- Title bars have no grab handle, and the title sits at the leading end. The line between two columns is dragged to resize them, each inside its range.
+- A button in the title bar hides and shows the navigation list. The owner: "we can keep/bring-back the left nav toggle trigger". The window cannot be made narrower than its columns need, and hiding the navigation list lets it go narrower.
+- This is the one place a view has to respond to the room it gets, since the layout cannot overlap. The page gives first, down to 600 points.
+
+**With the experiment on, sheets may lie on one another,** and principles 3, 4, 6 and 7 govern how. Nothing else differs.
+
+Principles 1, 2 and 5 hold either way.
+
 ## The title bar
 
 Every pane that slides has a title bar. The base does not, since it does not slide. The owner: "each sliding pane should have some kind of title bar. this should be muted … the title is left justified as we want it to have a good chance of being visible when the pane is covered."
@@ -159,6 +178,7 @@ The first build of the experiment, on the same day, did these. Each is supersede
 - One driving edge, on the top pane only. Every sheet's own handle moves it.
 - Every sheet moving when one edge was dragged.
 - A navigation list with no border.
+- A separate default window, with tabs for saved filters, a list and a page with a fixed header, and no navigation list.
 
 ## Still open
 
@@ -167,4 +187,5 @@ The first build of the experiment, on the same day, did these. Each is supersede
 - The numbers in the function that makes lower panes give way, and whether proportion is the right rule once it is felt.
 - What, if anything, dead space is for.
 - The numbers in each view's range.
-- Whether these principles replace the window as it draws with the experiment off.
+- Whether the modal for a diff holds up in use. It cuts the diff off from the list, which is why lifting exists.
+- When lifting stops being an experiment.

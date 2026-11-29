@@ -35,7 +35,7 @@ import Testing
 
     @Test func aPaneIsASelectionMadeVisible() {
         var navigation = WindowNavigation()
-        #expect(navigation.isAtBase)
+        #expect(navigation.entries.isEmpty)
         #expect(navigation.selection(at: 0) == nil, "nothing selected, nothing open")
         navigation.select(.collection(.repositories), at: 0)
         navigation.select(.repository(fullName: "acme/api"), at: 1)
@@ -70,7 +70,7 @@ import Testing
         navigation.release(at: 5)
         #expect(navigation.entries == ["collection:repositories"], "a depth above the top changes nothing")
         navigation.release(at: 0)
-        #expect(navigation.isAtBase)
+        #expect(navigation.entries.isEmpty)
     }
 
     /// Settings is a row of the navigation list, its sections a list, and each section a pane.
@@ -87,7 +87,7 @@ import Testing
         navigation.release(at: 1)
         #expect(navigation.entries == ["settings:sections"], "releasing the list's selection closes the section")
         navigation.release(at: 0)
-        #expect(navigation.isAtBase)
+        #expect(navigation.entries.isEmpty)
         let rows = NavigationRow.collections
         navigation.select(.settings, at: 0)
         #expect(NavigationRow.selected(in: rows, navigation: navigation) == .settings)
@@ -108,7 +108,7 @@ import Testing
             if case .savedFilter(let id) = pane { return id != "gone" }
             return true
         }
-        #expect(checked.isAtBase)
+        #expect(checked.entries.isEmpty)
         let depths = navigation.validated { _, depth in depth < 2 }
         #expect(depths.entries == ["filter:gone"], "each pane is checked with its depth")
     }

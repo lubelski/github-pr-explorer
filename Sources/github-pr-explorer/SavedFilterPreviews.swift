@@ -103,8 +103,6 @@ enum SavedFilterPreviews {
     static let filterPopoverOrigin = CGPoint(x: 300, y: 30)
     /// Where a saved filter's popover opens, beside its row in the list of saved filters.
     static func rowPopoverOrigin(_ y: CGFloat) -> CGPoint { CGPoint(x: 560, y: y) }
-    /// Where Save… on the line under the search opens its popover.
-    static let savePopoverOrigin = CGPoint(x: 330, y: 108)
     /// Saved Filters open in the navigation list, with nothing chosen in it.
     static let savedFiltersOpen = WindowNavigation(entries: [WindowPane.collection(.savedFilters).entry])
 
@@ -170,7 +168,7 @@ enum SavedFilterPreviews {
                               at: filterPopoverOrigin)
             },
 
-            // Applied and not saved: a dot after the list's title and a line under the search.
+            // Applied and not saved: "Filtered" after the list's title.
             State(name: "filters-applied") {
                 window(app { $0.applyFilter(figmaFilter) })
             },
@@ -192,22 +190,6 @@ enum SavedFilterPreviews {
                                                        FilterCondition(field: .status, values: ["merging"])]))
                 })
             },
-            // Save… on Everything: a name.
-            State(name: "filters-save") {
-                let app = app { $0.applyFilter(figmaFilter) }
-                return window(app, popover: SaveFilterPopover(model: app, filter: figmaFilter, name: "My blocked work") {},
-                              at: savePopoverOrigin)
-            },
-            // On a saved filter's list: update it, or save as new.
-            State(name: "filters-save-on-a-saved-filter") {
-                let app = app { app in
-                    app.chooseFilter(SavedFilter.mine.id)
-                    app.applyFilter(PullRequestFilter([FilterCondition(field: .author, values: [FilterValues.me]),
-                                                       FilterCondition(field: .status, values: ["mergeConflicts", "checkFailed", "changesRequested"])]))
-                }
-                return window(app, popover: SaveFilterPopover(model: app, filter: app.currentFilter) {}, at: savePopoverOrigin)
-            },
-
             // Editing a saved filter, from Edit Filter… on its row in Saved Filters.
             State(name: "filters-edit-saved-filter") {
                 let store = filterStore()

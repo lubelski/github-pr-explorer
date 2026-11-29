@@ -87,11 +87,6 @@ extension AppModel {
         appliedFilter = filter == selectedFilter.filter ? nil : filter
     }
 
-    /// Clear on the line under the search: back to the saved filter's own.
-    func clearAppliedFilter() {
-        appliedFilter = nil
-    }
-
     // MARK: Changing saved filters
 
     /// Whether the window can change saved filters at all.

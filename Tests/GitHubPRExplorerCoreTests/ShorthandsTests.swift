@@ -49,26 +49,7 @@ import Testing
         #expect(Self.sample.name(forLogin: "ci-bot").text == "CI")
     }
 
-    @Test func anActivityLineKeepsItsWordsAndShortensOnlyTheActor() {
-        let event = TimelineEvent(id: "e", kind: .reviewed, actor: MockCast.adaPark, occurredAt: MockWorld.now,
-                                  summary: "Ada Park approved these changes")
-        let line = Self.sample.activityLine(event)
-        #expect(line.actor?.text == "Ada")
-        #expect(line.rest == " approved these changes")
-        let before = Shorthands.none.activityLine(event)
-        #expect(before.actor?.text == "Ada Park")
-        #expect(before.rest == " approved these changes")
-    }
-
-    @Test func reviewerRowsAndThreadMarkersTakeShorthands() throws {
-        let pr = try #require(MockWorld.standard.index.pullRequest(MockWorld.workedExample))
-        let rows = ReviewerRow.rows(for: pr, viewer: MockWorld.standard.viewer, shorthands: Self.sample)
-        let ada = try #require(rows.first { $0.id == "@ada-park" })
-        #expect(ada.label.text == "Ada")
-        #expect(ada.name == "Ada Park")
-        let plain = ReviewerRow.rows(for: pr, viewer: MockWorld.standard.viewer)
-        #expect(plain.map(\.label.text) == plain.map(\.name))
-
+    @Test func threadMarkersTakeShorthands() throws {
         let marker = DiffThreadMarker(threadIDs: ["t"], firstCommenter: "Ada Park", startedBy: MockCast.adaPark)
         #expect(marker.label == "1 thread · Ada Park")
         #expect(marker.label(using: Self.sample) == "1 thread · Ada")

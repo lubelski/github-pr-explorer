@@ -154,8 +154,6 @@ public struct WindowNavigation: Sendable, Hashable, Codable {
     /// How many panes are open over the navigation list.
     public var depth: Int { entries.count }
 
-    public var isAtBase: Bool { entries.isEmpty }
-
     /// The entry at a depth: nil for the base (0) and for a depth not open.
     private func entry(at depth: Int) -> String? {
         guard depth >= 1, depth <= entries.count else { return nil }

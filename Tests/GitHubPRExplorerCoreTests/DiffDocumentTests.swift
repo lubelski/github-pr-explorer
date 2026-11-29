@@ -24,7 +24,6 @@ import Testing
         #expect(document.rows[5].oldLineNumber == 12 && document.rows[5].newLineNumber == 13)
         #expect(document.rows.map(\.marker) == [" ", " ", "−", "+", "+", " "])
         #expect(document.rows.map(\.id) == Array(0..<6))
-        #expect(document.longestLineLength == 4)
     }
 
     @Test func sideBySidePairsRemovedWithAddedAndFillsTheRest() {
@@ -56,23 +55,23 @@ import Testing
         let middleware = try #require(pr.files.first { $0.path == "auth/middleware.ts" })
         let document = DiffDocument(file: middleware, threads: pr.reviewThreads)
         let thread = try #require(pr.reviewThreads.first { $0.path == "auth/middleware.ts" })
-        let index = try #require(document.row(forThread: thread.id, mode: .inline))
+        let index = try #require(document.rows.firstIndex { $0.threads?.threadIDs.contains(thread.id) == true })
         let row = document.rows[index]
         #expect(row.newLineNumber == 112)
         #expect(row.kind == .added)
         #expect(row.threads?.label == "1 thread · Ada Park")
-        let sideIndex = try #require(document.row(forThread: thread.id, mode: .sideBySide))
+        let sideIndex = try #require(document.sideBySideRows.firstIndex { $0.right?.threads?.threadIDs.contains(thread.id) == true })
         #expect(document.sideBySideRows[sideIndex].right?.newLineNumber == 112)
 
         // Max's thread is on a removed line, by its old number.
         let login = try #require(pr.files.first { $0.path == "api/routes/login.ts" })
         let loginThread = try #require(pr.reviewThreads.first { $0.path == "api/routes/login.ts" })
         let loginDocument = DiffDocument(file: login, threads: pr.reviewThreads)
-        let loginRow = try #require(loginDocument.row(forThread: loginThread.id, mode: .inline))
+        let loginRow = try #require(loginDocument.rows.firstIndex { $0.threads?.threadIDs.contains(loginThread.id) == true })
         #expect(loginDocument.rows[loginRow].kind == .removed)
         #expect(loginDocument.rows[loginRow].oldLineNumber == 27)
         #expect(loginDocument.rows[loginRow].text == loginThread.quotedLine)
-        let loginSide = try #require(loginDocument.row(forThread: loginThread.id, mode: .sideBySide))
+        let loginSide = try #require(loginDocument.sideBySideRows.firstIndex { $0.left?.threads?.threadIDs.contains(loginThread.id) == true })
         #expect(loginDocument.sideBySideRows[loginSide].left?.oldLineNumber == 27)
         // Threads on other files mark nothing here.
         #expect(document.rows.compactMap(\.threads).count == 1)

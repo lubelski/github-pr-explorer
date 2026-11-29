@@ -110,17 +110,6 @@ public enum MarkdownBlock: Sendable, Hashable {
         return blocks
     }
 
-    /// The first paragraph's text, or the first block's text, for a small Description.
-    public static func firstText(_ blocks: [MarkdownBlock]) -> String? {
-        for block in blocks {
-            switch block {
-            case .paragraph(let text), .quote(let text): return text
-            case .heading, .rule, .summary, .image, .table, .code, .listItem: continue
-            }
-        }
-        return nil
-    }
-
     private static func headingLevel(_ line: String) -> Int? {
         let hashes = line.prefix { $0 == "#" }.count
         guard (1...6).contains(hashes), line.dropFirst(hashes).first == " " else { return nil }

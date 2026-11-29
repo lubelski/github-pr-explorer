@@ -11,11 +11,6 @@ extension Style {
     })
 }
 
-extension EnvironmentValues {
-    /// The title row a render draws as if the pointer were over it, to show the outline star.
-    @Entry var previewHoveredGroupID: String?
-}
-
 /// The star on a row: filled in a warm yellow when the thing is starred, an outline while the
 /// pointer is over a row that is not, and nothing otherwise. A click toggles it, and does not
 /// select the row or open or close it.

@@ -108,7 +108,6 @@ import Testing
         let status = Fixture.status(pr)
         #expect(status.sentence.hasSuffix("Review requested from you."))
         #expect(status.detail == "e2e-chrome")
-        #expect(status.headerDetail == "e2e-chrome · Review requested from you")
     }
 
     @Test func readyDetailSaysHowItGotThere() {
@@ -199,7 +198,6 @@ import Testing
 
         pr.state = .merged
         #expect(Fixture.status(pr).detail == "Merged")
-        #expect(Fixture.status(pr).headerDetail == "")
     }
 
     /// The detail never starts with the badge's own name.

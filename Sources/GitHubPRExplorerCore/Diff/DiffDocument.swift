@@ -110,9 +110,9 @@ public struct HunkSummary: Sendable, Hashable {
     }
 }
 
-/// One file's diff, worked out once from its patch: the rows for both modes, where each review
-/// thread sits, and the longest line, so a view can size every row the same without measuring
-/// them. Building it reads the patch once; nothing in it grows with the screen.
+/// One file's diff, worked out once from its patch: the rows for both modes, each marked with
+/// the review threads on its line. Building it reads the patch once; nothing in it grows with
+/// the screen.
 ///
 /// It is a plain value and `Sendable`, so it can be built off the main thread and cached per file.
 public struct DiffDocument: Sendable, Hashable {
@@ -138,12 +138,6 @@ public struct DiffDocument: Sendable, Hashable {
     public var body: Body
     public var rows: [DiffRow]
     public var sideBySideRows: [SideBySideRow]
-    /// The longest line's length in characters, tabs expanded.
-    public var longestLineLength: Int
-    /// The inline row each thread is on, by thread id.
-    public var inlineRowByThread: [String: Int]
-    /// The side by side row each thread is on, by thread id.
-    public var sideBySideRowByThread: [String: Int]
 
     /// A tab is drawn as this many spaces.
     public static let tabWidth = 4
@@ -158,9 +152,6 @@ public struct DiffDocument: Sendable, Hashable {
         deletions = file.deletions
         rows = []
         sideBySideRows = []
-        longestLineLength = 0
-        inlineRowByThread = [:]
-        sideBySideRowByThread = [:]
 
         if file.isBinary {
             body = .binary
@@ -206,9 +197,6 @@ public struct DiffDocument: Sendable, Hashable {
         rows.reserveCapacity(patch.hunks.reduce(0) { $0 + $1.lines.count + 1 })
         var side: [SideBySideRow] = []
         side.reserveCapacity(rows.capacity)
-        var longest = 0
-        var inlineByThread: [String: Int] = [:]
-        var sideByThread: [String: Int] = [:]
 
         for hunk in patch.hunks {
             let summary = HunkSummary(oldStart: hunk.oldStart, oldCount: hunk.oldCount,
@@ -223,9 +211,6 @@ public struct DiffDocument: Sendable, Hashable {
                 for index in 0..<max(pendingRemoved.count, pendingAdded.count) {
                     let left = index < pendingRemoved.count ? pendingRemoved[index] : nil
                     let right = index < pendingAdded.count ? pendingAdded[index] : nil
-                    for id in (left?.threads?.threadIDs ?? []) + (right?.threads?.threadIDs ?? []) {
-                        sideByThread[id] = side.count
-                    }
                     side.append(SideBySideRow(id: side.count, left: left, right: right))
                 }
                 pendingRemoved.removeAll(keepingCapacity: true)
@@ -234,7 +219,6 @@ public struct DiffDocument: Sendable, Hashable {
 
             for line in hunk.lines {
                 let text = Self.expandingTabs(line.text)
-                longest = max(longest, text.count)
                 let kind: DiffRow.Kind
                 let threadMarker: DiffThreadMarker?
                 switch line.kind {
@@ -253,9 +237,6 @@ public struct DiffDocument: Sendable, Hashable {
                 let row = DiffRow(id: rows.count, kind: kind, oldLineNumber: line.oldLineNumber,
                                   newLineNumber: line.newLineNumber, text: text,
                                   hasNoNewlineAtEnd: line.hasNoNewlineAtEnd, threads: threadMarker)
-                for id in threadMarker?.threadIDs ?? [] where inlineByThread[id] == nil {
-                    inlineByThread[id] = row.id
-                }
                 rows.append(row)
 
                 switch kind {
@@ -267,7 +248,6 @@ public struct DiffDocument: Sendable, Hashable {
                     pendingAdded.append(row)
                 case .context, .hunkHeader:
                     flushPairs()
-                    for id in threadMarker?.threadIDs ?? [] { sideByThread[id] = side.count }
                     side.append(SideBySideRow(id: side.count, left: row, right: row))
                 }
             }
@@ -276,17 +256,6 @@ public struct DiffDocument: Sendable, Hashable {
 
         self.rows = rows
         sideBySideRows = side
-        longestLineLength = longest
-        inlineRowByThread = inlineByThread
-        sideBySideRowByThread = sideByThread
-    }
-
-    /// The row a thread is on in a mode, or nil when its line is not in the patch.
-    public func row(forThread id: String, mode: DiffMode) -> Int? {
-        switch mode {
-        case .inline: inlineRowByThread[id]
-        case .sideBySide: sideBySideRowByThread[id]
-        }
     }
 
     /// How many rows a mode has.

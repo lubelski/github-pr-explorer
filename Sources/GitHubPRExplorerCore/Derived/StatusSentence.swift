@@ -85,16 +85,6 @@ public struct StatusSentence: Codable, Sendable, Hashable {
     /// The status's name, such as "Merge conflicts".
     public var badge: Badge { Badge(state) }
 
-    /// What the page header shows after the badge's name, in secondary text: the detail, then
-    /// "Review requested from you" when it is, joined by " · ". Empty for merged and closed,
-    /// whose name says it all.
-    public var headerDetail: String {
-        var parts: [String] = []
-        if state != .merged && state != .closed && !detail.isEmpty { parts.append(detail) }
-        if isReviewRequestedFromViewer { parts.append(Facts.requestedFromViewerReason.capitalizedFirst) }
-        return parts.joined(separator: " · ")
-    }
-
     /// `detail` defaults to the sentence.
     public init(state: State, symbol: Symbol, sentence: String, reasons: [String], isReviewRequestedFromViewer: Bool,
                 detail: String? = nil, detailLeadBadge: Badge? = nil) {

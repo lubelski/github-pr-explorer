@@ -12,7 +12,7 @@ One file per experiment, named for its key: `<key>.md`. Copy the headings from a
 
 - **What it tests.** The uncertainty, as a question the owner can answer after using it. An experiment that tests nothing uncertain is not an experiment.
 - **What turns on.** What a person sees with the switch on. With it off, the app is as it was.
-- **Seams.** The files outside the experiment's own folders that it may edit, in one fenced block, one path per line. `scripts/check-experiment-paths.sh <key>` reads this block. Keep it short: every line is a place where the experiment can hurt the default.
+- **Seams.** The files outside the experiment's own folders that it may edit, in one fenced block, one path per line. `scripts/check-experiment-paths.sh <key>` reads this block. A line ending in `/` allows a whole folder. An experiment with no seams still has the heading and an empty block. Keep it short: every line is a place where the experiment can hurt the default. The check reads the record on the branch it is checking, so a branch can add its own seam, and the check is only as strict as the review of that line.
 - **How it is judged.** What the owner will do with it, for how long, and what would count as it working or not.
 - **Who decides, and by when.** A date, not "later".
 - **State.** One of: planned, building, on trial, adopted, removed. With the date it last changed.

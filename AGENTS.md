@@ -78,5 +78,5 @@ The Figma file is https://www.figma.com/design/XslUM40a0h5IXEs7tXtAqZ
 Work is ticketed in Linear, in the `github-pr-explorer` project on the Mac Apps team: https://linear.app/interstellar-cafe/project/github-pr-explorer-b2c923a159c1
 
 - An issue states the problem and what done looks like, for someone with none of today's context.
-- Find the issue before starting, or file it. Name it in the pull request.
+- Find the issue before starting, or file it. The issue links to the pull request. The pull request's title and body do not name or link the issue (owner's direction, 2026-11-27), and the branch name may carry its id.
 - Linear tracks the work. `PLAN.md` and `planning/` record what is decided and what is open.

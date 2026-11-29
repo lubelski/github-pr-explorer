@@ -1,6 +1,6 @@
 # pullRequestWindow: a pull request opens in a window of its own
 
-State: planned, 2026-11-29.
+State: building, 2026-11-29. Built in its pull request, with the switch off by default. It goes on trial with the first release that carries it.
 
 Design: row D.7 in the Figma file, second and third drawings.
 
@@ -39,10 +39,21 @@ Sources/github-pr-explorer/PaneStack/StackPullRequestTree.swift
 Sources/github-pr-explorer/PreviewRenderer.swift
 # Words about it.
 README.md
-planning/experiments/README.md
 ```
 
 Every edit at a seam is behind the switch: with it off, no row responds to a double-click differently and no menu command appears.
+
+## What the build learned
+
+- The rows' clicks and keys are in `PaneStack/StackPullRequestTree.swift`, not `PullRequestList.swift`, so that is the seam. It reads one environment value, nil while the switch is off, and checks it first in the row's click and in Return.
+- A double-click is the second click of the row's own click, read from the click count of the event. No second gesture is added, so a single click is not held back while the system waits to see whether a second follows. Return opens the window only on the selected row; on a row the keys are on that is not selected, it selects it as before.
+- Opening a pull request whose window is open brings that window forward. `WindowGroup(for:)` does this by itself.
+- The windows add no menu commands, so there is no New Window item, and they are not restored at launch, so with the switch off none can appear. Whether they should come back after a relaunch is for the trial.
+- The title bar is the main window's kind, with the pull request's title and number centered in place of the app's name. It is a copy in the experiment's folder, not a change to the main window's.
+- Kinds of file are four, worked out from the path: App, Tests, Docs and Other. The drawing has Snapshots and Generated; those fall under Tests and Other.
+- The diff is one lazily drawn column of every folder's lines, so a pull request with 120 files scrolls as a small one does. Long lines are cut at the column's edge: the main window's diff scrolls a file sideways, and one column of many files has no single file to scroll.
+- Thread markers show on their lines and do nothing when clicked. Threads are not part of this window yet.
+- The mock world has no pull request with both many files and a long description with images, and adding one would change the main window's pinned renders. The large render puts one together in the experiment's own render code instead.
 
 ## How it is judged
 

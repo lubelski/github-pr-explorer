@@ -66,6 +66,7 @@ One edge drives: the leading edge of the top pane. The owner, after dragging the
 Every view has a least and a greatest width (see the sixth principle), so one rule covers every pane.
 
 - A tug on the driving edge first **resizes** the top pane, within its range.
+- For a list, "its range" on this edge runs from its least width up to the width the person set at its trailing edge, not up to the greatest a list may be. Otherwise the edge would behave differently depending on how the list was last dragged.
 - Once the pane is at its greatest width, the same tug **moves** it, and what is left on its trailing side is dead space.
 - A view with no greatest width, such as a diff, only resizes. A view with a single width, such as a thread, only moves.
 - The panes under the top pane share the room on its leading side, and their peeks "try to keep their relative proportions (pursuant to min widths)".
@@ -80,7 +81,7 @@ The app supplies defaults and floors. What the person sets is window state, reme
 
 ### 5. Nothing appears that was not chosen
 
-Empty space is allowed to be empty, with one quiet line that says what would go there.
+Empty space is allowed to be empty. It is dead space, as the sixth principle has it: nothing is drawn there, not even a line saying what would go there. An earlier version of this principle kept one quiet line, and the build of 2026-11-28 removed it.
 
 A dashboard or an overview is content, so it is something to select, and it gets its pane by the first principle. A title row's overview is the model: select the row, and the overview is its pane. An overview of a whole list, if it earns its place, is the first row of that list. The owner: "the 'empty state is a dashboard' thing is kind of a bust … the dashboards may still be interesting, but as a 'first item' of a list maybe."
 
@@ -90,6 +91,7 @@ The owner, on 2026-11-28: "the overall motif here seems to [be] experimenting wi
 
 - Every view has a width, or a range of widths, of its own. It is drawn at a width in that range and never has to cope with any other.
 - The layout does the responding. Sheets slide, cover one another down to the floor, and leave dead space. A view is never stretched to fill a window, and never drawn narrower than its least width.
+- Where the two collide, the view's least width wins and the sheet is clipped by the window's edge. Four panes deep in the smallest window, the page is drawn at its least width and runs 4 points past the edge.
 - A sheet is as wide as its view, so it has a trailing edge too. A lower sheet ends where its view ends and does not run on to the window's edge, which is what left stray lines above the sheets over it.
 - When there is room to spare, a pane sits hooked to the pane under it, at the leading side. The dead space is all on the trailing side.
 - **Dead space** is the table the sheets lie on: the window's plain background, with nothing drawn and nothing to click.

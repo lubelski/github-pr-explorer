@@ -4,10 +4,11 @@
 > The owner has not approved it yet.
 > There is no history to mine, so each line traces to something the owner said, not to merged work.
 > "Teams add their own facts and actions" and "An agent can set it up" were added the same day, from the owner's second note.
+> Revised in draft on 2026-11-29, after the owner removed the page drawn from a layout and adopted two kinds of window. The sections "Scanning and reading are two jobs", "The mechanism is general, and the defaults are ours" and "A glance tells a routine change from a risky one" are new, and replace "A page is an arrangement of blocks", "Rules choose the layout, and a rule is a filter" and "The page shows what was asked for". Each new line traces to something the owner said that day. He has not approved this revision either.
 
 PR Inspector exists so that finding, reading, and deciding on a pull request never waits on a web page.
 It serves people and teams who spend their day in GitHub pull requests.
-It owns exactly one thing: a copy of the pull requests you care about, kept current on this Mac, and a native page for each one that the team arranges for itself.
+It owns exactly one thing: a copy of the pull requests you care about, kept current on this Mac, and native windows for scanning them and reading them that a team can shape to how it works.
 
 ## The local index is what you look at
 
@@ -26,38 +27,44 @@ When it does, it says so.
 When GitHub disagrees, GitHub wins and the person is told.
 Nothing a person did is dropped silently.
 
-## A page is an arrangement of blocks
+## Scanning and reading are two jobs
 
-Every part of a pull request is a block.
-No block has a fixed place.
-A team arranges its page by moving the blocks on the page itself, not by filling in a settings form.
-A layout is data that can be named, copied, and shared.
-A new kind of information arrives as a new block, not as a new fixed region.
+Going down a list to decide what needs you is one job.
+Reading one pull request closely is another.
+Each gets its own kind of window, and neither is squeezed to make room for the other.
+The list window never shows a diff.
+A pull request opens in an ordinary window of its own, and a person can have as many open as they want.
+Nothing appears or hides as a person scrolls.
 
-## Rules choose the layout, and a rule is a filter
+## A glance tells a routine change from a risky one
 
-Which layout a pull request gets is decided by rules the team writes.
-A rule is a filter over the index, plus a layout.
-There is one filter language, and search, saved views, and layout rules all use it.
+Most pull requests on a healthy team are routine, and are skimmed and approved.
+The app exists to make that fast without making it blind.
+The title and the description come first, as high on the screen as they can be.
+Next comes what kind of change it is: lines changed by kind of file, so 800 lines of docs do not look like 120 lines of payments code.
+Then where it stands and for how long, so a pull request that has stalled shows itself.
+The diff is one step away, and never in the way.
+
+## The mechanism is general, and the defaults are ours
+
+The app's first job is to be expressive enough for a team's own way of working.
+Its second job is to ship defaults that show what that expressiveness is for and make it easy to use.
+No team's workflow is built into the mechanism, including the owner's.
+What a default does, a team can change in configuration.
+There is one filter language, and search and saved filters both use it.
 Anything the index knows can be filtered on, down to the reviewer, the file tree touched, and the code owner.
-The app can always say which rule matched a pull request and why.
-
-## The page shows what was asked for
-
-A page shows what its layout puts there and nothing else.
-The layouts that ship leave out what most reviewers skip.
-What is left out is one step away, and never gone.
 
 ## Teams add their own facts and actions
 
 A team can teach the index new facts, drawn from what a pull request already holds, such as a bot's comment.
-A fact a team adds is a fact like any other: it can be filtered on, shown in a block, and used in a rule.
-A team can add its own actions, and they appear as buttons where the team's layout puts them.
+A fact a team adds is a fact like any other: it can be filtered on and shown on the screen.
+A team can add its own actions, and its own parts of the screen for a pull request, written as code the team owns.
 A team's action reaches GitHub the way a built-in one does: applied here first, then sent, and put back if GitHub refuses.
 The app does not need to know what a team's automation is for.
 
 ## An agent can set it up
 
+The window and Settings are a read surface first, and an agent is the write surface.
 Everything a person can configure is a plain file, and the app's own Settings writes those same files.
 The same things can be read and changed from a command line and over MCP.
 Every change to configuration is kept, and any earlier version can be brought back.
@@ -78,6 +85,6 @@ It is not a wrapper around GitHub's web page.
 
 ## The tests
 
-A change aligns when it makes a pull request faster to find, read, or decide on from the index, or gives a team more say over what its page shows.
+A change aligns when it makes a pull request faster to find, read, or decide on from the index, or gives a team more say over what its windows show.
 
-A change should be resisted when it makes a screen wait on the network, gives a block a place the team cannot change, adds a second way to write a filter, hides how old or how certain a fact is, keeps review state that GitHub does not have, builds in one team's automation where a team could have configured it, or adds a setting that an agent cannot reach.
+A change should be resisted when it makes a screen wait on the network, makes scanning and reading share one cramped window, shows or hides a control on scroll, adds a second way to write a filter, hides how old or how certain a fact is, keeps review state that GitHub does not have, builds in one team's automation where a team could have configured it, or adds a setting that an agent cannot reach.

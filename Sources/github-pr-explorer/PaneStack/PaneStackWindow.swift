@@ -18,11 +18,15 @@ import SwiftUI
 ///   (`StackMotion`).
 /// - Every view has a width range, and each pane is a sheet as wide as its view
 ///   (`StackSheet`). A sheet beside the one under it is hooked: flush, square, no shadow. A
-///   sheet that covers part of the one under it is unhooked: 10 points lower, round at its top
+///   sheet that covers part of the one under it is unhooked: one step lower (`WindowStackLayout.drop`), round at its top
 ///   leading corner, with a shadow. Every sheet owns one hairline on its trailing edge.
-/// - One edge drives: the top pane's leading edge. Dragging it resizes the top pane within its
-///   range and then moves it, and the panes under it keep their proportions
-///   (`WindowStackLayout.drive`). A top list's trailing edge sets its width.
+/// - Every sheet is moved by its own leading edge and its grip, whether it is on top or covered.
+///   Dragging it resizes it within its range and then moves it, and the sheets over and under it
+///   stay where they are until a limit makes them give way, nearest first
+///   (`WindowStackLayout.drag`). A top list's trailing edge sets its width.
+/// - Opening a pane, closing one, and the window narrowing or widening move the other sheets in
+///   one motion: the layout is a function of the window's width, the stack, and what the person
+///   placed, so closing a pane gives back exactly what opening it took.
 /// - Every pane above the navigation list has a title bar (`PaneTitleBar`).
 /// - Beside the sheets is dead space: the window's background, with nothing drawn.
 struct PaneStackWindowView: View {
@@ -138,8 +142,7 @@ struct PaneStackWindowView: View {
         let levels = levels
         let fileList = fileListSplit != nil
         let kinds = levels.map { $0.kind(fileList: fileList) }
-        let placement = navigator.geometry.place(kinds, windowWidth: size.width, mode: model.diffMode,
-                                                 settled: navigator.settledGeometry)
+        let placement = navigator.geometry.place(kinds, windowWidth: size.width, mode: model.diffMode)
         let tops = topEdges(placement, fileList: fileList)
         let hooked = placement.hooked
         let covered = placement.isCovered
@@ -148,6 +151,11 @@ struct PaneStackWindowView: View {
         let topDepth = levels.count - 1
         let current = navigator.stack
         let motion = WindowStackMotion.between(drawnStack, current)
+        // A pane hooking or unhooking because a pane opened or closed moves with that pane, in
+        // the same animation, so a sheet swings back home as the pane over it slides out. Only
+        // during a drag does hooking take its own short ease.
+        let hookAnimation = motion == .unchanged ? StackMotion.hookAnimation(reduceMotion: reduceMotion)
+            : StackMotion.animation(for: motion, reduceMotion: reduceMotion)
         return ZStack(alignment: .topLeading) {
             ForEach(levels) { level in
                 let depth = level.depth
@@ -156,10 +164,10 @@ struct PaneStackWindowView: View {
                 ZStack(alignment: .topLeading) {
                     VStack(spacing: 0) {
                         if depth > 0 {
-                            titleBar(level, drive: depth == topDepth ? StackDrive(
-                                drag: { navigator.driveEdge(kinds, placement: placement, windowWidth: size.width, by: $0) },
-                                end: { navigator.endDrive() },
-                                reset: { navigator.resetDriving(kinds) }) : nil)
+                            titleBar(level, drive: StackDrive(
+                                drag: { navigator.dragEdge(kinds, pane: depth, placement: placement, windowWidth: size.width, by: $0) },
+                                end: { navigator.endDrag() },
+                                reset: { navigator.resetPlacement(kinds, pane: depth) }))
                         }
                         paneContent(level, drawnWidth: drawn)
                             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -181,7 +189,7 @@ struct PaneStackWindowView: View {
                 .frame(width: drawn, height: height, alignment: .topLeading)
                 .offset(x: placement.leadingEdges[depth], y: tops[depth])
                 // Hooking and unhooking change only the frame, the corners and the shadow, together.
-                .animation(StackMotion.hookAnimation(reduceMotion: reduceMotion), value: hooked[depth])
+                .animation(hookAnimation, value: hooked[depth])
                 .transition(StackMotion.slide(reduceMotion: reduceMotion, distance: size.width))
                 .zIndex(Double(depth))
             }
@@ -313,8 +321,9 @@ struct PaneStackWindowView: View {
 
     // MARK: The edges
 
-    /// The driving edge, the top pane's leading edge, and the top list's trailing edge, which
-    /// sets its width. No other edge is a handle.
+    /// Every sliding sheet's leading edge, which moves that sheet, and the top list's trailing
+    /// edge, which sets its width. A covered sheet's leading edge always shows: the sheet over
+    /// it begins at least the floor further on.
     private func handles(_ levels: [Level], kinds: [WindowStackLayout.Kind], placement: WindowStackLayout.Placement,
                          tops: [CGFloat], size: CGSize) -> some View {
         let top = levels.count - 1
@@ -328,18 +337,18 @@ struct PaneStackWindowView: View {
                     .frame(height: max(0, size.height - tops[top]))
                     .offset(x: placement.topTrailingEdge - StackEdgeHandle.width / 2, y: tops[top])
             }
-            if top > 0 {
-                let kind = kinds[top]
+            ForEach(Array(levels.indices.dropFirst()), id: \.self) { depth in
+                let kind = kinds[depth]
                 StackDrivingEdge(
                     label: "\(StackEdgeHandle.name(kind)) leading edge",
-                    value: placement.leadingEdges[top],
+                    value: placement.leadingEdges[depth],
                     drag: { translation in
-                        navigator.driveEdge(kinds, placement: placement, windowWidth: size.width, by: translation)
+                        navigator.dragEdge(kinds, pane: depth, placement: placement, windowWidth: size.width, by: translation)
                     },
-                    end: { navigator.endDrive() },
-                    reset: { navigator.resetDriving(kinds) })
-                    .frame(height: max(0, size.height - tops[top]))
-                    .offset(x: placement.leadingEdges[top] - StackEdgeHandle.width / 2, y: tops[top])
+                    end: { navigator.endDrag() },
+                    reset: { navigator.resetPlacement(kinds, pane: depth) })
+                    .frame(height: max(0, size.height - tops[depth]))
+                    .offset(x: placement.leadingEdges[depth] - StackEdgeHandle.width / 2, y: tops[depth])
             }
         }
     }
@@ -555,10 +564,9 @@ struct StackEdgeHandle: View {
     }
 }
 
-/// The driving edge: the top pane's leading edge, an invisible strip with the resize pointer.
-/// A drag reports how far the pointer is from where it went down, so the stack can keep the
-/// proportions it had then. A double click puts the panes under it, and a pane with a width of
-/// its own, back where they start.
+/// A sheet's leading edge, an invisible strip with the resize pointer. A drag reports how far the
+/// pointer is from where it went down, so every step starts from the stack as it was then. A
+/// double click puts that sheet back where the layout puts it.
 struct StackDrivingEdge: View {
     let label: String
     /// Where the edge is now, from the window's leading edge.

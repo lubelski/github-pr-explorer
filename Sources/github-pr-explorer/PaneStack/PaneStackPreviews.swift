@@ -6,7 +6,8 @@ import SwiftUI
 /// row and a title row with their panes, panes hooked side by side with room to spare and
 /// unhooked over one another for lack of it (Figma row C.1), sheets as wide as their views with
 /// dead space on the trailing side (row C.2), a list moved and a page resized and moved by
-/// their driving edges, the file list with a diff, a thread, Settings and its sections as panes,
+/// their leading edges, a sheet in the middle moved without moving the sheets over it and then
+/// far enough to tug them, a pane opened and closed again, the file list with a diff, a thread, Settings and its sections as panes,
 /// the line between panes close up, and the smallest window. Each uses a temporary
 /// configuration folder of its own, with the experiment turned on in its `settings.json`.
 ///
@@ -52,13 +53,13 @@ enum PaneStackPreviews {
             .environment(\.historyNow, MockWorld.now))
     }
 
-    /// What a drag on the driving edge of `kinds` by `translation` leaves, as one drag from
-    /// `geometry`.
-    static func dragged(_ kinds: [WindowStackLayout.Kind], _ width: CGFloat, by translation: CGFloat,
+    /// What a drag on the leading edge of pane `pane` of `kinds` by `translation` leaves, as one
+    /// drag from `geometry`. By default the top pane.
+    static func dragged(_ kinds: [WindowStackLayout.Kind], _ width: CGFloat, pane: Int? = nil, by translation: CGFloat,
                         from geometry: WindowGeometry = WindowGeometry()) -> WindowGeometry {
         var next = geometry
-        next.drive(kinds, windowWidth: width, mode: .inline,
-                   start: geometry.place(kinds, windowWidth: width, mode: .inline), by: translation)
+        next.drag(kinds, windowWidth: width, mode: .inline, pane: pane ?? kinds.count - 1,
+                  start: geometry.place(kinds, windowWidth: width, mode: .inline), by: translation)
         return next
     }
 
@@ -186,15 +187,15 @@ enum PaneStackPreviews {
             // shadow and nothing dimmed. One line between each two.
             SettingsPreviews.State(name: "stack-hooked-room-to-spare", size: roomy) { window(configure: pullRequestOpen) },
             // C.1, the page dragged over part of the list, which stays hooked beside the whole
-            // navigation list: the page drops 10 points, rounds its leading corner, casts its
+            // navigation list: the page drops one step, rounds its leading corner, casts its
             // shadow, and the list under it dims. The navigation list is not dimmed.
             SettingsPreviews.State(name: "stack-page-unhooked-over-hooked-list", size: roomy) {
                 window { app, navigator in
                     pullRequestOpen(app, navigator)
-                    navigator.setGeometry(WindowGeometry(peeks: [.pullRequestList: 240]))
+                    navigator.setGeometry(WindowGeometry(placements: [WindowGeometry.path(pageKinds): 440]))
                 }
             },
-            // C.1 and C.2, deep and narrow: every covering pane unhooked, each 10 points below the
+            // C.1 and C.2, deep and narrow: every covering pane unhooked, each one step below the
             // pane it covers, and no line runs on past a sheet's trailing edge.
             SettingsPreviews.State(name: "stack-deep-unhooked", size: figmaSize) { window(configure: drillDiff) },
             // C.2, the page at its greatest tugged toward the leading side: it moves, leaving dead
@@ -232,7 +233,71 @@ enum PaneStackPreviews {
                 }, size: figmaSize, origin: CGPoint(x: 80, y: 0))
             },
         ]
-        return fileListStates + settingsStates + hookStates + [
+        /// The owner's configuration: Saved Filters over the navigation list, All Pull Requests
+        /// opened from it, and a page. In a wide window everything is hooked; then All Pull
+        /// Requests is dragged 130 points toward the leading side, so it lies over part of Saved
+        /// Filters, and the page, tugged along, stays hooked to it.
+        let fanKinds: [WindowStackLayout.Kind] = [.navigation, .collectionList, .pullRequestList, .page]
+        func fan(_ app: AppModel, _ navigator: PaneStackNavigator) {
+            navigator.select(.collection(.savedFilters), at: 0)
+            navigator.select(everything, at: 1)
+            app.listGrouping = ListGrouping(.repository)
+            navigator.select(.pullRequest(id: example.id), at: 2)
+        }
+        let fanned = dragged(fanKinds, wide.width, pane: 2, by: -130)
+        /// Repositories and acme/api side by side, with room for both.
+        func sideBySide(_ app: AppModel, _ navigator: PaneStackNavigator) {
+            navigator.select(.collection(.repositories), at: 0)
+            navigator.select(.repository(fullName: "acme/api"), at: 1)
+        }
+        let leastDisruptionStates: [SettingsPreviews.State] = [
+            SettingsPreviews.State(name: "stack-middle-before", size: wide) {
+                window { app, navigator in
+                    fan(app, navigator)
+                    navigator.setGeometry(fanned)
+                }
+            },
+            // Saved Filters' grip dragged 100 points toward the leading side: it covers more of
+            // the navigation list and unhooks, and All Pull Requests and the page do not move
+            // sideways. They step down with it, since the steps count only overlaps.
+            SettingsPreviews.State(name: "stack-middle-moved", size: wide) {
+                window { app, navigator in
+                    fan(app, navigator)
+                    navigator.setGeometry(dragged(fanKinds, wide.width, pane: 1, by: -100, from: fanned))
+                }
+            },
+            // Dragged further, to the floor: its trailing edge reaches All Pull Requests' leading
+            // edge, which is tugged along, and the page with it.
+            SettingsPreviews.State(name: "stack-middle-tugs", size: wide) {
+                window { app, navigator in
+                    fan(app, navigator)
+                    navigator.setGeometry(dragged(fanKinds, wide.width, pane: 1, by: -400, from: fanned))
+                }
+            },
+            // Closing gives back what opening took. Two lists hooked side by side,
+            SettingsPreviews.State(name: "stack-close-before", size: figmaSize) { window(configure: sideBySide) },
+            // a page opened over them, which pushes them over one another to make room,
+            SettingsPreviews.State(name: "stack-close-open", size: figmaSize) {
+                window { app, navigator in
+                    sideBySide(app, navigator)
+                    navigator.select(.pullRequest(id: example.id), at: 2)
+                }
+            },
+            // and the page closed again: the lists are hooked where they were.
+            SettingsPreviews.State(name: "stack-close-after", size: figmaSize) {
+                window { app, navigator in
+                    sideBySide(app, navigator)
+                    navigator.select(.pullRequest(id: example.id), at: 2)
+                    navigator.release(at: 2)
+                }
+            },
+            // Title bars stepped one over another, at four times their size, so the share of
+            // each title that shows above the pane over it can be judged.
+            SettingsPreviews.State(name: "stack-title-steps-close-up", size: CGSize(width: 960, height: 480)) {
+                closeUp(window(configure: drillDiff), size: figmaSize, origin: CGPoint(x: 0, y: 0))
+            },
+        ]
+        return fileListStates + settingsStates + hookStates + leastDisruptionStates + [
             // Nothing selected: the navigation list at its own width, and dead space.
             SettingsPreviews.State(name: "stack-nothing-chosen", size: figmaSize) { window() },
             // No favorites yet: one quiet line says how to add one.
@@ -269,7 +334,7 @@ enum PaneStackPreviews {
                     navigator.setGeometry(WindowGeometry(widths: [.pullRequestList: 620]))
                 }
             },
-            // The page preferring 520 points beside the diff, as a drag on the diff's driving
+            // The page preferring 520 points beside the diff, as a drag on the diff's leading
             // edge can leave it.
             SettingsPreviews.State(name: "stack-peek-dragged-wide", size: CGSize(width: 1560, height: 940)) {
                 window { app, navigator in
@@ -277,7 +342,8 @@ enum PaneStackPreviews {
                     app.layoutID = "decision-first"
                     app.openFile("auth/middleware.ts")
                     app.buildDocumentNow(for: example, path: "auth/middleware.ts")
-                    navigator.setGeometry(WindowGeometry(peeks: [.page: 520]))
+                    navigator.setGeometry(WindowGeometry(
+                        placements: [WindowGeometry.path([.navigation, .pullRequestList, .page, .diff]): 1100]))
                 }
             },
             // The Repositories collection open, grouped by organization, with stars.
@@ -322,16 +388,16 @@ enum PaneStackPreviews {
                     navigator.setGeometry(dragged([.navigation, .pullRequestList], figmaSize.width, by: -400))
                 }
             },
-            // A page on top with its driving edge dragged toward the leading side: the page
-            // wider up to its greatest and then moved, the lists under it narrower in the
-            // proportions they had.
+            // A page on top with its leading edge dragged toward the leading side: the page
+            // wider up to its greatest and then moved, covering the list under it to the floor
+            // and then tugging the lists under it along, nearest first.
             SettingsPreviews.State(name: "stack-page-dragged-wider", size: CGSize(width: 1480, height: 900)) {
                 window { app, navigator in
                     drill(app, navigator)
                     navigator.setGeometry(dragged([.navigation, .collectionList, .pullRequestList, .page], 1480, by: -360))
                 }
             },
-            // Then back toward the trailing side part of the way: the lists grow back together.
+            // Then back toward the trailing side part of the way: the lists it tugged go back.
             SettingsPreviews.State(name: "stack-page-dragged-narrower", size: CGSize(width: 1480, height: 900)) {
                 window { app, navigator in
                     drill(app, navigator)

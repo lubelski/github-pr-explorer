@@ -51,6 +51,16 @@ scripts/render-previews.sh page-4826-decision-first   # one state
 scripts/render-previews.sh --pr 3 page-4826-decision-first   # attach to pull request 3
 ```
 
+### Experiments stay in their folders
+
+An experiment's code lives only in folders named for it, so that working on it cannot change the default window. `scripts/check-experiment-paths.sh` checks this. Give it the experiment's key. It looks at every file the branch changes from `origin/main`, committed or not, and fails on any file outside the experiment's `Experiments/<Name>/` folders, its record in `planning/experiments/`, and the paths listed under `## Seams` in that record. Run it before opening a pull request for an experiment.
+
+```sh
+scripts/check-experiment-paths.sh pullRequestWindow               # against origin/main
+scripts/check-experiment-paths.sh pullRequestWindow --base main   # against another ref
+scripts/tests/check-experiment-paths-test.sh                      # its test, with no network
+```
+
 ### The app icon
 
 The icon is `Resources/AppIcon.icon`, an Icon Composer file that `bundle.sh` compiles, which needs full Xcode. Its artwork is drawn by `Sources/GitHubPRExplorerCore/AppIconDrawing.swift`, which keeps four designs. After changing the drawing, redraw the artwork and `docs/icon.png`:
@@ -177,7 +187,7 @@ To make a new layout, duplicate one, edit `layouts/my-layout.json`, run `config 
 | [Sources/GitHubPRExplorerCore/Blocks/](Sources/GitHubPRExplorerCore/Blocks/) | What each block shows, worked out without SwiftUI. |
 | [Sources/github-pr-explorer/](Sources/github-pr-explorer/) | The app: the window, one view per block, the Settings window, and the offscreen renders. |
 | [Sources/github-pr-explorer-ctl/](Sources/github-pr-explorer-ctl/) | The command line tool. |
-| [scripts/](scripts/) | `bundle.sh`, `release.sh`, `render-previews.sh`, and `render-icon.sh`. |
+| [scripts/](scripts/) | `bundle.sh`, `release.sh`, `render-previews.sh`, `render-icon.sh`, and `check-experiment-paths.sh`, with its test in `tests/`. |
 | [Tests/GitHubPRExplorerCoreTests/](Tests/GitHubPRExplorerCoreTests/) | Tests for both, with Swift Testing. |
 
 The designs are in Figma: https://www.figma.com/design/XslUM40a0h5IXEs7tXtAqZ

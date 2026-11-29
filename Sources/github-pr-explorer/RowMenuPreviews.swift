@@ -21,8 +21,7 @@ enum RowMenuPreviews {
             app.apply(snapshot, previous: nil)
             app.chooseFilter(SavedFilter.everythingID)
             configure(app)
-            return AnyView(MainWindowView(model: app, updater: .unavailable())
-                .environment(\.hidesBotEventsInActivity, app.hidesBotEventsInActivity))
+            return WindowPreviews.window(app)
         }
         func editor(_ target: ShorthandTarget, _ shorthands: [Shorthand] = [], text: String? = nil) -> AnyView {
             let lookup = Shorthands(shorthands)

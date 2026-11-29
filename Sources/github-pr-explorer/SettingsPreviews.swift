@@ -2,15 +2,19 @@ import AppKit
 import GitHubPRExplorerCore
 import SwiftUI
 
-/// The Settings window's render states, for `--render-previews`. Each fills a temporary
-/// configuration folder of its own, made for the render and removed afterwards. A render never
-/// reads or writes the real folder under ~/Library, nor the preferences.
+/// Settings' render states, for `--render-previews`: each section as the pane of the window it
+/// is, with Settings selected in the navigation list. Each fills a temporary configuration
+/// folder of its own, made for the render and removed afterwards. A render never reads or writes
+/// the real folder under ~/Library, nor the preferences.
 ///
 /// Versions are dated a fixed time before the mock world's `now`, and History measures from
 /// that moment, so the images read the same on every run.
 @MainActor
 enum SettingsPreviews {
-    nonisolated static let size = CGSize(width: 900, height: 620)
+    /// The window the sections are drawn in: the navigation list, the list of sections, and a
+    /// section at its greatest, 720 points.
+    nonisolated static let size = CGSize(width: settingsWidth, height: 620)
+    nonisolated static let settingsWidth: CGFloat = 200 + 220 + 720
 
     struct State {
         let name: String
@@ -122,13 +126,27 @@ enum SettingsPreviews {
         SyncModel(previewStatus: status, ghPath: ghPath, source: source, now: MockWorld.now)
     }
 
-    static func window(_ model: ConfigurationModel, _ section: SettingsSection, sync: SyncModel = previewSync()) -> AnyView {
-        let context = SettingsContext(build: .preview, world: .standard, updater: .unavailable(), sync: sync)
-        return AnyView(SettingsRootView(configuration: model, context: context, renderedSection: section)
+    /// The window with Settings open on `section`, over the configuration `model` holds.
+    static func window(_ model: ConfigurationModel, _ section: SettingsSection, sync: SyncModel = previewSync(),
+                       savedFilterSelection: String? = nil) -> AnyView {
+        let world = MockWorld.standard
+        let app = AppModel(index: world.index, now: world.now, library: model.snapshot.library, build: .preview)
+        app.apply(model.snapshot, previous: nil)
+        let navigator = PaneStackNavigator(model: app)
+        navigator.openSettings(section)
+        let context = SettingsContext(build: .preview, world: world, updater: .unavailable(), sync: sync,
+                                      index: { [app] in app.index }, now: { [app] in app.now },
+                                      savedFilterSelection: savedFilterSelection)
+        return AnyView(MainWindowView(model: app, navigator: navigator, updater: .unavailable(),
+                                      settings: SettingsPaneContext(configuration: model, context: context))
             .environment(\.historyNow, MockWorld.now))
     }
 
     static func states() -> [State] {
+        sectionStates().map { State(name: $0.name, size: CGSize(width: settingsWidth, height: $0.size.height), view: $0.view) }
+    }
+
+    private static func sectionStates() -> [State] {
         [
             State(name: "settings-general") {
                 let store = store()
@@ -286,8 +304,7 @@ enum SettingsPreviews {
             app.apply(snapshot, previous: nil)
             app.selectedFilterID = SavedFilter.everythingID
             configure(app)
-            return AnyView(MainWindowView(model: app, updater: .unavailable())
-                .environment(\.hidesBotEventsInActivity, app.hidesBotEventsInActivity))
+            return WindowPreviews.window(app)
         }
         return [
             State(name: "shorthands-none", size: CGSize(width: 1560, height: 940)) {
@@ -351,8 +368,7 @@ enum SettingsPreviews {
                 let snapshot = store.snapshot
                 let app = model(snapshot)
                 app.apply(snapshot, previous: nil)
-                return AnyView(MainWindowView(model: app, updater: .unavailable())
-                    .environment(\.hidesBotEventsInActivity, app.hidesBotEventsInActivity))
+                return WindowPreviews.window(app)
             },
         ]
     }

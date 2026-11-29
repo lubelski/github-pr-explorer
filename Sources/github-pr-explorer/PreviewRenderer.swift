@@ -2,13 +2,14 @@ import AppKit
 import GitHubPRExplorerCore
 import SwiftUI
 
-/// `--render-previews <folder> [state ...]`: draws named states of the main window to PNG files
+/// `--render-previews <folder> [state ...]`: draws named states of the window to PNG files
 /// and quits, without ever putting a window on screen. No Dock icon, no menu bar, no focus,
 /// and no Screen Recording permission, so an agent can run it without asking the owner.
 /// `scripts/render-previews.sh` runs it.
 ///
 /// Each state is the real window, built the way the app builds it, with the mock world's index
-/// and a model set to that state. Every state is drawn in light and in dark.
+/// and a model set to that state. Every state is drawn in light and in dark. The states here are
+/// the window with the `paneStackWindow` experiment off; `PaneStackPreviews` has it on.
 @MainActor
 enum PreviewRenderer {
     static let argument = "--render-previews"
@@ -21,6 +22,11 @@ enum PreviewRenderer {
         var markdownSelection = MarkdownPreviewSelection.none
         /// An update the title bar shows as waiting. Renders have no feed, so by default none.
         var pendingUpdate: AppUpdates.Pending?
+        /// The list of pull requests' width, as a drag on its trailing edge leaves it.
+        var listWidth: CGFloat?
+        var showsNavigationList = true
+        /// What is open, when it is not the model's saved filter and selection.
+        var navigation: WindowNavigation?
         let model: () -> AppModel
     }
 
@@ -113,12 +119,13 @@ enum PreviewRenderer {
         return rep
     }
 
-    /// Every state the renderer can draw: the main window's, then the Settings window's.
+    /// Every state the renderer can draw: the window's, then its Settings sections'.
     static func drawables() -> [SettingsPreviews.State] {
         let world = MockWorld.standard
         let window = states().map { state in
             SettingsPreviews.State(name: state.name, size: state.size) {
-                AnyView(MainWindowView(model: state.model(), updater: updater(for: state))
+                AnyView(WindowPreviews.window(state.model(), updater: updater(for: state), listWidth: state.listWidth,
+                                              showsNavigationList: state.showsNavigationList, navigation: state.navigation)
                     .environment(\.previewExpandsBlocks, state.expandsBlocks)
                     .environment(\.previewMarkdownSelection, state.markdownSelection))
             }
@@ -233,9 +240,8 @@ enum PreviewRenderer {
                 model.appliedFilter = ListFilter(drafts: .only).filter
                 return model
             },
-            State(name: "list-filter-narrowest") {
+            State(name: "list-filter-narrowest", listWidth: WindowStackLayout.listLeastWidth) {
                 let model = model(example)
-                model.listWidth = AppModel.listWidthRange.lowerBound
                 model.appliedFilter = ListFilter(repositories: [MockCast.api, MockCast.web], authors: [MockCast.adaPark.login],
                                               reviewStates: [.reviewRequired]).filter
                 return model
@@ -327,46 +333,45 @@ enum PreviewRenderer {
                 model.selectedFilterID = SavedFilter.everythingID
                 return model
             },
-            State(name: "list-narrowest") {
-                let model = model(example)
-                model.listWidth = AppModel.listWidthRange.lowerBound
-                return model
-            },
+            State(name: "list-narrowest", listWidth: WindowStackLayout.listLeastWidth) { model(example) },
             // The longest status names at the narrowest list: the badge is never cut, the title
             // keeps its lines and the number stays.
-            State(name: "list-narrowest-long-statuses") {
+            State(name: "list-narrowest-long-statuses", listWidth: WindowStackLayout.listLeastWidth) {
                 let model = model(example)
-                model.listWidth = AppModel.listWidthRange.lowerBound
                 model.selectedFilterID = SavedFilter.everythingID
                 model.appliedFilter = ListFilter(statuses: [.failing, .threads, .needsReviewer, .waitingOnReview, .changesRequested]).filter
                 return model
             },
             // The narrowest list inside a two-level tree, where rows are indented twice.
-            State(name: "list-narrowest-tree") {
+            State(name: "list-narrowest-tree", listWidth: WindowStackLayout.listLeastWidth) {
                 let model = model(example)
-                model.listWidth = AppModel.listWidthRange.lowerBound
                 model.selectedFilterID = SavedFilter.everythingID
                 model.listGrouping = ListGrouping(.organization, then: .repository)
                 return model
             },
-            State(name: "list-widest") {
-                let model = model(example)
-                model.listWidth = AppModel.listWidthRange.upperBound
-                return model
-            },
-            // The smallest window the app allows, to check the title bar's status does not run
-            // into the centered name and the page header fits beside the widest list.
-            State(name: "window-smallest-list-widest", size: CGSize(width: 900, height: 560)) {
-                let model = model(example)
-                model.listWidth = AppModel.listWidthRange.upperBound
-                return model
-            },
-            State(name: "window-smallest", size: CGSize(width: 900, height: 560)) { model(example) },
-            State(name: "list-hidden") {
-                let model = model(example)
-                model.showsList = false
-                return model
-            },
+            State(name: "list-widest", listWidth: WindowStackLayout.listGreatestWidth) { model(example) },
+            // The smallest window the app allows: the navigation list, the list at its width and
+            // the page at its least, 600 points. The title bar's status must not run into the
+            // centered name.
+            State(name: "window-smallest", size: WindowPreviews.smallest) { model(example) },
+            // Without the navigation list the window can be narrower by its 200 points.
+            State(name: "window-smallest-navigation-list-hidden", size: WindowPreviews.smallestWithoutNavigationList,
+                  showsNavigationList: false) { model(example) },
+            // The navigation list hidden by the button after the window buttons.
+            State(name: "window-navigation-list-hidden", showsNavigationList: false) { model(example) },
+            // Nothing chosen: the navigation list, and dead space beside it.
+            State(name: "window-nothing-chosen", navigation: WindowNavigation()) { model(nil) },
+            // A list with nothing selected: the page column is dead space.
+            State(name: "window-list-nothing-selected",
+                  navigation: WindowNavigation(entries: [WindowPane.savedFilter(id: SavedFilter.everythingID).entry])) { model(nil) },
+            // Repositories, then a repository: the list column shows the repository's list, and
+            // its title bar is the path, "Repositories › acme/api".
+            State(name: "window-repository-path", navigation: WindowNavigation(entries: [
+                WindowPane.collection(.repositories).entry, WindowPane.repository(fullName: "acme/api").entry,
+                WindowPane.pullRequest(id: index.pullRequest(example)!.id).entry,
+            ])) { model(example) },
+            // A window far wider than the page's greatest: dead space on the trailing side.
+            State(name: "window-very-wide", size: CGSize(width: 2200, height: 940)) { model(example) },
             State(name: "layout-file-error") {
                 // A layout file with a block kind the app does not know. The app reports it and
                 // falls back to Decision first.
@@ -385,7 +390,7 @@ enum PreviewRenderer {
         states += [
             State(name: "titlebar-update-available", pendingUpdate: available) { model(example) },
             State(name: "titlebar-update-ready", pendingUpdate: ready) { model(example) },
-            State(name: "window-smallest-update-ready", size: CGSize(width: 900, height: 560),
+            State(name: "window-smallest-update-ready", size: WindowPreviews.smallest,
                   pendingUpdate: ready) { model(example) },
             // Just wider than MainWindowView.compactTitleBarWidth, where the full label returns.
             State(name: "window-narrow-update-ready", size: CGSize(width: 1240, height: 760),
@@ -422,10 +427,11 @@ enum PreviewRenderer {
             State(name: "titlebar-github-offline") { synced { $0.problem = .offline } },
             State(name: "titlebar-github-rate-limited") { synced { $0.problem = .rateLimited(until: hour) } },
             State(name: "titlebar-github-budget-paused") { synced { $0.problem = .budgetPaused(until: hour) } },
-            State(name: "window-smallest-github-offline", size: CGSize(width: 900, height: 560)) { synced { $0.problem = .offline } },
+            State(name: "window-smallest-github-offline", size: WindowPreviews.smallest) { synced { $0.problem = .offline } },
         ]
 
-        // The diff pane over the page (MAC-53, Figma row 8).
+        // The diff as a modal over the window (Figma row C.3, "Option A, a fourth level is a
+        // modal"), with its own file list, the mode switch and Done.
         func diff(_ reference: PullRequestReference?, file: String, mode: DiffMode = .inline, thread: String? = nil,
                   layout: String = LayoutLibrary.fallbackID, tab: Int = 0) -> AppModel {
             let model = model(reference, layout: layout, tab: tab)
@@ -449,7 +455,9 @@ enum PreviewRenderer {
             State(name: "diff-4826-inline") { diff(example, file: "auth/middleware.ts") },
             State(name: "diff-4826-side-by-side") { diff(example, file: "auth/middleware.ts", mode: .sideBySide) },
             State(name: "diff-4826-thread") { diff(example, file: "auth/middleware.ts", thread: middlewareThread) },
+            // Opened from the Files tab, whose file list is the tab's own until a file is chosen.
             State(name: "diff-4826-tabbed") { diff(example, file: "auth/session.ts", layout: "tabbed", tab: 1) },
+            State(name: "diff-4826-smallest", size: WindowPreviews.smallest) { diff(example, file: "auth/middleware.ts") },
             State(name: "diff-4826-narrow", size: CGSize(width: 1240, height: 860)) { diff(example, file: "auth/middleware.ts") },
             State(name: "diff-5000-lines") { diff(large, file: largeFile) },
             State(name: "diff-5000-lines-side-by-side") { diff(large, file: largeFile, mode: .sideBySide) },
@@ -481,7 +489,8 @@ enum PreviewRenderer {
             let emptyIndex = InMemoryPullRequestIndex(pullRequests: [empty] + world.pullRequests, viewer: world.viewer)
             return model(empty.reference, layout: "catalogue", library: catalogueLibrary, index: emptyIndex)
         })
-        // A title row selected: the overview (Figma row 10), in OverviewPreviews.swift.
+        // A title row selected: the overview (Figma row 10) in the page column, in
+        // OverviewPreviews.swift.
         states += overviewStates { model(example) }
         // Edit Layout, in LayoutEditingPreviews.swift.
         states += layoutEditingStates()

@@ -1,15 +1,22 @@
 import GitHubPRExplorerCore
 import SwiftUI
 
-/// The title bar across the top of every pane that slides, behind the `paneStackWindow`
-/// experiment (`planning/window-principles.md`, "The title bar"). The base navigation list has
-/// none, since it does not slide.
+/// The title bar across the top of every pane above the navigation list
+/// (`planning/window-principles.md`, "The title bar"). The base navigation list has none, since
+/// it does not slide.
 ///
 /// - Muted: small secondary text on the pane's own background, a hairline under it, about 28
 ///   points tall, so it names the pane and stays out of the way of the content.
-/// - At the leading end, in this order: a very faint grip, then the title, left justified, so
-///   both sit inside the least a covered pane shows (48 points) as far as that allows. A long
+/// - At the leading end, where sheets can lie on one another (the `paneStackWindow`
+///   experiment), a very faint grip, then the title, left justified, so both sit inside the
+///   least a covered pane shows (48 points) as far as that allows. Where they cannot, there is
+///   no grip and the title sits at the leading end by itself. The owner: "in non-experimental
+///   mode we can just get rid of the grab handle and let the title be left aligned." A long
 ///   title is cut at its trailing end.
+/// - A list column that shows a list opened from another names the path, such as
+///   "Repositories › acme/api". A click on an earlier part releases back to it.
+/// - A saved filter's list with a filter applied and not saved has an orange dot after its
+///   title, where the tab used to carry it.
 /// - The grip is the sheet's handle. On every sliding pane, on top or covered, a drag that starts
 ///   on it does what a drag on the pane's leading edge does, with the resize pointer: it moves
 ///   that sheet. It is always shown, with no hover behavior.
@@ -25,8 +32,13 @@ struct PaneTitleBar<Background: View, Trailing: View>: View {
     static var height: CGFloat { PaneTitleBarMetrics.height }
 
     let title: String
+    /// The panes before this one whose titles lead up to it, oldest first.
+    var path: [PaneTitleStep] = []
     /// The drag the grip starts: what a drag on the pane's leading edge does.
     var drive: StackDrive?
+    /// Whether the grip shows: only where sheets can lie on one another.
+    var showsGrip = true
+    var marksUnsavedFilter = false
     /// Releases the selection that opened the pane, for VoiceOver's Close action.
     let close: () -> Void
     @ViewBuilder let background: Background
@@ -34,16 +46,41 @@ struct PaneTitleBar<Background: View, Trailing: View>: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            PaneGrip(drive: drive)
-                .padding(.leading, PaneTitleBarMetrics.gripLeading)
+            if showsGrip {
+                PaneGrip(drive: drive)
+                    .padding(.leading, PaneTitleBarMetrics.gripLeading)
+            }
+            ForEach(Array(path.enumerated()), id: \.offset) { offset, step in
+                Button(action: step.release) {
+                    Text(step.title)
+                        .font(.system(size: PaneTitleBarMetrics.fontSize))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                .buttonStyle(.plain)
+                .help("Back to \(step.title)")
+                .padding(.leading, offset == 0 ? leadingInset : 0)
+                Text(verbatim: " \u{203A} ")
+                    .font(.system(size: PaneTitleBarMetrics.fontSize))
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
+            }
             Text(title)
                 .font(.system(size: PaneTitleBarMetrics.fontSize))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .truncationMode(.tail)
-                .padding(.leading, PaneTitleBarMetrics.titleGap)
+                .padding(.leading, path.isEmpty ? leadingInset : 0)
                 .help(title)
                 .accessibilityAddTraits(.isHeader)
+            if marksUnsavedFilter {
+                Circle()
+                    .fill(Color.orange)
+                    .frame(width: 6, height: 6)
+                    .padding(.leading, 5)
+                    .help("A filter is applied here and not saved")
+                    .accessibilityLabel("Filter applied, not saved")
+            }
             Spacer(minLength: 8)
             HStack(spacing: 6) { trailing }
                 .padding(.trailing, 8)
@@ -58,6 +95,15 @@ struct PaneTitleBar<Background: View, Trailing: View>: View {
         .accessibilityElement(children: .contain)
         .accessibilityAction(named: "Close") { close() }
     }
+
+    /// Where the title starts: after the grip, or at the leading end where there is none.
+    private var leadingInset: CGFloat { showsGrip ? PaneTitleBarMetrics.titleGap : PaneTitleBarMetrics.titleLeadingWithoutGrip }
+}
+
+/// An earlier part of a title bar's path: its title, and the release that goes back to it.
+struct PaneTitleStep {
+    let title: String
+    let release: () -> Void
 }
 
 /// The title bar's numbers, in one place.
@@ -71,6 +117,8 @@ enum PaneTitleBarMetrics {
     static let gripLeading: CGFloat = 6
     static let gripSize: CGFloat = 18
     static let titleGap: CGFloat = 2
+    /// Without a grip, the title starts where the list's own content does.
+    static let titleLeadingWithoutGrip: CGFloat = 12
     /// How strongly the grip is drawn: faint enough to read as texture until looked for.
     static let gripOpacity: Double = 0.28
 }

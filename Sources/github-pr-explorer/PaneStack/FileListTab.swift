@@ -225,8 +225,7 @@ struct FileListDiffPane: View {
         let paths = FileGroups(files: pullRequest.files, codeOwners: pullRequest.codeOwners).groups.flatMap(\.files).map(\.path)
         let position = paths.firstIndex(of: path).map { $0 + 1 }
         VStack(spacing: 0) {
-            PaneHeader(backTitle: "Files",
-                       title: Text(position.map { "File \($0) of \(paths.count)" } ?? "Files · \(paths.count)")) {
+            PaneHeader(title: Text(position.map { "File \($0) of \(paths.count)" } ?? "Files · \(paths.count)")) {
                 Picker("Diff mode", selection: Binding(
                     get: { model.diffMode },
                     set: { mode in withAnimation(StackMotion.slideAnimation) { model.diffMode = mode } })) {

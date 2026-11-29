@@ -1,11 +1,11 @@
 import GitHubPRExplorerCore
 import SwiftUI
 
-// The panes of the window's stack, behind the `paneStackWindow` experiment: the navigation
+// The panes of the window's stack: the navigation
 // list, the lists of things (saved filters, repositories, people), a saved filter's pull
 // requests, one repository's or author's pull requests, and a list's overview. Each list is
 // drawn at the width its pane is given, which is its own width (`WindowGeometry`), and fills
-// it: nothing beside it belongs to it. See `PaneStackWindowView`.
+// it: nothing beside it belongs to it. See `MainWindowView`.
 //
 // In every list a click on a row selects it, a click on the selected row releases it, and a
 // click on empty space releases the list's selection (`StackScrollList`).
@@ -378,6 +378,20 @@ struct NavigationPane: View {
     }
 }
 
+/// A favorite's right-click menu: a saved filter's (`SavedFilterRowMenu`). A repository's has none.
+private struct FavoriteMenu: ViewModifier {
+    @Bindable var model: AppModel
+    let star: Star
+
+    func body(content: Content) -> some View {
+        if star.kind == .savedFilter, let saved = model.savedFilters.first(where: { $0.id == star.target }) {
+            content.modifier(SavedFilterRowMenu(model: model, saved: saved))
+        } else {
+            content
+        }
+    }
+}
+
 /// A favorite: its kind's icon, its name, and its count. A starred repository that is not
 /// watched keeps its eye mark. Under the pointer its star shows, and a click on it unstars.
 struct FavoriteRow: View {
@@ -403,6 +417,7 @@ struct FavoriteRow: View {
             StackCount(count: count)
         }
         .help(help)
+        .modifier(FavoriteMenu(model: model, star: star))
     }
 
     private var title: Text {
@@ -510,6 +525,7 @@ struct CollectionPane: View {
                 StackCount(count: count)
             }
             .help(saved.isEverything ? "Every open pull request" : saved.summary)
+            .modifier(SavedFilterRowMenu(model: model, saved: saved))
         case .repository(let repository, let count):
             StackRow(icon: nil, title: Text(model.shorthands.shorthand(.repository, for: repository.fullName) ?? repository.name),
                      isSelected: isSelected, isCursor: isCursor, indent: 8, action: toggle) { hovering in
@@ -586,9 +602,8 @@ struct CollectionPane: View {
 
 // MARK: - Pull request lists
 
-/// A saved filter's pull requests, drawn as the list draws them with the experiment off: the
-/// search, the tree with its grouping, and the filter and group by buttons, which sit in the
-/// pane's title bar with the filter's name in place of the tab row. Its rows are drawn by `StackPullRequestTree`, so a
+/// A saved filter's pull requests: the search, the tree with its grouping, and the filter and
+/// group by buttons, which sit in the pane's title bar with the filter's name. Its rows are drawn by `StackPullRequestTree`, so a
 /// click on the selected row releases it and a title row's overview is its pane.
 struct SavedFilterPane: View {
     @Bindable var model: AppModel
@@ -662,8 +677,7 @@ struct PullRequestListPane: View {
         .focusable()
         .focusEffectDisabled()
         .focused(focusedDepth, equals: depth)
-        // In a list of pull requests the page follows the arrow keys, as it does with the
-        // experiment off: each step is a swap.
+        // In a list of pull requests the page follows the arrow keys: each step is a swap.
         .modifier(StackListKeys(
             rows: rows, cursor: cursor,
             move: { row in

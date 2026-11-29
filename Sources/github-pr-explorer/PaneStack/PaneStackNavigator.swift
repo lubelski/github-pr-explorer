@@ -3,12 +3,13 @@ import GitHubPRExplorerCore
 import Observation
 import SwiftUI
 
-/// Where the window's stack of panes is, behind the `paneStackWindow` experiment, and the
-/// selections that move it. See `WindowNavigation` in the core library for the model,
-/// `PaneStackWindowView` for the window, and `planning/window-principles.md` for why.
+/// Where the window's stack of panes is, and the selections that move it. See `WindowNavigation`
+/// in the core library for the model, `MainWindowView` for the window, and
+/// `planning/window-principles.md` for why. It is the same in either mode: the
+/// `paneStackWindow` experiment changes only how the stack is laid out.
 ///
 /// The stack is one chain of selections. The window's part is `navigation`; over an open page,
-/// the page's own part (a diff, a thread) is `AppModel.panePath`, as with the experiment off.
+/// the page's own part (a diff, a thread) is `AppModel.panePath`.
 /// What a saved filter's list shows is the `AppModel`'s list (the chosen saved filter, the
 /// grouping, the closed rows), and its selection, `AppModel.listSelection`, is kept equal to
 /// the chain: it is set from `navigation`, and a change to it from the list's own logic (the
@@ -24,6 +25,8 @@ final class PaneStackNavigator {
     private(set) var navigation: WindowNavigation
     /// What the person set by dragging the stack's edges.
     private(set) var geometry: WindowGeometry
+    /// Whether the navigation list shows, with the flush columns. Window state.
+    private(set) var showsNavigationList: Bool
     /// The height of the open page's fixed header, so a diff beside the file list starts below
     /// it. Measured by the page.
     var pageHeaderHeight: CGFloat = 0
@@ -32,31 +35,102 @@ final class PaneStackNavigator {
     private(set) var keyCursors: [Int: String] = [:]
 
     @ObservationIgnored private let windowState: UserDefaults?
-    /// Window state, not configuration, apart from the keys the window uses with the
-    /// experiment off.
-    static let windowStateKey = AppModel.WindowState.paneStackPrefix + "navigation"
-    /// The lists' widths are kept one key per kind, such as `PaneStackWindow.width.pullRequestList`,
-    /// and the placements in one, `PaneStackWindow.placements`, with the order they were made in,
-    /// `PaneStackWindow.placementRanks`.
-    static let geometryPrefix = AppModel.WindowState.paneStackPrefix
+    /// Window state, not configuration: what is open, under `Window.navigation`.
+    static let windowStateKey = AppModel.WindowState.prefix + "navigation"
+    /// Whether the navigation list shows, under `Window.showsNavigationList`.
+    static let showsNavigationListKey = AppModel.WindowState.prefix + "showsNavigationList"
+    /// The lists' widths are kept one key per kind, such as `Window.width.pullRequestList`, and
+    /// the placements in one, `Window.placements`, with the order they were made in,
+    /// `Window.placementRanks`.
+    static let geometryPrefix = AppModel.WindowState.prefix
 
     init(model: AppModel, windowState: UserDefaults? = nil) {
         self.model = model
         self.windowState = windowState
         navigation = windowState?.string(forKey: Self.windowStateKey).flatMap(WindowNavigation.init(storedValue:)) ?? WindowNavigation()
+        geometry = Self.readGeometry(windowState, prefix: Self.geometryPrefix)
+        showsNavigationList = (windowState?.object(forKey: Self.showsNavigationListKey) as? Bool) ?? true
+        if let page = navigation.pageDepth { lastPageChain = Array(navigation.entries.prefix(page)) }
+    }
+
+    /// The lists' widths and the placements kept under a prefix.
+    private static func readGeometry(_ windowState: UserDefaults?, prefix: String) -> WindowGeometry {
         var widths: [WindowGeometry.Kind: CGFloat] = [:]
         for kind in WindowGeometry.Kind.allCases {
-            widths[kind] = (windowState?.object(forKey: WindowGeometry.widthKey(kind, prefix: Self.geometryPrefix)) as? Double)
+            widths[kind] = (windowState?.object(forKey: WindowGeometry.widthKey(kind, prefix: prefix)) as? Double)
                 .map { CGFloat($0) }
         }
-        // The keys the build before placements wrote per kind (`WindowGeometry.legacyKeys`) are
-        // not read: they held the room the layout made as if it had been chosen.
-        let stored = windowState?.dictionary(forKey: WindowGeometry.placementsKey(prefix: Self.geometryPrefix)) ?? [:]
+        let stored = windowState?.dictionary(forKey: WindowGeometry.placementsKey(prefix: prefix)) ?? [:]
         let placements = stored.compactMapValues { ($0 as? Double).map { CGFloat($0) } }
-        let ranks = (windowState?.dictionary(forKey: WindowGeometry.ranksKey(prefix: Self.geometryPrefix)) ?? [:])
+        let ranks = (windowState?.dictionary(forKey: WindowGeometry.ranksKey(prefix: prefix)) ?? [:])
             .compactMapValues { $0 as? Int }
-        geometry = WindowGeometry(widths: widths, placements: placements, ranks: ranks)
-        if let page = navigation.pageDepth { lastPageChain = Array(navigation.entries.prefix(page)) }
+        return WindowGeometry(widths: widths, placements: placements, ranks: ranks)
+    }
+
+    // MARK: Carrying over what the windows before remembered
+
+    /// On the first launch of the one window, what the windows before it remembered becomes the
+    /// one window's state, once (`RememberedWindowState.carried`): the window that had a row of
+    /// tabs under `MainWindow.`, and the experiment's under `PaneStackWindow.`. Their keys are
+    /// read and left as they are, and nothing writes them again. Called when the configuration
+    /// is first applied, since which window was in use and what is starred come from it.
+    func carryEarlierState(liftsSheets: Bool) {
+        guard let windowState, windowState.object(forKey: AppModel.WindowState.prefix + AppModel.WindowState.formatVersion) == nil
+        else { return }
+        typealias Keys = AppModel.WindowState
+        let tabbed = Keys.tabbedPrefix, stackPrefix = Keys.stackPrefix
+        let earlier = EarlierWindowState(
+            tabbed: .init(selectedFilter: windowState.string(forKey: tabbed + Keys.selectedFilter),
+                          listView: windowState.string(forKey: tabbed + Keys.listView),
+                          selection: windowState.string(forKey: tabbed + Keys.selection),
+                          listWidth: windowState.object(forKey: tabbed + Keys.listWidth) as? Double,
+                          listGrouping: windowState.string(forKey: tabbed + Keys.listGrouping),
+                          closedGroups: windowState.stringArray(forKey: tabbed + Keys.closedGroups)),
+            stack: .init(navigation: windowState.string(forKey: stackPrefix + "navigation"),
+                         listGrouping: windowState.string(forKey: stackPrefix + Keys.listGrouping),
+                         closedGroups: windowState.stringArray(forKey: stackPrefix + Keys.closedGroups),
+                         geometry: Self.readGeometry(windowState, prefix: stackPrefix)))
+        let carried = RememberedWindowState.carried(from: earlier, liftsSheets: liftsSheets, stars: model.stars)
+        let prefix = Keys.prefix
+        if let grouping = carried.listGrouping {
+            windowState.set(grouping, forKey: prefix + Keys.listGrouping)
+        }
+        if !carried.closedGroups.isEmpty {
+            windowState.set(carried.closedGroups, forKey: prefix + Keys.closedGroups)
+        }
+        windowState.set(1, forKey: prefix + Keys.formatVersion)
+        geometry = carried.geometry
+        rememberGeometry()
+        model.readListWindowState()
+        prepareChain(carried.navigation.entries)
+        commit(carried.navigation)
+        validate()
+    }
+
+    /// The narrowest the window may be made, from what it shows.
+    var minimumWindowWidth: CGFloat {
+        let kinds = [WindowStackLayout.Kind.navigation] + (0..<navigation.depth).compactMap { navigation.pane(at: $0 + 1)?.kind }
+        return model.layoutStyle.rule.minimumWindowWidth(
+            WindowStackInput(kinds: kinds, windowWidth: 0, geometry: geometry, showsNavigationList: showsNavigationList))
+    }
+
+    /// The button after the window buttons, and View, Hide Navigation List.
+    func toggleNavigationList() {
+        withAnimation(.snappy) { showsNavigationList.toggle() }
+        if showsNavigationList {
+            windowState?.removeObject(forKey: Self.showsNavigationListKey)
+        } else {
+            windowState?.set(false, forKey: Self.showsNavigationListKey)
+        }
+    }
+
+    /// Sets what is open at once, for renders: the chain, and the page's own panes as they are.
+    func show(_ next: WindowNavigation, showsNavigationList: Bool = true) {
+        let panes = model.panePath
+        prepareChain(next.entries)
+        commit(next)
+        if next.pageDepth != nil { model.panePath = panes }
+        self.showsNavigationList = showsNavigationList
     }
 
     // MARK: What the stack holds
@@ -207,6 +281,20 @@ final class PaneStackNavigator {
         }
     }
 
+    /// The list chose another saved filter by itself: Save as Filter… made a new one, Duplicate
+    /// copied one, or the one it showed was deleted. The new filter's list takes the place of
+    /// the one in the chain, opened the way its row would open it.
+    func followChosenFilter(_ id: String) {
+        guard let depth = (1...max(1, navigation.depth)).first(where: { navigation.pane(at: $0)?.isSavedFilter == true }),
+              navigation.pane(at: depth) != .savedFilter(id: id) else { return }
+        // In the list of saved filters it is a sibling; anywhere else, it opens as its row does.
+        if case .collection(.savedFilters)? = navigation.pane(at: depth - 1) {
+            select(.savedFilter(id: id), at: depth - 1)
+        } else {
+            commit(.opening(savedFilter: id, selection: nil, stars: model.stars))
+        }
+    }
+
     /// What a saved filter's list at a depth has selected, as the list's own selection.
     func listSelection(at depth: Int) -> ListSelection? {
         switch navigation.pane(at: depth + 1) {
@@ -217,6 +305,12 @@ final class PaneStackNavigator {
     }
 
     // MARK: The page's own panes
+
+    /// Done in the diff's modal, or a click on the window behind it: the diff and a thread on it
+    /// close, and the page is as it was.
+    func closePagePanes() {
+        if !model.panePath.isAtBase { model.panePath = PaneStackPath() }
+    }
 
     /// A click on a file in the file list, or in the Files block: opens its diff, swaps the
     /// diff to it, or releases the diff when it is the open file.

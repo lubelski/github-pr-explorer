@@ -1,9 +1,9 @@
 import GitHubPRExplorerCore
 import SwiftUI
 
-/// The popover that edits one saved filter, anchored on its tab, after Figma row 13. It is a
-/// sibling of the Filter popover and shares its parts: where that one has its title, this one
-/// has the name field, and it adds a strip with Group By and "Show in the tab bar". Save writes
+/// The popover that edits one saved filter, from Edit Filter… on its row, after Figma row 13. It
+/// is a sibling of the Filter popover and shares its parts: where that one has its title, this
+/// one has the name field, and it adds a strip with Group By. Save writes
 /// `saved-filters.json` through `ConfigurationStore`. Cancel, Escape or a click outside
 /// discards.
 struct SavedFilterPopover: View {
@@ -13,7 +13,6 @@ struct SavedFilterPopover: View {
     @State private var name: String
     @State private var draft: FilterDraft
     @State private var grouping: ListGrouping
-    @State private var showsAsTab: Bool
     @State private var confirmingDelete: Bool
     @FocusState private var nameFocused: Bool
 
@@ -25,14 +24,13 @@ struct SavedFilterPopover: View {
         _name = State(initialValue: saved.name)
         _draft = State(initialValue: draft ?? FilterDraft(saved.filter))
         _grouping = State(initialValue: saved.grouping ?? .none)
-        _showsAsTab = State(initialValue: saved.showsAsTab)
         _confirmingDelete = State(initialValue: confirmingDelete)
     }
 
     private var trimmedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var hasChanges: Bool {
         trimmedName != saved.name || draft.filter != saved.filter
-            || grouping.savedFilterGroupBy != saved.groupBy || showsAsTab != saved.showsAsTab
+            || grouping.savedFilterGroupBy != saved.groupBy
     }
 
     var body: some View {
@@ -61,9 +59,6 @@ struct SavedFilterPopover: View {
                     GroupingPicker(grouping: $grouping)
                 }
                 Spacer(minLength: 8)
-                Toggle("Show in the tab bar", isOn: $showsAsTab)
-                    .toggleStyle(.checkbox)
-                    .help("Off keeps it in the \u{00BB} menu and in Settings")
             }
             .font(.system(size: 12))
             .padding(.horizontal, 16)
@@ -108,7 +103,7 @@ struct SavedFilterPopover: View {
         guard !trimmedName.isEmpty else { return }
         guard hasChanges else { close(); return }
         if model.saveEdits(to: saved.id, name: trimmedName, filter: draft.filter,
-                           groupBy: grouping.savedFilterGroupBy, showsAsTab: showsAsTab) {
+                           groupBy: grouping.savedFilterGroupBy) {
             close()
         }
     }

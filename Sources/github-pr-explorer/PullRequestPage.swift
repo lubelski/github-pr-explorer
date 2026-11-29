@@ -1,80 +1,8 @@
 import GitHubPRExplorerCore
 import SwiftUI
 
-/// One pull request: the header, then a stack of panes down to the window's bottom edge.
-/// The page's blocks, tab strip included, are the stack's base. A file's diff slides in over
-/// them, and a review thread over the diff. A header fixed above the tabs is never covered; a
-/// layout that places the header as blocks has them in the base, under the panes. Freshness and the
-/// layout menu are in the title bar, in `TitleBarStatus`.
-struct PullRequestPage: View {
-    @Bindable var model: AppModel
-    let pullRequest: PullRequest
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        VStack(spacing: 0) {
-            if model.isEditingLayout {
-                // Edit Layout: the page is its own editor. Panes were closed on the way in.
-                LayoutEditorPage(model: model, pullRequest: pullRequest)
-            } else {
-                page
-            }
-        }
-        .background(Style.pageBackground)
-        .environment(\.shorthands, model.shorthands)
-        .environment(\.pageActions, PageActions(
-            openFilePath: model.panePath.openFilePath,
-            openFile: { path in change { model.openFile(path) } },
-            showThread: { id in change { model.showThread(id, in: pullRequest) } }))
-    }
-
-    /// The page as it is outside Edit Layout. A layout that places neither header block has
-    /// the header fixed above the panes, as it always had, and panes never cover it. A layout
-    /// that places them draws them as blocks, so they are part of what a pane covers.
-    @ViewBuilder private var page: some View {
-        VStack(spacing: 0) {
-            if model.layout.headerIsFixed {
-                PageHeader(model: model, pullRequest: pullRequest)
-            }
-            PaneStackView(
-                path: model.panePath,
-                stripWidths: { available in
-                    DiffPaneLayout.widths(available: available, mode: model.diffMode, depth: model.panePath.depth).strips
-                },
-                backLabel: { level in level.depth == 0 ? "Back to the pull request" : "Back to the files" },
-                change: { body in change { body(&model.panePath) } }
-            ) { level, available in
-                pane(level, available: available)
-            }
-        }
-    }
-
-    @ViewBuilder private func pane(_ level: PaneLevel, available: CGFloat) -> some View {
-        switch level.item.flatMap(PullRequestPane.init(entry:)) {
-        case nil:
-            PageBlocks(model: model, pullRequest: pullRequest)
-        case .files(let path):
-            DiffPane(model: model, pullRequest: pullRequest, path: path,
-                     treeIsRail: DiffPaneLayout.widths(available: available, mode: model.diffMode, depth: 1).treeIsRail,
-                     change: change)
-        case .thread(let id):
-            if let thread = pullRequest.reviewThreads.first(where: { $0.id == id }) {
-                ThreadPane(model: model, pullRequest: pullRequest, thread: thread, now: model.now)
-                    .frame(width: DiffPaneLayout.threadPaneWidth, alignment: .topLeading)
-                    .frame(maxWidth: .infinity, alignment: .topLeading)
-            }
-        }
-    }
-
-    /// Changes panes with the stack's motion.
-    private func change(_ body: @escaping () -> Void) {
-        withAnimation(PaneMotion.animation(reduceMotion: reduceMotion), body)
-    }
-}
-
 /// The page's blocks: the tab strip when there is more than one tab, and the selected tab's
-/// blocks. It is the base of the pane stack, so a diff covers all of it.
+/// blocks.
 struct PageBlocks: View {
     @Bindable var model: AppModel
     let pullRequest: PullRequest
@@ -114,8 +42,8 @@ extension EnvironmentValues {
 struct PageHeader: View {
     let model: AppModel
     let pullRequest: PullRequest
-    /// Whether the first line names the pull request, such as "acme/api #4826". The window's
-    /// stack of panes leaves it out, since the pane's title bar says it just above.
+    /// Whether the first line names the pull request, such as "acme/api #4826". The window
+    /// leaves it out, since the page's title bar says it just above.
     var showsReference = true
 
     var body: some View {

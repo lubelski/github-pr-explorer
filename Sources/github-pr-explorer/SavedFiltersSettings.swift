@@ -2,14 +2,14 @@ import GitHubPRExplorerCore
 import SwiftUI
 
 /// Settings, Saved Filters, after Figma row 13: the list of saved filters, managed as a list
-/// only. Drag to set the order of the tabs, a checkbox for whether each is a tab, and Rename
-/// and Delete. Each row shows the name, the filter in plain words, its count, and a star that
+/// only. Drag to set their order, which Saved Filters in the window shows, and Rename and
+/// Delete. Each row shows the name, the filter in plain words, its count, and a star that
 /// can be toggled, Everything's too. Everything is first and fixed.
 ///
 /// The stars are `stars.json`, the same stars the rest of the app shows.
 ///
 /// There is no condition editor here and no way to make a new filter: a filter is made in the
-/// Filter popover with Save as Filter…, and changed from its tab with Edit Filter…. Everything
+/// Filter popover with Save as Filter…, and changed from its row's Edit Filter…. Everything
 /// here is `saved-filters.json`.
 struct SavedFiltersSettingsView: View {
     let configuration: ConfigurationModel
@@ -28,13 +28,6 @@ struct SavedFiltersSettingsView: View {
         _selection = State(initialValue: selection)
     }
 
-    /// Opens Settings on this section, as Manage Saved Filters… in the window does.
-    @MainActor
-    static func open(_ openSettings: OpenSettingsAction) {
-        UserDefaults.standard.set(SettingsSection.savedFilters.rawValue, forKey: SettingsRootView.selectedSectionKey)
-        openSettings()
-    }
-
     private var saved: [SavedFilter] { configuration.snapshot.savedFilters }
     private var selected: SavedFilter? { saved.first { $0.id == selection } }
 
@@ -43,7 +36,7 @@ struct SavedFiltersSettingsView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Saved Filters")
                     .font(.system(size: 20, weight: .semibold))
-                Text("Each checked filter is a tab above the list, in this order. Drag to reorder.")
+                Text("Saved Filters in the window lists them in this order. Drag to reorder.")
                     .foregroundStyle(.secondary)
             }
             if let problem = configuration.snapshot.problems.first(where: { $0.file == SavedFilterFile.fileName }) {
@@ -52,14 +45,12 @@ struct SavedFiltersSettingsView: View {
                     .background(RoundedRectangle(cornerRadius: 8).fill(Color.orange.opacity(0.1)))
             }
             List(selection: $selection) {
-                SavedFilterSettingsRow(saved: .everything, count: count(.everything), isFixed: true, showsAsTab: .constant(true),
+                SavedFilterSettingsRow(saved: .everything, count: count(.everything), isFixed: true,
                                        isStarred: isStarred(.everything)) { toggleStar(.everything) }
                     .selectionDisabled()
                 ForEach(saved) { filter in
                     SavedFilterSettingsRow(saved: filter, count: count(filter), isFixed: false,
-                                           showsAsTab: Binding(get: { filter.showsAsTab }, set: { on in
-                                               configuration.changeSavedFilter(id: filter.id, fromSettings: true) { $0.showsAsTab = on }
-                                           }), isStarred: isStarred(filter)) { toggleStar(filter) }
+                                           isStarred: isStarred(filter)) { toggleStar(filter) }
                         .tag(filter.id)
                         .contextMenu {
                             Button(isStarred(filter) ? "Unstar" : "Star") { toggleStar(filter) }
@@ -89,7 +80,7 @@ struct SavedFiltersSettingsView: View {
                     .disabled(selected == nil)
                 Spacer()
             }
-            FileFootnote(text: "Saved in saved-filters.json in the configuration folder, which `github-pr-explorer-ctl filters` and MCP change too. Stars are in stars.json. To change what a filter shows, right-click its tab above the list and choose Edit Filter\u{2026}")
+            FileFootnote(text: "Saved in saved-filters.json in the configuration folder, which `github-pr-explorer-ctl filters` and MCP change too. Stars are in stars.json. To change what a filter shows, right-click it in Saved Filters in the window and choose Edit Filter\u{2026}")
         }
         .padding(20)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -144,13 +135,12 @@ struct SavedFiltersSettingsView: View {
     }
 }
 
-/// A row: the drag handle, the checkbox for "is a tab", the name with its plain words under it,
+/// A row: the drag handle, the name with its plain words under it,
 /// its star, and the count. Everything shows "fixed" in place of a handle and a count it cannot lose.
 struct SavedFilterSettingsRow: View {
     let saved: SavedFilter
     let count: Int
     let isFixed: Bool
-    @Binding var showsAsTab: Bool
     var isStarred = false
     var toggleStar: () -> Void = {}
 
@@ -160,14 +150,8 @@ struct SavedFilterSettingsRow: View {
                 .foregroundStyle(.tertiary)
                 .opacity(isFixed ? 0 : 1)
                 .accessibilityHidden(true)
-            Toggle("Show as a tab", isOn: $showsAsTab)
-                .toggleStyle(.checkbox)
-                .labelsHidden()
-                .disabled(isFixed)
-                .help(isFixed ? "Everything is always the first tab" : "Show as a tab above the list")
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: saved.name)
-                    .foregroundStyle(showsAsTab ? .primary : .secondary)
                 Text(saved.isEverything ? "Every open pull request" : saved.summary)
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)

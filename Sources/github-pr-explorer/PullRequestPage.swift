@@ -114,17 +114,22 @@ extension EnvironmentValues {
 struct PageHeader: View {
     let model: AppModel
     let pullRequest: PullRequest
+    /// Whether the first line names the pull request, such as "acme/api #4826". The window's
+    /// stack of panes leaves it out, since the pane's title bar says it just above.
+    var showsReference = true
 
     var body: some View {
         let pr = pullRequest
         let status = model.status(for: pr)
         HStack(alignment: .top, spacing: 24) {
             VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 8) {
-                    ShortenedName(model.shorthands.reference(of: pr))
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-                        .textSelection(.enabled)
+                if showsReference {
+                    HStack(spacing: 8) {
+                        ShortenedName(model.shorthands.reference(of: pr))
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                            .textSelection(.enabled)
+                    }
                 }
                 Text(pr.title)
                     .font(.system(size: 19, weight: .semibold))

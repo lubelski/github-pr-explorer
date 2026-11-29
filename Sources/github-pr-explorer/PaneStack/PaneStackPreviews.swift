@@ -23,7 +23,8 @@ enum PaneStackPreviews {
     /// unless `favorites` is false, four favorites as Figma row 21 has them.
     static func store(favorites: Bool) -> ConfigurationStore {
         let store = SavedFilterPreviews.filterStore()
-        _ = try? store.set(key: "experiments.\(Experiment.paneStackWindow.key)", value: "true", author: .app)
+        // The `paneStackWindow` switch is gone, so lifting cannot be turned on here any more,
+        // and the renderer no longer draws these states.
         if favorites {
             for star in [Star.savedFilter(SavedFilter.needsMyReview.id), .repository("acme/api"),
                          .savedFilter(SavedFilter.mine.id), .repository("globex/billing")] {

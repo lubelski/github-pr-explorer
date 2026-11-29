@@ -44,11 +44,10 @@ extension ConfigurationSnapshot {
     /// Nothing is written: `settings.json` keeps saying what it says, and any other default
     /// layout set there is used as it is. Turning the experiment off goes back to
     /// `defaultLayout`.
+    ///
+    /// The `paneStackWindow` switch ended on 2026-11-29, so this is now always `defaultLayout`.
     public var pageDefaultLayout: PageLayout {
-        guard settings.isOn(.paneStackWindow), settings.defaultLayout == LayoutLibrary.fallbackID,
-              let tabbed = layouts.first(where: { $0.id == LayoutLibrary.paneStackDefaultID })?.layout
-        else { return defaultLayout }
-        return tabbed
+        defaultLayout
     }
 }
 

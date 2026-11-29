@@ -1,17 +1,15 @@
 import GitHubPRExplorerCore
 import SwiftUI
 
-// The `listAndDetailsWindow` experiment: the main window as a navigation list, a list of pull
-// requests and a details pane, with no diff (Figma row D.7, first drawing). The app's root seam
-// shows this view in place of `MainWindowView` while the switch is on. See
-// `planning/experiments/listAndDetailsWindow.md`.
+// The main window: a navigation list, a list of pull requests and a details pane, with no diff
+// (Figma row D.7, first drawing). It began as the `listAndDetailsWindow` experiment, adopted on
+// 2026-11-29 in place of `MainWindowView`; see `planning/experiments/listAndDetailsWindow.md`.
 //
-// It calls the default window's views and does not change them: the navigation list
+// It calls the old window's views and does not change them: the navigation list
 // (`NavigationPane`), the lists of saved filters, repositories and people (`CollectionPane`),
 // Settings' panes (`SettingsListPane`, `SettingsSectionPane`), the Filter popover, the title
 // bar and its status. It moves through the same chain of selections, `PaneStackNavigator`,
-// so Settings… and Command-comma, the favorites, and what was open all work as they do in the
-// default window.
+// so Settings… and Command-comma, the favorites, and what was open work as they did there.
 
 /// The window: navigation list, list, details.
 struct ListAndDetailsWindowView: View {

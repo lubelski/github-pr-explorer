@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// The `pullRequestWindow` experiment's title bar: an ordinary title bar with the pull request's
+/// The pull request window's title bar: an ordinary title bar with the pull request's
 /// title and number centered in it, and Comment and Approve at its right end (Figma row D.7).
 ///
 /// It is the main window's kind of title bar with the pull request named in place of the app,

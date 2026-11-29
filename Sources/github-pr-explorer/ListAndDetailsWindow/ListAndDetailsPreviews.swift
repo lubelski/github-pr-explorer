@@ -1,14 +1,14 @@
 import GitHubPRExplorerCore
 import SwiftUI
 
-/// Render states for the `listAndDetailsWindow` experiment's window, drawn offscreen from the mock
+/// Render states for the main window, drawn offscreen from the mock
 /// world: a pull request selected, nothing selected, a laptop's width, the hard cases (a very
 /// long title, every kind of file, an empty description, a very long description with images,
 /// a selection far down a long list), and the window's other columns (a list of saved filters,
 /// Settings).
 ///
 /// The hard cases the mock world lacks are put together here, for renders only, in an index of
-/// their own: changing the mock world would change the default window's pinned renders.
+/// their own, so the mock world, which the other renders and the tests share, does not change.
 ///
 /// The badge's popover, hovering, clicks, keys and scrolling cannot be drawn offscreen.
 @MainActor
@@ -42,7 +42,6 @@ enum ListAndDetailsPreviews {
         add("list-and-details-selected", example)
         add("list-and-details-nothing-selected", nil)
         add("list-and-details-laptop", example, size: laptop)
-        add("list-and-details-without-pull-request-windows", example, opener: false)
         add("list-and-details-long-title", longTitle)
         add("list-and-details-long-title-laptop", longTitle, size: laptop)
         add("list-and-details-every-kind", everyKind, replacing: true)

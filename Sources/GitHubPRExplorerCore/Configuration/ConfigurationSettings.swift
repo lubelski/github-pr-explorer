@@ -99,7 +99,7 @@ public struct ConfigurationSettings: Codable, Sendable, Hashable {
     /// Reads a settings file. Problems name where in the file and what is wrong.
     public static func decode(_ data: Data, fileName: String = fileName) throws(LayoutFileError) -> ConfigurationSettings {
         try JSONKeyCheck.check(data, fileName: fileName, allowed: JSONKeyCheck.settingsShape)
-        let settings: ConfigurationSettings
+        var settings: ConfigurationSettings
         do {
             settings = try GitHubPRExplorerJSON.decoder().decode(ConfigurationSettings.self, from: data)
         } catch let error as DecodingError {
@@ -122,6 +122,8 @@ public struct ConfigurationSettings: Codable, Sendable, Hashable {
             throw LayoutFileError(fileName: fileName, path: "watchedRepositories[\(position)]",
                                   problem: "\"\(name)\" is not a repository written as owner/name, such as acme/api")
         }
+        // An ended experiment's key is dropped, not refused, so a file from before still loads.
+        settings.experiments = settings.experiments.filter { !Experiment.retiredKeys.contains($0.key) }
         for name in settings.experiments.keys.sorted() where Experiment(key: name) == nil {
             let known = Experiment.allCases.map(\.key)
             throw LayoutFileError(fileName: fileName, path: "experiments.\(name)",
@@ -176,58 +178,37 @@ public enum Appearance: String, Codable, Sendable, Hashable, CaseIterable {
 ///
 /// A case shows in Settings with its title and description, and
 /// `config set experiments.<key> true` turns it on.
+///
+/// There are none right now. The last three ended on 2026-11-29: `pullRequestWindow` and
+/// `listAndDetailsWindow` were adopted as the app's windows, and `paneStackWindow` went with the
+/// old window. Their keys are in `retiredKeys`, so a settings file that still names one loads.
 public enum Experiment: CaseIterable, Sendable, Hashable, Identifiable {
-    /// Lifting: the window's panes may lie on one another, as sheets of paper (Figma rows 21,
-    /// C.1 and C.2). Off, they are flush columns and the diff is a modal (row C.3). The window,
-    /// its navigation list, lists, page and Settings panes are the same either way. The key and
-    /// the title are the ones it had when it was the whole window.
-    case paneStackWindow
-    /// A pull request can open in an ordinary window of its own, several at once: the diff on
-    /// the left, grouped by folder, and the whole description on the right (Figma row D.7). Off,
-    /// nothing opens a window and the main window is as it was. Its record is
-    /// `planning/experiments/pullRequestWindow.md`.
-    case pullRequestWindow
-    /// The main window becomes a navigation list, a list of pull requests and a details pane,
-    /// and never shows a diff (Figma row D.7, first drawing). Off, the main window is as it was.
-    /// Its record is `planning/experiments/listAndDetailsWindow.md`.
-    case listAndDetailsWindow
-
     public var id: String { key }
 
     /// The name in `settings.json`, such as `slidingDiffPane`.
     public var key: String {
-        switch self {
-        case .paneStackWindow: "paneStackWindow"
-        case .pullRequestWindow: "pullRequestWindow"
-        case .listAndDetailsWindow: "listAndDetailsWindow"
-        }
+        switch self {}
     }
 
     /// The switch's title in Settings.
     public var title: String {
-        switch self {
-        case .paneStackWindow: "Panes over a navigation list"
-        case .pullRequestWindow: "Pull requests in windows of their own"
-        case .listAndDetailsWindow: "The main window as a list and details"
-        }
+        switch self {}
     }
 
     /// One line under the switch: what turning it on changes.
     public var summary: String {
-        switch self {
-        case .paneStackWindow:
-            "Panes can lie on one another, like sheets of paper: a pane slides over part of the one under it when room is short or when you drag it, and the diff and a thread slide in as panes. Off, the panes sit side by side as columns, and the diff opens over the window."
-        case .pullRequestWindow:
-            "Double-click a pull request in the list, press Return on it, or choose File, Open in New Window, to read it in a window of its own: the diff on the left, grouped by folder, and the whole description on the right. Several can be open at once."
-        case .listAndDetailsWindow:
-            "The main window shows a list of pull requests and the selected one's details, with no diff: each row shows its status, how long it has had it, and the lines changed by kind of file."
-        }
+        switch self {}
     }
 
     public init?(key: String) {
         guard let found = Self.allCases.first(where: { $0.key == key }) else { return nil }
         self = found
     }
+
+    /// Keys of experiments that have ended. A settings file written while one was a switch may
+    /// still name it, so it is read without a problem and dropped: the next write leaves it out.
+    /// A key that never was an experiment still makes the file invalid.
+    public static let retiredKeys: Set<String> = ["paneStackWindow", "pullRequestWindow", "listAndDetailsWindow"]
 }
 
 /// Decodes a string that must be one of an enum's names, with an error that lists the names,

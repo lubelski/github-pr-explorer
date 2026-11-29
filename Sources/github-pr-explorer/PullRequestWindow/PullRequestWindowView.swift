@@ -2,7 +2,7 @@ import GitHubPRExplorerCore
 import Observation
 import SwiftUI
 
-/// The `pullRequestWindow` experiment's window: one pull request, the diff on the left and the
+/// The pull request window: one pull request, the diff on the left and the
 /// whole description on the right, each scrolling by itself (Figma row D.7). Nothing appears or
 /// hides on scroll.
 ///

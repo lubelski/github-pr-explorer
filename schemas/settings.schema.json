@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/lubelski/github-pr-explorer/schemas/settings.schema.json",
   "title": "github-pr-explorer settings",
-  "description": "settings.json in the configuration folder (~/Library/Application Support/github-pr-explorer/config). The app's Settings window writes this file, and the app applies a change as soon as the file is saved. Only formatVersion is required: a key left out takes its default. A key not listed here makes the file invalid, and the app keeps using the last version that worked.",
+  "description": "settings.json in the configuration folder (~/Library/Application Support/github-pr-explorer/config). The app's Settings window writes this file, and the app applies a change as soon as the file is saved. Only formatVersion is required: a key left out takes its default. A key not listed here makes the file invalid, and the app keeps using the last version that worked. hidesBotEventsInActivity is retired: it is accepted and ignored, so a file written before it went still loads.",
   "type": "object",
   "required": ["formatVersion"],
   "additionalProperties": false,
@@ -23,15 +23,13 @@
       "default": "system"
     },
     "defaultLayout": {
-      "description": "The id of the layout every pull request page opens with: the id of a file in layouts/, such as decision-first or tabbed. When no layout has this id, Decision first is used, or else the first layout by name, and the problem is reported. With no layouts at all, a copy of Decision first kept in the app is used. The layout menu in the window changes the open window only. Default: decision-first.",
+      "description": "The id of the layout marked Default in Settings, Layouts: the id of a file in layouts/, such as decision-first or tabbed. When no layout has this id, the problem is reported. Default: decision-first.",
       "type": "string",
       "minLength": 1,
       "default": "decision-first"
     },
     "hidesBotEventsInActivity": {
-      "description": "When true, the Activity block starts with events from bots folded into one row that can be opened. Default: true.",
-      "type": "boolean",
-      "default": true
+      "description": "Retired. It folded bot events in the page's Activity block, which went with the old window on 2026-11-29. The app reads it and ignores it, whatever it holds, so a file from before still loads. The next write leaves it out."
     },
     "updatesAutomatically": {
       "description": "When true, a release build checks for updates about once a day, downloads them, and offers to restart into them, installing on quit otherwise. When false, it updates only through Check for Updates. A development build has no update feed and ignores it. Default: true.",

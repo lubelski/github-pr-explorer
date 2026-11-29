@@ -20,11 +20,12 @@ enum JSONKeyCheck {
     /// Allowed at the top of every file, so an editor can be pointed at the schema.
     static let schemaKey = "$schema"
 
+    /// The retired keys (`ConfigurationSettings.retiredKeys`) are allowed, and ignored.
     static let settingsShape = Shape.object([
         "formatVersion": .value, "appearance": .value, "defaultLayout": .value,
-        "hidesBotEventsInActivity": .value, "updatesAutomatically": .value, "experiments": .dictionary(.value),
+        "updatesAutomatically": .value, "experiments": .dictionary(.value),
         "pullRequestSource": .value, "syncIntervalSeconds": .value, "watchedRepositories": .array(.value),
-    ])
+    ].merging(ConfigurationSettings.retiredKeys.map { ($0, Shape.value) }) { $1 })
 
     static let shorthandsShape = Shape.object([
         "formatVersion": .value,

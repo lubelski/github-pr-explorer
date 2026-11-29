@@ -14,8 +14,6 @@ struct LayoutsSettingsView: View {
     @State private var newName = ""
     @State private var deleting: LayoutEntry?
     @State private var restoring: DefaultLayoutsRestore?
-    @Environment(\.editLayoutOnPage) private var editLayoutOnPage
-    @Environment(\.openWindow) private var openWindow
 
     init(configuration: ConfigurationModel, selection: String? = nil) {
         self.configuration = configuration
@@ -61,13 +59,6 @@ struct LayoutsSettingsView: View {
                         .padding(.horizontal, 40)
                 }
             }
-            // Its own row, so the row under it keeps its width at the window's narrowest.
-            HStack(spacing: 8) {
-                Button("Edit on a Pull Request\u{2026}") { if let selected { editOnPage(selected) } }
-                    .help("Edit the selected layout by moving its blocks on a pull request's page, in the main window")
-                Spacer()
-            }
-            .disabled(selected == nil)
             HStack(spacing: 8) {
                 Button("Rename\u{2026}") { if let selected { rename(selected) } }
                 Button("Duplicate") { if let selected { configuration.duplicate(selected.id) } }
@@ -120,8 +111,6 @@ struct LayoutsSettingsView: View {
     }
 
     @ViewBuilder private func actions(for entry: LayoutEntry) -> some View {
-        Button("Edit on a Pull Request\u{2026}") { editOnPage(entry) }
-        Divider()
         Button("Rename\u{2026}") { rename(entry) }
         Button("Duplicate") { configuration.duplicate(entry.id) }
         Button("Set as Default") { configuration.setDefaultLayout(entry.id) }
@@ -129,14 +118,6 @@ struct LayoutsSettingsView: View {
         Button("Delete\u{2026}") { deleting = entry }
         Divider()
         Button("Show in Finder") { configuration.showInFinder(entry.file) }
-    }
-
-    /// Brings the main window forward in Edit Layout on this layout. There is no editor in
-    /// Settings: a layout is judged by how a real pull request looks in it.
-    private func editOnPage(_ entry: LayoutEntry) {
-        editLayoutOnPage?(entry.id)
-        openWindow(id: "main")
-        NSApplication.shared.activate()
     }
 
     private func rename(_ entry: LayoutEntry) {

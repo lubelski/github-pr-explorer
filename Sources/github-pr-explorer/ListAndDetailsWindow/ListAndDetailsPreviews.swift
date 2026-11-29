@@ -68,7 +68,7 @@ enum ListAndDetailsPreviews {
         let model = AppModel(index: index, now: world.now, library: .builtIn(), selection: pullRequest?.reference, build: .preview)
         let navigator = PaneStackNavigator(model: model)
         let chain = navigation?(model)
-            ?? .opening(savedFilter: SavedFilter.everythingID, selection: pullRequest.map { .pullRequest($0.id) }, stars: model.stars)
+            ?? .opening(savedFilter: SavedFilter.everythingID, selection: pullRequest?.id, stars: model.stars)
         navigator.show(chain)
         let settings = SettingsPaneContext(
             configuration: SettingsPreviews.model(SettingsPreviews.store()),
@@ -76,6 +76,21 @@ enum ListAndDetailsPreviews {
                                      index: { [model] in model.index }, now: { [model] in model.now }))
         return AnyView(ListAndDetailsWindowView(model: model, navigator: navigator, updater: .unavailable(), settings: settings)
             .environment(\.pullRequestWindowOpener, opener ? PullRequestWindowOpener { _ in } : nil)
+            .environment(\.historyNow, MockWorld.now))
+    }
+
+    /// The window over a model already made, such as one writing to a temporary configuration
+    /// folder, showing `navigation`, or else the model's saved filter and selected pull request.
+    static func window(_ model: AppModel, navigation: WindowNavigation? = nil,
+                       configuration: ConfigurationModel? = nil) -> AnyView {
+        let navigator = PaneStackNavigator(model: model)
+        navigator.show(navigation ?? .opening(savedFilter: model.selectedFilterID, selection: model.selection, stars: model.stars))
+        let settings = SettingsPaneContext(
+            configuration: configuration ?? SettingsPreviews.model(SettingsPreviews.store()),
+            context: SettingsContext(build: .preview, world: .standard, updater: .unavailable(), sync: SettingsPreviews.previewSync(),
+                                     index: { [model] in model.index }, now: { [model] in model.now }))
+        return AnyView(ListAndDetailsWindowView(model: model, navigator: navigator, updater: .unavailable(), settings: settings)
+            .environment(\.pullRequestWindowOpener, PullRequestWindowOpener { _ in })
             .environment(\.historyNow, MockWorld.now))
     }
 

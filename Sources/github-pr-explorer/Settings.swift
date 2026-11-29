@@ -126,18 +126,6 @@ struct GeneralSettingsView: View {
                     Text("System follows the Mac's light or dark setting.")
                 }
                 .pickerStyle(.segmented)
-                Picker(selection: Binding(get: { configuration.snapshot.defaultLayout.id }, set: { configuration.setDefaultLayout($0) })) {
-                    ForEach(configuration.snapshot.layouts) { entry in
-                        Text(entry.layout.name).tag(entry.id)
-                    }
-                } label: {
-                    Text("Default layout")
-                    Text("Every pull request page opens with it. The Layout menu under the cog in the title bar changes only the window you are in.")
-                }
-                Toggle(isOn: Binding(get: { settings.hidesBotEventsInActivity }, set: { configuration.setHidesBotEvents($0) })) {
-                    Text("Hide bot events in Activity at first")
-                    Text("Events from bots are folded into one row, which opens with Show.")
-                }
             } footer: {
                 FileFootnote(text: "Saved in settings.json in the configuration folder. Editing that file, or `github-pr-explorer-ctl config set`, changes these too.")
                     .frame(maxWidth: .infinity, alignment: .leading)

@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The popover that edits one saved filter, from Edit Filter… on its row, after Figma row 13. It
 /// is a sibling of the Filter popover and shares its parts: where that one has its title, this
-/// one has the name field, and it adds a strip with Group By. Save writes
+/// one has the name field. Save writes
 /// `saved-filters.json` through `ConfigurationStore`. Cancel, Escape or a click outside
 /// discards.
 struct SavedFilterPopover: View {
@@ -12,7 +12,6 @@ struct SavedFilterPopover: View {
     var close: () -> Void = {}
     @State private var name: String
     @State private var draft: FilterDraft
-    @State private var grouping: ListGrouping
     @State private var confirmingDelete: Bool
     @FocusState private var nameFocused: Bool
 
@@ -23,14 +22,12 @@ struct SavedFilterPopover: View {
         self.close = close
         _name = State(initialValue: saved.name)
         _draft = State(initialValue: draft ?? FilterDraft(saved.filter))
-        _grouping = State(initialValue: saved.grouping ?? .none)
         _confirmingDelete = State(initialValue: confirmingDelete)
     }
 
     private var trimmedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var hasChanges: Bool {
         trimmedName != saved.name || draft.filter != saved.filter
-            || grouping.savedFilterGroupBy != saved.groupBy
     }
 
     var body: some View {
@@ -50,19 +47,6 @@ struct SavedFilterPopover: View {
             }
             Divider()
             FilterSetsEditor(draft: $draft, model: model)
-            Divider()
-            HStack(spacing: 14) {
-                HStack(spacing: 8) {
-                    Text("Group by")
-                        .foregroundStyle(.secondary)
-                        .fixedSize()
-                    GroupingPicker(grouping: $grouping)
-                }
-                Spacer(minLength: 8)
-            }
-            .font(.system(size: 12))
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
             Divider()
             VStack(spacing: 12) {
                 FilterMatchRow(evaluation: model.evaluate(draft.filter)) {
@@ -102,8 +86,7 @@ struct SavedFilterPopover: View {
     private func save() {
         guard !trimmedName.isEmpty else { return }
         guard hasChanges else { close(); return }
-        if model.saveEdits(to: saved.id, name: trimmedName, filter: draft.filter,
-                           groupBy: grouping.savedFilterGroupBy) {
+        if model.saveEdits(to: saved.id, name: trimmedName, filter: draft.filter) {
             close()
         }
     }
@@ -135,36 +118,5 @@ struct DeleteFilterConfirmation: View {
                 .buttonStyle(.borderedProminent)
                 .tint(.red)
         }
-    }
-}
-
-/// Group By for a saved filter, up to two levels, with the same choices as the list's group
-/// by menu: None, then each thing to group by, alone or with a second level.
-struct GroupingPicker: View {
-    @Binding var grouping: ListGrouping
-
-    var body: some View {
-        Menu {
-            Toggle("None", isOn: choice(.none))
-            Divider()
-            ForEach(ListGrouping.Property.allCases) { first in
-                Menu(first.name) {
-                    Toggle("\(first.name) Only", isOn: choice(ListGrouping(first)))
-                    Section("Then By") {
-                        ForEach(first.secondLevelChoices) { second in
-                            Toggle(second.name, isOn: choice(ListGrouping(first, then: second)))
-                        }
-                    }
-                }
-            }
-        } label: {
-            Text(grouping.isNone ? "None" : grouping.name)
-        }
-        .fixedSize()
-        .accessibilityLabel("Group by, \(grouping.name)")
-    }
-
-    private func choice(_ value: ListGrouping) -> Binding<Bool> {
-        Binding { grouping == value } set: { if $0 { grouping = value } }
     }
 }

@@ -11,21 +11,6 @@ import SwiftUI
 struct PullRequestWindowOpener {
     let open: (PullRequest.ID) -> Void
 
-    /// The second click of a double-click on a pull request row opens its window. True when it
-    /// did, so the row keeps its selection instead of the click releasing it.
-    func opensOnDoubleClick(_ row: ListSelection) -> Bool {
-        guard case .pullRequest(let id) = row, (NSApp.currentEvent?.clickCount ?? 1) >= 2 else { return false }
-        open(id)
-        return true
-    }
-
-    /// Return on the selected pull request row opens its window. True when it did. Return on a
-    /// row the keys are on that is not selected still selects it.
-    func opensOnReturn(cursor: String?, selected: String?) -> Bool {
-        guard let cursor, cursor == selected, case .pullRequest(let id)? = WindowPane(entry: cursor) else { return false }
-        open(id)
-        return true
-    }
 }
 
 extension EnvironmentValues {

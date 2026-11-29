@@ -100,7 +100,7 @@ struct FilterPopover: View {
     }
 }
 
-/// Saving a filter: a name and whether to keep the list's grouping. On a tab that is already a
+/// Saving a filter: a name. On a tab that is already a
 /// saved filter it offers to update that one or to save a new one. Used in the Filter popover's
 /// footer and in the popover from Save… on the line under the tabs.
 struct SaveFilterForm: View {
@@ -113,7 +113,6 @@ struct SaveFilterForm: View {
     var cancelTitle = "Back"
     @State private var name = ""
     @State private var choice: Choice
-    @State private var keepsGrouping = true
     @FocusState private var nameFocused: Bool
 
     init(model: AppModel, filter: PullRequestFilter, name: String = "", choice: Choice? = nil, cancelTitle: String = "Back",
@@ -151,11 +150,6 @@ struct SaveFilterForm: View {
                         .onSubmit(save)
                 }
             }
-            if !model.listGrouping.isNone {
-                Toggle("Keep the grouping: \(model.listGrouping.name)", isOn: $keepsGrouping)
-                    .toggleStyle(.checkbox)
-                    .help("Choosing the tab groups the list this way again")
-            }
             HStack {
                 Text(choice == .new ? "It becomes the last tab, saved in saved-filters.json."
                                     : "\u{201C}\(current.name)\u{201D} changes for good, in saved-filters.json.")
@@ -184,8 +178,8 @@ struct SaveFilterForm: View {
     private func save() {
         guard canSave else { return }
         let made = switch choice {
-        case .update: model.updateSelectedFilter(with: filter, keepsGrouping: keepsGrouping && !model.listGrouping.isNone)
-        case .new: model.saveNewFilter(filter, name: name, keepsGrouping: keepsGrouping && !model.listGrouping.isNone)
+        case .update: model.updateSelectedFilter(with: filter)
+        case .new: model.saveNewFilter(filter, name: name)
         }
         if made { done() }
     }

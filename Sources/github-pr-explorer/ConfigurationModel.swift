@@ -140,11 +140,6 @@ final class ConfigurationModel {
         change { try store.set(key: "defaultLayout", value: id, author: .settingsWindow) }
     }
 
-    func setHidesBotEvents(_ hides: Bool) {
-        guard hides != snapshot.settings.hidesBotEventsInActivity else { return }
-        change { try store.set(key: "hidesBotEventsInActivity", value: String(hides), author: .settingsWindow) }
-    }
-
     func setUpdatesAutomatically(_ on: Bool) {
         guard on != snapshot.settings.updatesAutomatically else { return }
         change { try store.set(key: "updatesAutomatically", value: String(on), author: .settingsWindow) }

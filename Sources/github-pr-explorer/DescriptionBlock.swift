@@ -1,22 +1,18 @@
 import GitHubPRExplorerCore
 import SwiftUI
 
-/// The pull request's body, drawn natively from its markdown. Small shows the first lines, and
-/// large draws the whole body as one selectable text with `MarkdownTextView`.
+/// The pull request's body, drawn natively from its markdown as one selectable text with
+/// `MarkdownTextView`, so a selection can cross blocks (MAC-72).
 struct DescriptionBlock: View {
     let pullRequest: PullRequest
-    let size: BlockSize
 
     var body: some View {
         let blocks = MarkdownBlock.parse(pullRequest.body)
         if blocks.isEmpty {
-            EmptyBlockText("No description provided.")
-        } else if size == .small {
-            Text(inlineMarkdown(MarkdownBlock.firstText(blocks) ?? pullRequest.body))
-                .lineLimit(3)
-                .lineSpacing(2)
+            Text("No description provided.")
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
         } else {
-            // One text for the whole body, so a selection can cross blocks (MAC-72).
             MarkdownTextView(document: MarkdownDocument(blocks: blocks))
                 // TextKit leaves out the space above the first paragraph, which a heading had.
                 .padding(.top, startsWithHeading(blocks) ? 2 : 0)

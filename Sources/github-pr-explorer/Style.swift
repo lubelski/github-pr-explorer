@@ -159,10 +159,9 @@ struct LinkButton: View {
 /// views draw it themselves.
 extension EnvironmentValues {
     @Entry var isRenderingPreview = false
-    /// A render opens every "N more" row, to show long blocks in full.
-    @Entry var previewExpandsBlocks = false
-    /// Whether Activity starts with bot events folded away. The setting is in `settings.json`.
-    @Entry var hidesBotEventsInActivity = true
+    /// The short names drawn for repositories and people, from `shorthands.json`. None by
+    /// default.
+    @Entry var shorthands = Shorthands.none
 }
 
 extension StatusSentence.Badge.Tone {

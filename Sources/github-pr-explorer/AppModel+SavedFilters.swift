@@ -60,26 +60,19 @@ extension AppModel {
         selectedFilterID = id
     }
 
-    /// Called when the list's saved filter changes: a filter applied on the old one is dropped,
-    /// and a saved filter with a grouping groups the list by it.
+    /// Called when the list's saved filter changes: a filter applied on the old one is dropped.
     func didChooseFilter(from old: String) {
         appliedFilter = nil
         showsFilterPopover = false
-        if let grouping = selectedFilter.grouping { listGrouping = grouping }
     }
 
     /// Takes in the saved filters after a change from anywhere: the window, Settings, a hand
     /// edit, `ctl` or MCP. A chosen filter that is gone gives way to Everything.
     func applySavedFilters(_ filters: [SavedFilter]) {
         guard filters != savedFilters else { return }
-        let before = savedFilters.first { $0.id == selectedFilterID }
         savedFilters = filters
         if !filters.contains(where: { $0.id == selectedFilterID }) {
             selectedFilterID = SavedFilter.everythingID
-        } else if let before, let now = filters.first(where: { $0.id == before.id }),
-                  before.groupBy != now.groupBy, let grouping = now.grouping {
-            // The chosen filter's grouping was changed, such as in its popover: the list follows.
-            listGrouping = grouping
         }
         if let editingFilterID, !filters.contains(where: { $0.id == editingFilterID }) {
             self.editingFilterID = nil
@@ -105,16 +98,14 @@ extension AppModel {
     var canChangeSavedFilters: Bool { savedFilterStore != nil }
 
     /// Saves a filter as a new saved filter, last among them, and chooses it, so the window
-    /// opens its list in place of the one it was made on. With `keepsGrouping`, the list's
-    /// grouping goes with it.
+    /// opens its list in place of the one it was made on.
     @discardableResult
-    func saveNewFilter(_ filter: PullRequestFilter, name: String, keepsGrouping: Bool) -> Bool {
+    func saveNewFilter(_ filter: PullRequestFilter, name: String) -> Bool {
         guard let savedFilterStore else { return false }
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return false }
         let id = SavedFilter.id(forName: trimmed, taken: savedFilters.map(\.id))
-        let saved = SavedFilter(id: id, name: trimmed, filter: filter,
-                                groupBy: keepsGrouping ? listGrouping.savedFilterGroupBy : [])
+        let saved = SavedFilter(id: id, name: trimmed, filter: filter)
         guard savedFilterStore.addSavedFilter(saved, at: nil) else { return false }
         selectedFilterID = id
         return true
@@ -122,11 +113,10 @@ extension AppModel {
 
     /// Update on a saved filter's list: the filter applied on it becomes its own.
     @discardableResult
-    func updateSelectedFilter(with filter: PullRequestFilter, keepsGrouping: Bool) -> Bool {
+    func updateSelectedFilter(with filter: PullRequestFilter) -> Bool {
         let saved = selectedFilter
         guard !saved.isEverything, let savedFilterStore else { return false }
-        let groupBy = keepsGrouping ? listGrouping.savedFilterGroupBy : saved.groupBy
-        guard savedFilterStore.changeSavedFilter(id: saved.id, { $0.filter = filter; $0.groupBy = groupBy }) else { return false }
+        guard savedFilterStore.changeSavedFilter(id: saved.id, { $0.filter = filter }) else { return false }
         appliedFilter = nil
         return true
     }
@@ -134,13 +124,12 @@ extension AppModel {
     /// Save in a saved filter's popover. `showsAsTab` in the file is left as it is: the window
     /// has no tabs, and nothing in it reads that key now.
     @discardableResult
-    func saveEdits(to id: String, name: String, filter: PullRequestFilter, groupBy: [String]) -> Bool {
+    func saveEdits(to id: String, name: String, filter: PullRequestFilter) -> Bool {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, let savedFilterStore else { return false }
         let done = savedFilterStore.changeSavedFilter(id: id) { saved in
             saved.name = trimmed
             saved.filter = filter
-            saved.groupBy = groupBy
         }
         return done
     }

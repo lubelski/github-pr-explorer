@@ -215,7 +215,6 @@ extension ControlCommand {
         text += "\nSettings (settings.json)\n"
         text += "  appearance                \(settings.appearance.rawValue)\n"
         text += "  defaultLayout             \(settings.defaultLayout)\n"
-        text += "  hidesBotEventsInActivity  \(settings.hidesBotEventsInActivity)\n"
         text += "  updatesAutomatically      \(settings.updatesAutomatically)\n"
         text += "  pullRequestSource         \(settings.pullRequestSource.rawValue)\n"
         text += "  syncIntervalSeconds       \(settings.syncIntervalSeconds)\n"

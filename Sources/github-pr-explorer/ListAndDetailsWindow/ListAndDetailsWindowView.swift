@@ -5,11 +5,11 @@ import SwiftUI
 // (Figma row D.7, first drawing). It began as the `listAndDetailsWindow` experiment, adopted on
 // 2026-11-29 in place of `MainWindowView`; see `planning/experiments/listAndDetailsWindow.md`.
 //
-// It calls the old window's views and does not change them: the navigation list
-// (`NavigationPane`), the lists of saved filters, repositories and people (`CollectionPane`),
-// Settings' panes (`SettingsListPane`, `SettingsSectionPane`), the Filter popover, the title
-// bar and its status. It moves through the same chain of selections, `PaneStackNavigator`,
-// so Settings… and Command-comma, the favorites, and what was open work as they did there.
+// It draws the navigation list (`NavigationPane`), the lists of saved filters, repositories and
+// people (`CollectionPane`), Settings' panes (`SettingsListPane`, `SettingsSectionPane`), the
+// Filter popover, the title bar and its status. It moves through a chain of selections,
+// `PaneStackNavigator`, so Settings… and Command-comma, the favorites, and what was open are
+// remembered.
 
 /// The window: navigation list, list, details.
 struct ListAndDetailsWindowView: View {
@@ -22,6 +22,9 @@ struct ListAndDetailsWindowView: View {
     static let listWidth: CGFloat = 420
     /// The least the details pane is given: the description beside the rail.
     static let detailsLeastWidth: CGFloat = 560
+    /// Below this window width the title bar's update indicator shows only its symbol, so the
+    /// status at the right end does not run into the centered name.
+    static let compactTitleBarWidth: CGFloat = 1200
 
     /// The window's least width, with or without the navigation list.
     static func minimumWidth(showsNavigationList: Bool) -> CGFloat {
@@ -51,9 +54,8 @@ struct ListAndDetailsWindowView: View {
         .background(Style.surface)
         .onGeometryChange(for: CGFloat.self, of: \.size.width) { windowWidth = $0 }
         .standardTitleBar(leading: AnyView(NavigationListButton(navigator: navigator))) {
-            TitleBarStatus(model: model, updater: updater, compact: windowWidth < MainWindowView.compactTitleBarWidth,
-                           openSettings: { [navigator] in navigator.openSettings() },
-                           openSettingsSection: openSettingsSection)
+            TitleBarStatus(model: model, updater: updater, compact: windowWidth < Self.compactTitleBarWidth,
+                           openSettings: { [navigator] in navigator.openSettings() })
         }
         .environment(\.openSettingsSection, openSettingsSection)
         .environment(\.shorthands, model.shorthands)
@@ -110,8 +112,7 @@ struct ListAndDetailsWindowView: View {
 }
 
 /// What the window shows for the chain of selections: what the middle column holds and what
-/// the details pane holds. Panes the default window opens that this window does not draw, such
-/// as an overview, count as nothing chosen.
+/// the details pane holds.
 struct ListAndDetailsShown {
     enum Middle {
         case nothing
@@ -243,17 +244,23 @@ struct ListAndDetailsList: View {
     }
 
     /// What the list holds: a saved filter's pull requests, with a filter applied from Filter…,
-    /// or one repository's or author's, as the default window's lists hold them. The default
-    /// window's search is not shown here, so it does not narrow this list.
+    /// or one repository's or author's open pull requests, most recently updated first.
     static func pullRequests(for pane: WindowPane, model: AppModel) -> [PullRequest] {
         switch pane {
         case .savedFilter:
-            model.currentFilter.pullRequests(in: model.openPullRequests, context: model.filterContext)
-        case .repository, .author:
-            PullRequestListPane.pullRequests(for: pane, searching: "", model: model)
+            return model.currentFilter.pullRequests(in: model.openPullRequests, context: model.filterContext)
+        case .repository(let fullName):
+            return everything(model).filter { $0.repository.fullName.lowercased() == fullName.lowercased() }
+        case .author(let login):
+            return everything(model).filter { $0.author.login.lowercased() == login.lowercased() }
         default:
-            []
+            return []
         }
+    }
+
+    /// Every open pull request, in Everything's order.
+    private static func everything(_ model: AppModel) -> [PullRequest] {
+        SavedFilter.everything.filter.pullRequests(in: model.openPullRequests, context: model.filterContext)
     }
 
     private var title: String {

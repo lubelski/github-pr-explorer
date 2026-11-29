@@ -122,7 +122,7 @@ struct PullRequestWindowDiffSide: View {
                                 folderSection(folder, isFirst: folder.path == folders.first?.path, width: width)
                             }
                         }
-                        .font(DiffLinesView.font)
+                        .font(DiffRowMetrics.font)
                         .padding(.horizontal, Self.margin)
                         .padding(.top, 14)
                         .padding(.bottom, 24)
@@ -202,7 +202,7 @@ struct PullRequestWindowDiffSide: View {
 
     @ViewBuilder
     private func fileRows(_ file: ChangedFile, width: CGFloat) -> some View {
-        let rowHeight = DiffLinesView.rowHeight
+        let rowHeight = DiffRowMetrics.rowHeight
         if let document = diffs.document(for: file) {
             let language = SyntaxTint.Language(path: document.path)
             switch document.body {
@@ -467,7 +467,7 @@ struct PullRequestWindowDescriptionSide: View {
                     }
                     StatusBadge(badge: model.status(for: pullRequest).badge)
                 }
-                DescriptionBlock(pullRequest: pullRequest, size: .large)
+                DescriptionBlock(pullRequest: pullRequest)
                     .font(Style.body)
                     .padding(.top, 4)
             }

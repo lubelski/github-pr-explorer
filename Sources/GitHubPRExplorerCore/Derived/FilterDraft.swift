@@ -290,16 +290,4 @@ extension SavedFilter {
         while used.contains("\(slug)-\(number)") { number += 1 }
         return "\(slug)-\(number)"
     }
-
-    /// The grouping it asks for, as the list knows it. A level the list does not know is
-    /// dropped, and none means it leaves the list's grouping as it is.
-    public var grouping: ListGrouping? {
-        let levels = groupBy.compactMap(ListGrouping.Property.init(rawValue:))
-        return levels.isEmpty ? nil : ListGrouping(levels)
-    }
-}
-
-extension ListGrouping {
-    /// The grouping as a saved filter writes it, such as `["organization", "repository"]`.
-    public var savedFilterGroupBy: [String] { levels.map(\.rawValue) }
 }

@@ -1,42 +1,26 @@
-import CoreGraphics
 import Foundation
 
-// The window as one stack of panes (Figma row 21), judged against
-// `planning/window-principles.md`. The `paneStackWindow` experiment decides only how the stack
-// is laid out (`WindowStackRule`).
+// The main window as a chain of selections, with no window: what each pane is (`WindowPane`),
+// the chain (`WindowNavigation`), and the favorites' order (`Favorites`).
 //
 // The base is a navigation list: favorites on top, then the built-in collections. Selecting a
-// row slides its list in as a pane, selecting a row of that list slides the next one in, and a
-// pull request's page slides in over its list. The page's own panes, a file's diff and a
-// review thread, go on top of it. Every pane above the base is a selection made visible: it is
-// there because a row is selected in the pane below it, and releasing that selection closes it.
-//
-// This file holds the parts that need no window: what each pane is (`WindowPane`), the chain
-// of selections (`WindowNavigation`), the favorites' order (`Favorites`), and which motion a
-// change of the stack takes (`WindowStackMotion`). How wide each pane is and how much of it
-// shows is `WindowStackLayout`, in its own file.
+// row shows its list, selecting a row of that list shows the next thing, and so on. Releasing a
+// selection closes what it showed and everything after it.
 
-/// One pane of the window's stack, above the navigation list. Its id is a `PaneStackPath`
-/// entry, so the path model is the one the page's own panes use.
+/// One pane of the window, above the navigation list. Its id is a path entry, such as
+/// `filter:needs-my-review`.
 public enum WindowPane: Sendable, Hashable {
     /// A list of things: saved filters, repositories or people.
     case collection(WindowCollection)
-    /// The pull requests a saved filter holds, drawn as the list draws them today: the search,
-    /// the tree with its grouping, and the filter and group by buttons. Everything's id is
-    /// `everything`, which is All Pull Requests.
+    /// The pull requests a saved filter holds. Everything's id is `everything`, which is All
+    /// Pull Requests.
     case savedFilter(id: String)
-    /// One repository's open pull requests, as a flat list.
+    /// One repository's open pull requests.
     case repository(fullName: String)
-    /// One author's open pull requests, as a flat list.
+    /// One author's open pull requests.
     case author(login: String)
-    /// A pull request's page.
+    /// A pull request, selected in a list: its details.
     case pullRequest(id: String)
-    /// The overview of the whole list under it, opened by that list's first row, "Overview".
-    /// See `WindowNavigation.listsOfferOverviewRow`.
-    case listOverview
-    /// A title row's overview, opened by selecting the title row. The id is the row's
-    /// `ListGroup.id`, such as `repository:acme/api`.
-    case groupOverview(id: String)
     /// Settings: the list of its sections, in the order of `SettingsSection`. Opened by
     /// the navigation list's Settings row.
     case settings
@@ -44,7 +28,9 @@ public enum WindowPane: Sendable, Hashable {
     /// `general` or `layouts`; the app knows which names there are.
     case settingsSection(id: String)
 
-    /// Reads a path entry, such as `filter:needs-my-review`. Nil for anything else.
+    /// Reads a path entry, such as `filter:needs-my-review`. Nil for anything else, among them
+    /// the overviews the window before this one had (`overview:list`, `group:…`), so a chain
+    /// remembered with one ends just before it.
     public init?(entry: String) {
         guard let colon = entry.firstIndex(of: ":") else { return nil }
         let kind = entry[..<colon], value = String(entry[entry.index(after: colon)...])
@@ -57,10 +43,6 @@ public enum WindowPane: Sendable, Hashable {
         case "repository": self = .repository(fullName: value)
         case "author": self = .author(login: value)
         case "pullRequest": self = .pullRequest(id: value)
-        case "overview":
-            guard value == "list" else { return nil }
-            self = .listOverview
-        case "group": self = .groupOverview(id: value)
         case "settings":
             guard value == "sections" else { return nil }
             self = .settings
@@ -77,40 +59,14 @@ public enum WindowPane: Sendable, Hashable {
         case .repository(let fullName): "repository:\(fullName)"
         case .author(let login): "author:\(login)"
         case .pullRequest(let id): "pullRequest:\(id)"
-        case .listOverview: "overview:list"
-        case .groupOverview(let id): "group:\(id)"
         case .settings: "settings:sections"
         case .settingsSection(let id): "settingsSection:\(id)"
-        }
-    }
-
-    /// True for a list of pull requests, whose rows open pages.
-    public var isPullRequestList: Bool {
-        switch self {
-        case .savedFilter, .repository, .author: true
-        case .collection, .pullRequest, .listOverview, .groupOverview, .settings, .settingsSection: false
         }
     }
 
     /// True for a saved filter's list.
     public var isSavedFilter: Bool {
         if case .savedFilter = self { true } else { false }
-    }
-
-    /// True for a list of rows, which has a width of its own that the person sets.
-    public var isList: Bool { kind.isList }
-
-    /// What kind of pane it is, for its widths. The page's kind changes with the tab it shows,
-    /// which the window knows, so a page is `.page` here.
-    public var kind: WindowStackLayout.Kind {
-        switch self {
-        case .collection: .collectionList
-        case .savedFilter, .repository, .author: .pullRequestList
-        case .pullRequest: .page
-        case .listOverview, .groupOverview: .overview
-        case .settings: .settingsList
-        case .settingsSection: .settingsSection
-        }
     }
 }
 
@@ -177,25 +133,17 @@ public enum NavigationRow: Sendable, Hashable, Identifiable {
     }
 }
 
-/// The window's stack: the chain of selections, each made visible as a pane.
+/// The window's chain of selections, each made visible as a pane.
 ///
 /// `entries[0]` is what the navigation list has selected, and the pane it opens; `entries[1]`
 /// is what that pane has selected, and so on. So a pane cannot exist without the selection
 /// behind it, and a selection cannot exist without its pane: they are the same entry. Clearing
 /// a selection (`release`) closes its pane and every pane above it.
 ///
-/// The page's own panes, a file's diff and a thread, are the same kind of chain over the page,
-/// kept in `AppModel.panePath` because they belong to the open pull request.
-///
 /// It is window state, remembered across launches in `UserDefaults`.
 public struct WindowNavigation: Sendable, Hashable, Codable {
     /// The selections, oldest first: each one the pane it opens.
     public private(set) var entries: [String]
-
-    /// Whether a list of pull requests starts with an "Overview" row that opens the whole
-    /// list's overview as a pane. The owner said "maybe" to it (2026-11-28), so it is one
-    /// switch: false takes the row out of every list, and nothing else needs to change.
-    public static let listsOfferOverviewRow = true
 
     public init(entries: [String] = []) {
         self.entries = entries
@@ -203,24 +151,25 @@ public struct WindowNavigation: Sendable, Hashable, Codable {
 
     private enum CodingKeys: String, CodingKey { case entries }
 
-    public var path: PaneStackPath { PaneStackPath(entries) }
-
     /// How many panes are open over the navigation list.
     public var depth: Int { entries.count }
 
     public var isAtBase: Bool { entries.isEmpty }
 
-    /// The pane at a depth: nil for the base (0) and for a depth not open.
-    public func pane(at depth: Int) -> WindowPane? {
-        path.entry(at: depth).flatMap(WindowPane.init(entry:))
+    /// The entry at a depth: nil for the base (0) and for a depth not open.
+    private func entry(at depth: Int) -> String? {
+        guard depth >= 1, depth <= entries.count else { return nil }
+        return entries[depth - 1]
     }
 
-    /// The frontmost pane, or nil when only the navigation list shows.
-    public var top: WindowPane? { pane(at: depth) }
+    /// The pane at a depth: nil for the base (0) and for a depth not open.
+    public func pane(at depth: Int) -> WindowPane? {
+        entry(at: depth).flatMap(WindowPane.init(entry:))
+    }
 
     /// What the pane at a depth has selected: the entry of the pane over it, or nil.
     public func selection(at depth: Int) -> String? {
-        path.entry(at: depth + 1)
+        entry(at: depth + 1)
     }
 
     /// Selects a row of the pane at a depth: its pane opens over it, replacing the pane a
@@ -235,39 +184,16 @@ public struct WindowNavigation: Sendable, Hashable, Codable {
         if depth < entries.count { entries = Array(entries.prefix(max(0, depth))) }
     }
 
-    /// A click on a row of the pane at a depth: it selects the row, or releases it when it is
-    /// the row already selected.
-    public mutating func toggle(_ pane: WindowPane, at depth: Int) {
-        if selection(at: depth) == pane.entry {
-            release(at: depth)
-        } else {
-            select(pane, at: depth)
-        }
-    }
-
-    /// Escape: releases the topmost selection. Returns false at the base, so the key that
-    /// asked can mean what it meant before.
-    @discardableResult
-    public mutating func releaseTop() -> Bool {
-        guard !entries.isEmpty else { return false }
-        entries.removeLast()
-        return true
-    }
-
-    /// The depth of the open pull request page, if one is open.
-    public var pageDepth: Int? {
-        guard depth > 0 else { return nil }
-        return (1...depth).first { if case .pullRequest = pane(at: $0) { true } else { false } }
-    }
-
-    /// The pull request whose page is open, if any.
+    /// The pull request selected, if any: the first in the chain.
     public var openPullRequestID: String? {
-        guard let depth = pageDepth, case .pullRequest(let id) = pane(at: depth) else { return nil }
-        return id
+        for depth in stride(from: 1, through: depth, by: 1) {
+            if case .pullRequest(let id)? = pane(at: depth) { return id }
+        }
+        return nil
     }
 
     /// The longest start of the chain whose panes all still exist, for a launch after a saved
-    /// filter was deleted or a title row left the tree. `exists` is given each pane and its
+    /// filter was deleted. `exists` is given each pane and its
     /// depth.
     public func validated(_ exists: (_ pane: WindowPane, _ depth: Int) -> Bool) -> WindowNavigation {
         var kept: [String] = []
@@ -303,31 +229,6 @@ public struct WindowNavigation: Sendable, Hashable, Codable {
             return offset >= 0 ? rows.first : rows.last
         }
         return rows[min(max(0, position + offset), rows.count - 1)]
-    }
-}
-
-/// Which motion a change of the stack takes, by the second principle: going deeper or
-/// shallower slides a pane in or out, and moving sideways to a sibling swaps it in place.
-///
-/// A stack here is every pane over the navigation list, oldest first, as path entries: the
-/// window's selections, then the page's own panes (a diff, a thread) when a page is open.
-public enum WindowStackMotion: Sendable, Hashable {
-    /// Nothing opened, closed or swapped.
-    case unchanged
-    /// One or more panes opened over the old top.
-    case deeper
-    /// One or more panes closed, and nothing replaced them.
-    case shallower
-    /// The pane at this level (1 is the pane over the navigation list) was replaced by a
-    /// sibling. Panes above it may have closed or opened with it.
-    case sibling(level: Int)
-
-    public static func between(_ old: [String], _ new: [String]) -> WindowStackMotion {
-        guard old != new else { return .unchanged }
-        let shared = zip(old, new).prefix { $0 == $1 }.count
-        if shared == old.count { return .deeper }
-        if shared == new.count { return .shallower }
-        return .sibling(level: shared + 1)
     }
 }
 

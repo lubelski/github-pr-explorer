@@ -2,58 +2,39 @@
 
 The current plan for github-pr-explorer. It changes as we learn. [VISION.md](VISION.md) holds what does not change, and [planning/decided.md](planning/decided.md) holds what is settled.
 
-Last updated 2026-11-29, when the owner tried the one window built on 2026-11-28, found the default window worse for it, and chose to try a different shape as two experiments.
-
-## Now: two experiments, built so they cannot change the default
-
-The owner's use at work is two jobs: go down a narrowed list and approve the routine pull requests fast, and read one pull request closely. Rows D.1 to D.7 on page D of the Figma file work through one window that does both, and end at two kinds of window (row D.7).
-
-- **`pullRequestWindow`** comes first: a pull request opens in a macOS window of its own, diff on the left and description on the right.
-- **`listAndDetailsWindow`** follows: the main window becomes a navigation list, the list, and a details pane, and never shows a diff.
-
-Each has a record in [planning/experiments/](planning/experiments/README.md). The rules that keep an experiment from changing the default are in `AGENTS.md` under "Experiments". A path check script and reference renders of the default window are being added to hold them.
-
-The sections below describe the window as it stood on 2026-11-28 and are not yet rewritten for this.
+Last updated 2026-11-29, after the owner adopted two new windows as the app and the old window was removed.
 
 ## Where we are
 
-Phase 0, with the first code in. The vision is drafted and waiting for the owner, the design rows in Figma are waiting for the owner, and two research files are in `planning/research/`. The core library, a large deterministic mock world of 298 placeholder pull requests, and `github-pr-explorer-ctl` are built and tested, so views can be built with no network and no sign-in.
+The app is two kinds of window (Figma row D.7), built on 2026-11-29 as two experiments and adopted the same day.
 
-The first window is built on the mock world (MAC-46): the open pull requests in a searchable list, and the page drawn as blocks from a layout document, with "Decision first" and "Tabbed" built in. It is for the owner to judge rows 1 and 2 as a running app. The actions do nothing yet, the header is fixed above the tabs, and there is no sync, Edit Layout, or layout rules.
+- **The main window** is a navigation list, the list of pull requests, and a details pane. It is for going down a narrowed list and telling a routine pull request from one that needs a closer look. Every row has three lines: the title with a status badge that carries the time in that status, who and where, and lines changed by kind of file. Details shows the opening of the description beside a rail: Code Change, Status, the description's images, and Where it changes. It never shows a diff.
+- **A pull request window** is an ordinary macOS window for reading one pull request: the diff on the left, grouped by folder with tabs for kind of file, and the whole description on the right. Each side scrolls by itself, and several can be open at once.
 
-Design row 8 is built for trial (MAC-53): selecting a file in the Files block slides the diff in as a pane over the page's blocks, with a file tree, inline and side by side modes, and a review thread as a second pane over the diff. It is the first answer to open question 4 to try in the app. Reply and Resolve do nothing yet.
+What went with the old window, by the owner's decision: the page drawn as blocks from a layout file, the layout editor and Settings, Layouts, the search field, grouping the list, the row's menu, the thread pane, the old diff pane, and panes that lie on one another. The owner expects some of these ideas back in a different form. [planning/decided.md](planning/decided.md) has the decision in its last entry, and its earlier entries describe the old window as it was.
 
-The app ships the way the owner's other Mac apps do (MAC-47): Sparkle updates signed with the shared key, `scripts/release.sh`, notarization, and an icon drawn in Swift. The repository is public. Until the app has real users, `main` is test-in-production: once `mac-app-release-poller` is configured for this repo, a merge that touches shipping files reaches the owner's Macs within minutes. Adding the repo to the poller is the owner's step.
+What carries over unchanged:
 
-The owner's first look at the window brought small changes (MAC-55): the app's name shows once, centered; freshness, the version and commit, and the layout menu sit at the right end of the title bar; the footer is gone; the list's width can be dragged; and a row above the list picks one of three fixed views, "Needs my review", "Mine" and "Everything open". Saved filters replaced them (MAC-113, below).
+- **The core library and the mock world.** Models, the filter language, and a fixed set of placeholder pull requests, so every view works with no network and no sign-in.
+- **Real pull requests, read-only,** through the `gh` login, behind the `pullRequestSource` setting (MAC-59).
+- **Saved filters, stars and shorthands,** with their Settings sections and command line commands.
+- **Configuration as files** in a folder the app watches and keeps in git, with schemas, `github-pr-explorer-ctl`, and MCP. Keys that used to be valid are read and ignored.
+- **Shipping.** Sparkle updates, `scripts/release.sh`, and the release poller. `main` is test-in-production while the owner is the only user.
+- **Action buttons are disabled and say the app is read-only.** Nothing writes to GitHub yet.
 
-Configuration has started (MAC-56, the first step of MAC-40). Settings live as JSON files in a configuration folder that the app watches and keeps in git, the Settings window writes those files, and `github-pr-explorer-ctl config` and `layouts` read and change them. Answers 11 and 12 below were built as defaults. Still to come for MAC-40: layout rules, and teams' facts and actions as files, MCP, and the command line's filter, rule and action commands.
+Experiments now have rules, in `AGENTS.md` under "Experiments" and [planning/experiments/](planning/experiments/README.md). An experiment's code lives in its own folders, a path check holds it there, and reference renders pin the default window so a change to it shows as a changed image. Both new windows were built under those rules, and none is running now.
 
-Real pull requests can be read (MAC-59), behind a setting that is off by default. `pullRequestSource` in `settings.json` is `mock` or `github`. With `github`, `GitHubSync` in the core library, the only part that uses the network, reads open pull requests that involve the signed-in person, and every open one in the watched repositories, through the `gh` login. It fetches in tiers: a light list pass on a timer, then detail, computed fields in small batches, and per-file patches from REST for pull requests that are new, changed, or opened. It is read-only and keeps to half of each hourly rate limit. The index is saved as one JSON file beside the configuration folder, the window opens on it before the first fetch returns, and the title bar says plainly when `gh` is missing, signed out, offline or rate limited. Settings has a GitHub section, and `ctl sync run`, `sync check` and `sync status` do the same from the command line. One real sync of 32 pull requests took 67 requests and about 39 seconds, and a sync with nothing changed took 10 requests. Still to come: the probes below, a database in place of the JSON file, push, and actions.
+## Next
 
-The owner's first run on real pull requests brought four changes to the main window (MAC-69). The sidebar button sits in the title bar just after the window buttons. A filter menu at the end of the views row narrowed the list by status, repository, author, review state and drafts, whose conditions became the filter language's (below). The Filter popover replaced it (MAC-113). Each list row has three lines, the title, the repository and number with the author, and the status's detail, beside a short colored badge for the state. The layout menu became a cog menu with Layout, Sync Now, Settings and Check for Updates.
+Not ordered by the owner yet. Each is a ticket.
 
-The list can be grouped (MAC-100). A group by button beside the filter button draws the list in sections by repository, author, status or review state, each headed by its name in bold and its count, so pull requests from several repositories can be read one repository at a time without filtering down to one. A section collapses and expands in place with the system's own disclosure control or a click on its header, and Option-click does every section. Grouping arranges the rows and keeps none out, so it is not a filter and has no syntax. The choice and which sections are collapsed are remembered as window state, like the view.
+- **Hard cases.** A set of awkward pull requests and workflows to draw both windows against, from real ones where possible (MAC-145).
+- **Kinds of file as configuration.** Which paths count as application code, tests or docs is fixed in code today. It should be a file a person or their agent can change (MAC-150).
+- **What a team needs per pull request.** The owner's team needs a check's status read in a particular way, and sometimes a bot's comment. He wants custom code that runs on each pull request and defines parts of the screen, set up by an agent through the command line (MAC-39, MAC-40). His principle: settings and the window are a read surface first, and an agent is the write surface.
+- **Full cards.** The second design exercise the owner named: the card metaphor without a container (MAC-144).
+- **The vision.** `VISION.md` is written around a page drawn from a layout. It is the owner's file and has not been revised since layouts were removed.
 
-After using it, the owner asked for a tree (MAC-111, Figma row 9). Grouping now takes up to two levels, such as organization and then repository, with Organization new, and the list draws like a file tree: a disclosure triangle at each title row's leading edge, children indented, and a faint guide line down past what a row holds. Group By is a nested menu whose second level depends on the first. A click on a title row selects it, and the triangle, the arrow keys and a double-click open and close it. A title row counts every pull request inside it, and a row inside a repository does not repeat the repository's name. The mock world gained a second organization, `globex`, for it.
-
-A selected title row now shows an overview of what it holds (MAC-114, Figma row 10), in place of the placeholder. The owner asked for "an overview of the set of PRs" as "a grid of cards that preview them", and chose cards for now over a table. At the top, the row's name, kind and count, a tile for how many ask the viewer's review and how many of the viewer's own wait on them, and a tile per status. Below, the pull requests as cards, under a heading for each row one level down, such as each repository of an organization, or by status at the last level. A card shows the title and badge, the number, author and age, the status's detail, whose move it is ("Waits on you", "Waits on Sam Rivera, @acme/security +1", "Waits on CI") and the size of the change. A click opens the pull request and selects its row in the list. It follows the chosen tab, a filter applied on it and the search exactly as the list does, and says when the search or the applied filter narrows it. It is a layout of two blocks, summary and pull requests, in an `OverviewLayout` of its own, because the page's blocks each draw one pull request. One layout is built in. It is not a file in the configuration folder yet: that comes with Edit Layout.
-
-Shorthands are built (MAC-73): short names the person sets for repositories and people, such as Web for `acme/web`, drawn in place of the full name everywhere the app labels one, with the full name on hover. They live in `shorthands.json`, Settings has a Shorthands section, and `ctl shorthands` lists, sets and removes them. In the grouped list a repository's or an author's title row is named by its shorthand, still in the order of the full names, with the full name on hover. With none set the app looks as it did. The choices made on the owner's behalf are in `planning/decided.md` for him to overrule.
-
-Every row of the list has a right-click menu (MAC-115, Figma row 12), with the operations on the thing the row is about. The first is Set Shorthand, a small popover on the row that writes `shorthands.json` as Settings does. The others are what the app can already do without GitHub: Open on GitHub in the browser, copying a name, link or reference, and opening or closing title rows. Organizations became a third kind of shorthand, drawn on the organization's title row and as the owner of a repository that has no shorthand of its own ("Gx/billing"). Shorthands are now tools over MCP too. "Show Only This …" in the drawing waited for the saved filters window, which is now here, and is still to come.
-
-Saved filters exist as data, with no window yet (MAC-112). The owner called filtering "a hidden gem of the app" and asked for filters he can make, name, order and edit, shown as tabs, after Figma rows 11 and 13. This step built the filter language's first form and everything about a saved filter except the window: `saved-filters.json` in the configuration folder with a schema, `ConfigurationStore` to read and change it, `github-pr-explorer-ctl filters` to list, show, evaluate, add, change, move and remove, and the first MCP server, `github-pr-explorer-ctl mcp`, with the same operations as tools. Evaluation gives the matches and a count by status ("7 of 218 match, 3 blocked · 2 waiting · 2 ready"), and every filter can be said in plain words. "Everything" is built in and always first, and a new folder starts with "Needs my review" and "Mine", equal to today's fixed views. The other settings over MCP, and more fields (label, path, checks), are still to come.
-
-Saved filters are in the window (MAC-113, Figma rows 11 and 13). The row of tabs above the list is Everything, then the saved filters shown as tabs, each with its count; the rest, and the tabs that do not fit, are in a » menu that ends with Manage Saved Filters…. The three fixed views are gone, and nothing is lost, since the default saved filters equal two of them and Everything the third. The filter menu became the Filter popover: sets of conditions as cards joined by OR, a live count by status, Apply and Cancel, and Save as Filter…. A filter applied and not saved puts a dot on its tab and a line under the tabs with Save… and Clear. A right-click on a tab edits, renames, duplicates, takes off the tab bar or deletes it, and editing is a sibling popover on the tab with the name, Group By and "Show in the tab bar". Settings has a Saved Filters section that only manages the list. Every change goes through `ConfigurationStore` into `saved-filters.json`, recorded as made by the main window or the Settings window. The Figma cards still marked "Needs decision" were built as they propose; the pull request lists them and what was changed from the drawing, for the owner to overrule.
-
-No layout is special any more (MAC-130, Figma row 17). "Decision first" and "Tabbed" are the layouts a configuration folder starts with, as ordinary files that can be renamed, changed, duplicated and deleted, and Restore Default Layouts… adds them back without overwriting a changed one. Settings, Layouts is a plain list of names, the layout menu under the cog gained Manage Layouts…, and `ctl layouts` and MCP do everything Settings does. A folder made before this shows the defaults without writing them until a layout first changes. Editing a layout on the page is next, and builds on `ConfigurationStore.saveLayout`.
-
-A layout is edited on the page (Figma row 17, "Edit Layout, on the page", with the gestures of row 4). Edit This Layout… and New Layout… are in the layout menu under the cog and in the View menu, and Settings, Layouts has Edit on a Pull Request…. In edit mode every block has a dashed outline, a handle, a size toggle and a remove button, and is dragged to another place, column or tab; columns are resized by their edge; tabs are added, renamed, reordered and removed; and a tray holds the blocks not on the page. A bar at the bottom names the layout and has Revert and Save, and Save writes one version. The header is now two blocks, "Title and status" and "Actions", and a layout that places neither looks as before. The drag gestures are confirmed only in the running app. Probe 6 is answered by building it rather than by a throwaway window.
-
-There is one window (Figma row C.3). After using the `paneStackWindow` experiment on real pull requests, the owner asked for its layout to be the window for everyone, with the experiment reduced to letting panes lie on one another. The window with a row of tabs and the separate Settings window are gone. With the experiment off, the navigation list, a list and the page are flush columns, as in Mail, the list column names the path of the lists it came through, and a file's diff opens as a modal over the window. What the old window remembered is carried over once. `planning/window-principles.md` says why, and `planning/decided.md` what each part of the old window became. Whether the modal holds up in use, and when lifting stops being an experiment, are open there.
-
-The name is "saved filter". Earlier notes and `VISION.md` say "saved view": it is the same thing, renamed after the Figma rows. `VISION.md` is the owner's, so its wording is left for him.
+The name is "saved filter". Earlier notes and `VISION.md` say "saved view": it is the same thing, renamed after the Figma rows.
 
 ## What the research says
 
@@ -77,6 +58,8 @@ From [planning/research/github-data-sources.md](planning/research/github-data-so
 ## The shape we expect
 
 This is a proposal, not a decision. It names the parts so the phases below have something to point at.
+
+Written before 2026-11-29. The layout step, blocks and rules, was removed from the app that day and waits on the owner's revision of the vision. The other parts still stand.
 
 ```
 GitHub ──▶ sources ──▶ sync ──▶ index ──▶ filter ──▶ layout ──▶ window
@@ -117,6 +100,8 @@ Agent support is the same idea seen from outside:
 ## Phases
 
 Estimates are agent build time. The calendar is set by how fast the owner can react to designs and probes.
+
+This table was written before 2026-11-29. Phase 3 is now the two windows described under "Where we are", with no layout. Phases 4 and 5, and probe 6 below, are about layouts and wait on the vision.
 
 | Phase | What | Status |
 |---|---|---|
@@ -186,6 +171,8 @@ The numbers stay fixed so other notes can point at them. Question 8, whether the
 ## Design rows in Figma
 
 File: https://www.figma.com/design/XslUM40a0h5IXEs7tXtAqZ
+
+Rows 1 to 17 and page C draw the old window and its page. Page D, rows D.1 to D.7, is where the two windows were worked out through the owner's comments. Row D.7 is what was built.
 
 | Row | What it tests | Owner's call |
 |---|---|---|

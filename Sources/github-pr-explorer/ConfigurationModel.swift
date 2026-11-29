@@ -6,7 +6,7 @@ import Observation
 /// the problems seen since launch. Settings reads and changes everything through here, and the
 /// main window is told of every change through `onApply`.
 ///
-/// Nothing configurable is kept anywhere else. A change from the Settings window is written to
+/// Nothing configurable is kept anywhere else. A change from Settings is written to
 /// the folder by the store. A change made on disk, by an agent, an editor or `ctl`, is seen by
 /// the folder watcher and read again.
 @MainActor
@@ -74,7 +74,7 @@ final class ConfigurationModel {
     }
 
     /// Reads the folder again and records what changed on disk. The watcher calls it, and so
-    /// does the Settings window when it comes forward, in case an edit was missed.
+    /// does a Settings section when the window comes forward, in case an edit was missed.
     func reloadFromDisk() {
         store.reload(committingAs: .editedOnDisk)
         watcher?.rearm()

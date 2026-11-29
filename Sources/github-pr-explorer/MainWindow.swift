@@ -720,7 +720,7 @@ struct StackPullRequestPage: View {
         if let pr = model.index.pullRequest(id: pullRequestID) {
             VStack(spacing: 0) {
                 if model.isEditingLayout {
-                    // Edit Layout: the page is its own editor, as with the experiment off.
+                    // Edit Layout: the page is its own editor.
                     LayoutEditorPage(model: model, pullRequest: pr)
                 } else {
                     // A layout that places the header as blocks draws it among them.

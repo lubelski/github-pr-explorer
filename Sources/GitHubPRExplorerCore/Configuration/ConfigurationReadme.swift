@@ -7,7 +7,7 @@ enum ConfigurationReadme {
         # github-pr-explorer configuration
 
         Everything you can configure in github-pr-explorer is a file in this folder. The app's
-        Settings window writes these same files, so you, an editor, or a coding agent can change
+        Settings writes these same files, so you, an editor, or a coding agent can change
         them directly. The app watches the folder and applies a change as soon as it is saved.
 
         ## Files
@@ -37,11 +37,11 @@ enum ConfigurationReadme {
           comments, links and anything sent to GitHub are unchanged. Missing means none.
           `github-pr-explorer-ctl shorthands set`, its MCP tools, Settings, Shorthands and Set
           Shorthand on a row of the pull request list write it.
-        - `saved-filters.json`: the saved filters, in the order of their tabs. "Everything" is
+        - `saved-filters.json`: the saved filters, in the order Saved Filters lists them. "Everything" is
           always first and is not among them. Each saved filter has `id` (lowercase letters,
           digits and hyphens), `name`, `filter`, and optionally `groupBy` (one or two
           groupings, outer first, such as `["organization", "repository"]`), `showsAsTab`
-          (`false` keeps it off the tab bar), `starredOnTop` (`true` puts starred repositories,
+          (kept from when the window had tabs; nothing reads it now), `starredOnTop` (`true` puts starred repositories,
           or pull requests from them, first) and `groupOrder` (the order title rows were
           dragged into, one list per kind of group, such as
           `{"repository": ["acme/web", "acme/api"]}`). Everything's own `groupBy`,

@@ -37,7 +37,7 @@ public enum WindowPane: Sendable, Hashable {
     /// A title row's overview, opened by selecting the title row. The id is the row's
     /// `ListGroup.id`, such as `repository:acme/api`.
     case groupOverview(id: String)
-    /// Settings: the list of its sections, in the order the Settings window has them. Opened by
+    /// Settings: the list of its sections, in the order of `SettingsSection`. Opened by
     /// the navigation list's Settings row.
     case settings
     /// One section of Settings, the pane over that list. The id is the section's name, such as

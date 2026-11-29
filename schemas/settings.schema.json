@@ -39,7 +39,7 @@
       "default": true
     },
     "experiments": {
-      "description": "Features being tried, by name, each true for on. One left out is off. A name the app does not know makes the file invalid. paneStackWindow makes the window one stack of panes over a navigation list of favorites and collections.",
+      "description": "Features being tried, by name, each true for on. One left out is off. A name the app does not know makes the file invalid. paneStackWindow lets the window's panes lie on one another as sheets of paper, and slides the diff in as a pane; off, the panes are side by side as columns and the diff opens over the window.",
       "type": "object",
       "default": {},
       "propertyNames": { "enum": ["paneStackWindow"] },

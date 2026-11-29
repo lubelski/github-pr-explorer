@@ -2,13 +2,12 @@ import AppKit
 import GitHubPRExplorerCore
 import SwiftUI
 
-// Settings as panes of the window's stack, behind the `paneStackWindow` experiment. The
+// Settings as panes of the window's stack. The
 // owner: "settings should just be in another pane, not its own modal/window." Settings is a row
 // of the navigation list, its sections are a list, and each section is a pane
 // (`planning/window-principles.md`, the first principle).
 //
-// A section's pane draws `SettingsSectionView`, the view the Settings window draws beside its
-// sidebar, so nothing is built twice. With the experiment off, the Settings window is as it was.
+// A section's pane draws `SettingsSectionView`. There is no separate Settings window.
 
 /// What Settings' panes need besides the window's model: the configuration and what the Settings
 /// window is given with it.
@@ -17,10 +16,10 @@ struct SettingsPaneContext {
     let context: SettingsContext
 }
 
-/// Settings' list of sections, in the order the Settings window has them: General first,
+/// Settings' list of sections, in the order of `SettingsSection`: General first,
 /// Experiments above Debugging, Debugging last. A click selects a section and slides in its
 /// pane, a click on the selected one or on empty space releases it, and up and down select, as
-/// the Settings window's sidebar does, so the section swaps.
+/// a sidebar's do, so the section swaps.
 struct SettingsListPane: View {
     let navigator: PaneStackNavigator
     let depth: Int
@@ -56,10 +55,10 @@ struct SettingsListPane: View {
     }
 }
 
-/// One Settings section as a pane: the view the Settings window shows, on the window's
+/// One Settings section as a pane, on the window's
 /// background as it is there. Each section scrolls or gives way in its own view when it is
 /// taller than the window: the forms scroll, and the sections built on a list give the list
-/// what is left. Coming forward reads the folder again, as the Settings window does.
+/// what is left. Coming forward reads the folder again, in case an edit was missed.
 struct SettingsSectionPane: View {
     let section: SettingsSection
     let settings: SettingsPaneContext
@@ -76,8 +75,8 @@ struct SettingsSectionPane: View {
     }
 }
 
-/// Settings… in the app menu, with Command-comma, while the experiment is on: selects Settings
-/// in the main window and brings that window forward, in place of opening the Settings window.
+/// Settings… in the app menu, with Command-comma: selects Settings
+/// in the main window and brings that window forward.
 struct PaneStackSettingsMenuItem: View {
     let navigator: PaneStackNavigator
     @Environment(\.openWindow) private var openWindow
@@ -90,7 +89,7 @@ struct PaneStackSettingsMenuItem: View {
         .keyboardShortcut(",", modifiers: .command)
     }
 
-    /// The main window comes forward, as the Settings window did when it opened.
+    /// The main window comes forward.
     static func bringMainWindowForward(_ openWindow: OpenWindowAction) {
         openWindow(id: "main")
         NSApplication.shared.activate()

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/lubelski/github-pr-explorer/schemas/saved-filters.schema.json",
   "title": "github-pr-explorer saved filters",
-  "description": "saved-filters.json in the configuration folder (~/Library/Application Support/github-pr-explorer/config): the saved filters, in the order of their tabs. Everything, which matches every open pull request, is built in, always first, and not among the saved filters: only its view (grouping, Starred on Top and order) can be set, under everything. A folder with no file uses the defaults, Needs my review and Mine. A file that does not validate is not applied, and the app keeps using the last version that worked. The filter object is the one filter language: a layout rule or a search that needs a filter writes the same shape.",
+  "description": "saved-filters.json in the configuration folder (~/Library/Application Support/github-pr-explorer/config): the saved filters, in the order Saved Filters lists them. Everything, which matches every open pull request, is built in, always first, and not among the saved filters: only its view (grouping, Starred on Top and order) can be set, under everything. A folder with no file uses the defaults, Needs my review and Mine. A file that does not validate is not applied, and the app keeps using the last version that worked. The filter object is the one filter language: a layout rule or a search that needs a filter writes the same shape.",
   "type": "object",
   "required": ["formatVersion", "savedFilters"],
   "additionalProperties": false,
@@ -39,7 +39,7 @@
           "maxLength": 100
         },
         "name": {
-          "description": "The name on the tab, such as Needs my review.",
+          "description": "The name the window shows, such as Needs my review.",
           "type": "string",
           "minLength": 1
         },
@@ -55,7 +55,7 @@
           "default": []
         },
         "showsAsTab": {
-          "description": "True to show the filter as a tab above the list. False keeps it in the » menu and in Settings. Default: true.",
+          "description": "Kept from when the window had a row of tabs, where true showed the filter as a tab. Nothing reads it now. Default: true.",
           "type": "boolean",
           "default": true
         },

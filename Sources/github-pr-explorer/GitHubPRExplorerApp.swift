@@ -63,7 +63,7 @@ struct GitHubPRExplorerApp: App {
                        settings: SettingsPaneContext(configuration: configuration, context: settingsContext))
     }
 
-    /// What Settings needs besides the configuration, in its window and in its panes.
+    /// What Settings needs besides the configuration, in its panes.
     private var settingsContext: SettingsContext {
         SettingsContext(build: .current, world: .standard, updater: updater, sync: sync,
                         index: { [model] in model.index }, now: { [model] in model.now })

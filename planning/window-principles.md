@@ -61,7 +61,9 @@ The owner's earlier words for this were "UI shouldn't change just because a pane
 
 ### 4. Geometry belongs to the person
 
-One edge drives: the leading edge of the top pane. The owner, after dragging the first handles: "the stacked pane widths are tricky. what I want to do is have the left edge of the currently top pane be the 'driving' drag handle."
+Every sheet is moved by its own leading edge, where its grab handle is. The owner first asked for one driving edge, "the left edge of the currently top pane", after the earliest handles proved tricky. Then, with hooked panes in front of him, he pointed at the handle of a sheet in the middle of the stack: "from this configuration I'd like to be able to move that specific grab handle." The seventh principle says what the other sheets do when one is moved.
+
+The rules below are written for the top pane. They hold for any sheet, with the sheets over it staying where they are.
 
 Every view has a least and a greatest width (see the sixth principle), so one rule covers every pane.
 
@@ -99,13 +101,22 @@ The owner, on 2026-11-28: "the overall motif here seems to [be] experimenting wi
 
 This replaces an earlier line in the fourth principle, that a list has a least width and no greatest. That came from the owner's "it's (quite literally, lol) not zero sum", which still holds: the widths do not have to add up to the window. A greatest width is about the view, not about the room.
 
+### 7. Least disruption
+
+The owner, on 2026-11-28: "I want to maybe call this the 'principle of least disruption'? … it's also the idea that these are 'sheets of paper', and if I have 3 sheets of paper fanned out like playing cards, I can wiggle #2 without disrupting #1 or #3."
+
+- **Moving one sheet moves that sheet.** A drag on a sheet's grab handle moves its leading edge. The sheets over it and under it stay where they are. Only their height may change, when a sheet hooks or unhooks.
+- **Until something catches.** A sheet cannot leave a gap between itself and its neighbors, show less of a covered sheet than the floor, or go outside its own range of widths. When a drag reaches one of those limits, it "should try to tug the other views along, up to the constraints", and only as far as it must, nearest sheet first.
+- **Closing puts back what opening displaced.** The owner: "say I have [A, B] panes and that fits. then [A, B, C] and now B is partially on top of A. if I close C, then in the same animation I'd like B to try to swing back to its old hooked home." What a sheet gave up to make room is given back when the room returns, in the one animation that closes the pane. Making room is never remembered as if the person had chosen it.
+- **What the person placed stays placed.** A sheet moved by hand keeps its place until it is moved again or reset.
+
 ## The title bar
 
 Every pane that slides has a title bar. The base does not, since it does not slide. The owner: "each sliding pane should have some kind of title bar. this should be muted … the title is left justified as we want it to have a good chance of being visible when the pane is covered."
 
 - **Muted.** It names the pane and stays out of the way of the content under it.
 - **Title at the leading end.** A covered pane shows its leading edge, so that is where its name goes.
-- **A very faint grab handle** at the leading end, before the title. It marks the driving edge of the fourth principle. On the top pane a drag that starts on it is a drag on that edge. On a covered pane it is only drawn. It is always the same six dots. Leaving out the corner dot under a round corner was tried and the owner called it "too cute by half".
+- **A very faint grab handle** at the leading end, before the title. It is the handle of the fourth and seventh principles: a drag that starts on it moves that sheet's leading edge, whether the sheet is on top or covered. It is always the same six dots. Leaving out the corner dot under a round corner was tried and the owner called it "too cute by half".
 - **As wide as its sheet.** The bar is part of the sheet and ends where the sheet ends.
 - **Nothing in it closes the pane.** The owner first asked for "a subtle [x] for closing", then the same day: "I don't think we need the close [x] at all. but let's put a very faint grab handle visual there instead." A pane closes when its selection is released, by the first principle: a second click on the selected row, a click on empty space in its list, or Escape.
 
@@ -144,6 +155,8 @@ The first build of the experiment, on the same day, did these. Each is supersede
 - Sheets that ran to the window's trailing edge whatever their view's width.
 - A list with no greatest width.
 - Two rules for the driving edge, one for a pane that fills and one for a pane with a fixed width.
+- One driving edge, on the top pane only. Every sheet's own handle moves it.
+- Every sheet moving when one edge was dragged.
 - A navigation list with no border.
 
 ## Still open

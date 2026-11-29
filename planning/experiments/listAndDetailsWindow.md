@@ -1,6 +1,6 @@
 # listAndDetailsWindow: the main window as a list and a details pane
 
-State: building, 2026-11-29. It is built after `pullRequestWindow`, which it relies on to show a diff.
+State: on trial, 2026-11-29. Released in 0.17.0, with its action buttons made read-only in 0.17.1. The switch is off by default.
 
 Design: row D.7 in the Figma file, first drawing. Rows D.1 and D.2 hold the earlier rounds and the owner's comments on the rows of the list.
 
@@ -73,7 +73,7 @@ The owner uses it as his main window at work for two weeks. It works if he can c
 
 ## Who decides, and by when
 
-The owner, two weeks after the first release that carries it. The date goes here when that release ships. The two weeks are the session's proposal, not the owner's.
+The owner, by 2026-12-13, two weeks after 0.17.0, the first release that carries it. The two weeks are the session's proposal, not the owner's.
 
 ## If it is adopted
 

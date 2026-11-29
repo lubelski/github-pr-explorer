@@ -63,7 +63,7 @@ Both are the session's choices, 2026-11-29, to keep the first build inside the s
 - The badge uses short names ("Ready", "Checks failed", "Waiting") so it fits beside a one-line title. The popover and the Status card use the full names.
 - The pill takes the fullest form that fits the column: lines in full, then numbers of a thousand or more in thousands ("+1.4k"), then each label cut to its first letter. In the renders the full form always fitted at 420 points; the shorter forms are not seen in them.
 - Images in the description are listed on the rail as small placeholders named by their alt text. A view never calls the network, so they show no picture yet. They are taken out of the description's text, which shows them on the rail instead.
-- Approve does what the main window's Approve does today, which is nothing: the app does not write to GitHub yet.
+- Approve is disabled, as the main window's action buttons are, since the app does not write to GitHub yet. A line under it says "Read-only for now", and its tooltip says this version reads pull requests and does not write to GitHub yet.
 - Kinds of file are the `pullRequestWindow` experiment's four: App, Tests, Docs and Other. The drawing's Snapshots, Generated and Config fall under Tests and Other.
 - The mock world has no pull request with a file of every kind, nor the worked example with a long description and images. The renders put those together in their own index, so the mock world and the default window's pinned renders do not change.
 

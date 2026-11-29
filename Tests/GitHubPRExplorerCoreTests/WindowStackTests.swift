@@ -16,6 +16,21 @@ import Testing
         ])
     }
 
+    /// The fixed rows come first and the favorites after them, so the fixed rows start at the
+    /// top whether or not anything is starred.
+    @Test func favoritesComeAfterTheFixedRows() {
+        #expect(NavigationRow.rows(favorites: []) == NavigationRow.collections, "nothing starred, only the fixed rows")
+        let stars: [Star] = [.repository("acme/api"), .savedFilter("needs-my-review")]
+        let rows = NavigationRow.rows(favorites: stars)
+        #expect(Array(rows.prefix(NavigationRow.collections.count)) == NavigationRow.collections)
+        #expect(Array(rows.suffix(2)) == stars.map(NavigationRow.favorite), "the favorites follow, in the file's order")
+        // A starred Everything and All Pull Requests open the same pane; the fixed row, drawn first, is marked.
+        var navigation = WindowNavigation()
+        navigation.select(.savedFilter(id: SavedFilter.everythingID), at: 0)
+        let withEverything = NavigationRow.rows(favorites: [.savedFilter(SavedFilter.everythingID)])
+        #expect(NavigationRow.selected(in: withEverything, navigation: navigation) == .allPullRequests)
+    }
+
     @Test func entriesReadBack() {
         let panes: [WindowPane] = [
             .collection(.people), .savedFilter(id: "everything"), .repository(fullName: "globex/billing"),

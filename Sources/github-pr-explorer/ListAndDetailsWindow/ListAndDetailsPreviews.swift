@@ -4,8 +4,8 @@ import SwiftUI
 /// Render states for the main window, drawn offscreen from the mock
 /// world: a pull request selected, nothing selected, a laptop's width, the hard cases (a very
 /// long title, every kind of file, an empty description, a very long description with images,
-/// a selection far down a long list), and the window's other columns (a list of saved filters,
-/// Settings).
+/// a selection far down a long list), favorites, the first layout, and the window's other
+/// columns (a list of saved filters, Settings).
 ///
 /// The hard cases the mock world lacks are put together here, for renders only, in an index of
 /// their own, so the mock world, which the other renders and the tests share, does not change.
@@ -55,6 +55,15 @@ enum ListAndDetailsPreviews {
             states.append(SettingsPreviews.State(name: "list-and-details-first-layout", size: size, measuresLeastSize: true) {
                 AnyView(window(example, replacing: false, opener: true, navigation: nil)
                     .frame(minWidth: ListAndDetailsWindowView.minimumWidth(showsNavigationList: true), minHeight: 560))
+            })
+        }
+        // Two repositories and two saved filters starred: the favorites below the fixed rows,
+        // with a starred repository chosen and a pull request selected in it.
+        if let example {
+            states.append(SettingsPreviews.State(name: "list-and-details-favorites", size: size) {
+                ListAndDetailsPreviews.window(StarPreviews.app { _ in }, navigation: WindowNavigation(entries: [
+                    WindowPane.repository(fullName: example.repository.fullName).entry, WindowPane.pullRequest(id: example.id).entry,
+                ]))
             })
         }
         add("list-and-details-saved-filters", nil) { _ in WindowNavigation(entries: [WindowPane.collection(.savedFilters).entry]) }

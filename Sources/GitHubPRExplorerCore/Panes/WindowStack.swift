@@ -3,7 +3,7 @@ import Foundation
 // The main window as a chain of selections, with no window: what each pane is (`WindowPane`),
 // the chain (`WindowNavigation`), and the favorites' order (`Favorites`).
 //
-// The base is a navigation list: favorites on top, then the built-in collections. Selecting a
+// The base is a navigation list: the built-in collections, then the favorites below them. Selecting a
 // row shows its list, selecting a row of that list shows the next thing, and so on. Releasing a
 // selection closes what it showed and everything after it.
 
@@ -70,7 +70,7 @@ public enum WindowPane: Sendable, Hashable {
     }
 }
 
-/// The built-in lists of things, below the favorites in the navigation list.
+/// The built-in lists of things, at the top of the navigation list.
 public enum WindowCollection: String, Sendable, Hashable, CaseIterable {
     case savedFilters
     case repositories
@@ -105,7 +105,14 @@ public enum NavigationRow: Sendable, Hashable, Identifiable {
         }
     }
 
-    /// The collections, in the order the list shows them. There is no Home row and no footer.
+    /// Every row of the navigation list, in the order it shows them and the arrow keys move
+    /// through them: the fixed rows first, then the favorites. With nothing starred there are
+    /// only the fixed rows, and no Favorites heading.
+    public static func rows(favorites: [Star]) -> [NavigationRow] {
+        collections + favorites.map(NavigationRow.favorite)
+    }
+
+    /// The fixed rows, in the order the list shows them. There is no Home row and no footer.
     public static let collections: [NavigationRow] = [
         .allPullRequests, .collection(.savedFilters), .collection(.repositories), .collection(.people), .settings,
     ]
@@ -230,7 +237,7 @@ public struct WindowNavigation: Sendable, Hashable, Codable {
     }
 }
 
-/// The favorites at the top of the navigation list: what is starred, in the order of
+/// The favorites below the fixed rows of the navigation list: what is starred, in the order of
 /// `stars.json`. A star on a saved filter that no longer exists is kept in the file but not
 /// shown.
 public enum Favorites {

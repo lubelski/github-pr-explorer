@@ -226,7 +226,8 @@ struct QuietEmptyState: View {
 
 // MARK: - The navigation list
 
-/// The stack's base: the favorites, then the collections.
+/// The stack's base: the fixed rows, then, when anything is starred, a divider, the Favorites
+/// heading and the favorites. With nothing starred there is no heading, hint or divider.
 struct NavigationPane: View {
     @Bindable var model: AppModel
     let navigator: PaneStackNavigator
@@ -238,45 +239,35 @@ struct NavigationPane: View {
         Favorites.visible(model.stars, savedFilterIDs: Set(model.savedFilters.map(\.id)))
     }
 
-    private var rows: [NavigationRow] {
-        Self.favorites(model).map(NavigationRow.favorite) + NavigationRow.collections
-    }
-
     var body: some View {
         let favorites = Self.favorites(model)
         let counts = StackCounts(model: model)
         let byRepository = counts.byRepository
-        let rows = rows
+        let rows = NavigationRow.rows(favorites: favorites)
         let selected = NavigationRow.selected(in: rows, navigation: navigator.navigation)?.id
         let cursor = navigator.keyCursors[0] ?? selected
         StackScrollList(release: { navigator.release(at: 0) }) {
-            StackSectionHeading(title: "Favorites")
-            if favorites.isEmpty {
-                Text("Star a saved filter or a repository to keep it here.")
-                    .font(.system(size: 12))
-                    .foregroundStyle(.tertiary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 4)
-            }
-            ForEach(Array(favorites.enumerated()), id: \.element.id) { offset, star in
-                let row = NavigationRow.favorite(star)
-                FavoriteRow(model: model, star: star, isSelected: selected == row.id, isCursor: cursor == row.id && selected != row.id,
-                            count: star.kind == .repository ? (byRepository[star.target.lowercased()] ?? 0) : counts.count(savedFilter: star.target),
-                            choose: { navigator.click(row) })
-                    .draggable(star.id)
-                    .dropDestination(for: String.self) { items, _ in
-                        _ = move(items.first, to: offset, favorites: favorites)
-                    }
-            }
-            Divider()
-                .padding(.horizontal, 14)
-                .padding(.vertical, 8)
             ForEach(NavigationRow.collections) { row in
                 StackRow(icon: icon(row), title: Text(title(row)), isSelected: selected == row.id,
                          isCursor: cursor == row.id && selected != row.id,
                          action: { navigator.click(row) }) { _ in
                     StackCount(count: count(row, counts: counts))
+                }
+            }
+            if !favorites.isEmpty {
+                Divider()
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                StackSectionHeading(title: "Favorites")
+                ForEach(Array(favorites.enumerated()), id: \.element.id) { offset, star in
+                    let row = NavigationRow.favorite(star)
+                    FavoriteRow(model: model, star: star, isSelected: selected == row.id, isCursor: cursor == row.id && selected != row.id,
+                                count: star.kind == .repository ? (byRepository[star.target.lowercased()] ?? 0) : counts.count(savedFilter: star.target),
+                                choose: { navigator.click(row) })
+                        .draggable(star.id)
+                        .dropDestination(for: String.self) { items, _ in
+                            _ = move(items.first, to: offset, favorites: favorites)
+                        }
                 }
             }
         }

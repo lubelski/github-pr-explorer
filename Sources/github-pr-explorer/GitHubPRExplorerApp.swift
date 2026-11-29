@@ -86,6 +86,8 @@ struct GitHubPRExplorerApp: App {
                 // NSApp does not exist yet when the app is made, so the appearance is applied
                 // again once the window is up.
                 .onAppear { AppAppearance.apply(configuration.snapshot.settings.appearance) }
+                // The `pullRequestWindow` experiment: nil while its switch is off.
+                .pullRequestWindowOpening(isOn: configuration.snapshot.settings.isOn(.pullRequestWindow))
         }
         .defaultSize(width: 1480, height: 900)
         .windowResizability(.contentMinSize)
@@ -111,7 +113,11 @@ struct GitHubPRExplorerApp: App {
                 Divider()
                 LayoutEditMenuItems(model: model, withShortcut: true)
             }
+            // The `pullRequestWindow` experiment's Open in New Window. Empty while it is off.
+            PullRequestWindowCommands(model: model, isOn: configuration.snapshot.settings.isOn(.pullRequestWindow))
         }
+        // The `pullRequestWindow` experiment's windows. Nothing opens one while it is off.
+        PullRequestWindows(model: model, isOn: configuration.snapshot.settings.isOn(.pullRequestWindow))
     }
 }
 

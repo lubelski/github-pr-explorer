@@ -27,6 +27,8 @@ struct StackPullRequestTree: View {
     @Bindable var model: AppModel
     let stack: StackListContext
     @Binding var shorthandEditor: ShorthandEditorRequest?
+    /// The `pullRequestWindow` experiment's opener: nil while its switch is off.
+    @Environment(\.pullRequestWindowOpener) private var pullRequestWindow
 
     /// The pane a row of the tree opens.
     static func pane(for row: ListSelection) -> WindowPane {
@@ -63,7 +65,14 @@ struct StackPullRequestTree: View {
                         .padding(.vertical, 2)
                         .background(StackSelectionFill(isSelected: selected == entry, isCursor: cursor == entry && selected != entry))
                         .contentShape(Rectangle())
-                        .onTapGesture { navigator.toggle(Self.pane(for: row.id), at: depth) }
+                        .onTapGesture {
+                            // With the `pullRequestWindow` switch on, a double-click opens the window.
+                            if pullRequestWindow?.opensOnDoubleClick(row.id) == true {
+                                navigator.select(Self.pane(for: row.id), at: depth)
+                                return
+                            }
+                            navigator.toggle(Self.pane(for: row.id), at: depth)
+                        }
                         .contextMenu {
                             ListRowContextMenu(model: model, rows: [row.id]) { shorthandEditor = $0 }
                         }
@@ -80,6 +89,8 @@ struct StackPullRequestTree: View {
         .onKeyPress(.downArrow) { step(1, in: ids) }
         .onKeyPress(.upArrow) { step(-1, in: ids) }
         .onKeyPress(.return) {
+            // With the `pullRequestWindow` switch on, Return on the selected row opens the window.
+            if pullRequestWindow?.opensOnReturn(cursor: cursor, selected: selected) == true { return .handled }
             guard let cursor, let pane = WindowPane(entry: cursor) else { return .ignored }
             navigator.toggle(pane, at: depth)
             return .handled

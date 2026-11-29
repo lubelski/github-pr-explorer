@@ -182,6 +182,11 @@ public enum Experiment: CaseIterable, Sendable, Hashable, Identifiable {
     /// its navigation list, lists, page and Settings panes are the same either way. The key and
     /// the title are the ones it had when it was the whole window.
     case paneStackWindow
+    /// A pull request can open in an ordinary window of its own, several at once: the diff on
+    /// the left, grouped by folder, and the whole description on the right (Figma row D.7). Off,
+    /// nothing opens a window and the main window is as it was. Its record is
+    /// `planning/experiments/pullRequestWindow.md`.
+    case pullRequestWindow
 
     public var id: String { key }
 
@@ -189,6 +194,7 @@ public enum Experiment: CaseIterable, Sendable, Hashable, Identifiable {
     public var key: String {
         switch self {
         case .paneStackWindow: "paneStackWindow"
+        case .pullRequestWindow: "pullRequestWindow"
         }
     }
 
@@ -196,6 +202,7 @@ public enum Experiment: CaseIterable, Sendable, Hashable, Identifiable {
     public var title: String {
         switch self {
         case .paneStackWindow: "Panes over a navigation list"
+        case .pullRequestWindow: "Pull requests in windows of their own"
         }
     }
 
@@ -204,6 +211,8 @@ public enum Experiment: CaseIterable, Sendable, Hashable, Identifiable {
         switch self {
         case .paneStackWindow:
             "Panes can lie on one another, like sheets of paper: a pane slides over part of the one under it when room is short or when you drag it, and the diff and a thread slide in as panes. Off, the panes sit side by side as columns, and the diff opens over the window."
+        case .pullRequestWindow:
+            "Double-click a pull request in the list, press Return on it, or choose File, Open in New Window, to read it in a window of its own: the diff on the left, grouped by folder, and the whole description on the right. Several can be open at once."
         }
     }
 

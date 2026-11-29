@@ -379,11 +379,11 @@ struct ListAndDetailsRowView: View {
     }
 }
 
-/// The badge: a short status name and the time in it, in the status's tone. Hovering shows the
-/// status and how long, and what the time is counted from.
+/// The badge: a short status name and the time in it, in the status's tone. Resting the pointer
+/// on it shows the status and how long, and what the time is counted from, in a hover readout
+/// that appears and goes with no animation.
 struct ListAndDetailsBadgeView: View {
     let row: ListAndDetailsRow
-    @State private var showsHistory = false
 
     var body: some View {
         let color = row.badge.tone.color
@@ -395,17 +395,14 @@ struct ListAndDetailsBadgeView: View {
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
             .background(RoundedRectangle(cornerRadius: 4).fill(color.opacity(row.badge.tone == .neutral ? 0.12 : 0.15)))
-            .onHover { showsHistory = $0 }
-            .popover(isPresented: $showsHistory, arrowEdge: .bottom) {
-                ListAndDetailsStatusPopover(row: row)
-            }
+            .hoverReadout { ListAndDetailsStatusReadout(row: row) }
             .accessibilityLabel("\(row.badge.name), \(row.badgeText)")
     }
 }
 
-/// What the badge's popover says. The index keeps no history of statuses, so it shows the status
+/// What the badge's hover readout says. The index keeps no history of statuses, so it shows the status
 /// now, how long, and what that is counted from.
-struct ListAndDetailsStatusPopover: View {
+struct ListAndDetailsStatusReadout: View {
     let row: ListAndDetailsRow
 
     var body: some View {

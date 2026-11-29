@@ -124,7 +124,7 @@ public enum ListAndDetailsDuration {
 
 /// The status badge on a row: a short name for the status, then the time in it, such as
 /// "Ready · 5 h" or "Checks failed · 40 min". The short names fit the row's narrow badge; the
-/// full name is `StatusSentence.Badge.name`, which the popover shows.
+/// full name is `StatusSentence.Badge.name`, which the badge's hover readout shows.
 public enum ListAndDetailsBadge {
     public static func shortName(_ badge: StatusSentence.Badge) -> String {
         switch badge {

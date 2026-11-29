@@ -51,6 +51,16 @@ scripts/render-previews.sh page-4826-decision-first   # one state
 scripts/render-previews.sh --pr 3 page-4826-decision-first   # attach to pull request 3
 ```
 
+`scripts/check-default-window-renders.sh` keeps the default window from changing by accident. It redraws a few states of the window, with every experiment off and in light only, and compares each with its reference image in `docs/reference-renders/default-window` byte for byte. The renders come out the same on every run, so any difference is a real change. Run it before merging anything that touches `Sources/`. It exits 1 and names each state that differs, and leaves the new image in `build/reference-render-check` to open beside the reference.
+
+When the window is meant to change, run it with `--update` and commit the new references with the change, so the pull request shows them. The pinned states are the files in the folder: to pin another, add an empty file named after the state and run `--update`.
+
+```sh
+scripts/check-default-window-renders.sh             # compare
+scripts/check-default-window-renders.sh --update    # rewrite the references on purpose
+touch docs/reference-renders/default-window/list-widest.png   # pin another state, then --update
+```
+
 ### Experiments stay in their folders
 
 An experiment's code lives only in folders named for it, so that working on it cannot change the default window. `scripts/check-experiment-paths.sh` checks this. Give it the experiment's key. It looks at every file the branch changes from `origin/main`, committed or not, and fails on any file outside the experiment's `Experiments/<Name>/` folders, its record in `planning/experiments/`, and the paths listed under `## Seams` in that record. Run it before opening a pull request for an experiment.
@@ -187,7 +197,7 @@ To make a new layout, duplicate one, edit `layouts/my-layout.json`, run `config 
 | [Sources/GitHubPRExplorerCore/Blocks/](Sources/GitHubPRExplorerCore/Blocks/) | What each block shows, worked out without SwiftUI. |
 | [Sources/github-pr-explorer/](Sources/github-pr-explorer/) | The app: the window, one view per block, the Settings window, and the offscreen renders. |
 | [Sources/github-pr-explorer-ctl/](Sources/github-pr-explorer-ctl/) | The command line tool. |
-| [scripts/](scripts/) | `bundle.sh`, `release.sh`, `render-previews.sh`, `render-icon.sh`, and `check-experiment-paths.sh`, with its test in `tests/`. |
+| [scripts/](scripts/) | `bundle.sh`, `release.sh`, `render-previews.sh`, `check-default-window-renders.sh`, `render-icon.sh`, and `check-experiment-paths.sh`, with its test in `tests/`. |
 | [Tests/GitHubPRExplorerCoreTests/](Tests/GitHubPRExplorerCoreTests/) | Tests for both, with Swift Testing. |
 
 The designs are in Figma: https://www.figma.com/design/XslUM40a0h5IXEs7tXtAqZ

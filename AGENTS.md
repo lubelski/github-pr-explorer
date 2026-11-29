@@ -8,6 +8,7 @@ Read `README.md` first for what the product is, then `VISION.md` for what a chan
 - `PLAN.md` holds the current plan: the phase we are in, the probes, and the open questions. Change it whenever the plan changes, in the same pull request as the work.
 - `planning/decided.md` records what is settled. When an open question in `PLAN.md` gets an answer, move it there in the same pull request.
 - `planning/ideas.md` holds ideas. An idea is not a plan until the owner says so.
+- `planning/experiments/` holds one record per experiment: what it tests, what it may touch, and when it is decided.
 - `planning/window-principles.md` holds what the main window's stack of panes is judged against. Check a change to the window against it before fixing a symptom, and change it only with the owner.
 - `planning/research/` holds findings. Each file keeps what was verified apart from what was only read or believed.
 
@@ -36,6 +37,20 @@ Until the app has real users, `main` is test-in-production (owner's direction, 2
 - So `main` must always build, pass its tests, and launch. Run `swift build`, `swift test`, `scripts/bundle.sh`, and the renders the change touches before you merge.
 - A change you are not sure of goes behind a switch that is off by default, or waits in its pull request.
 - This posture ends when the app has real users, meaning anyone other than the owner running a release. Revisit this rule then, before the first such user gets a release: a review gate, a beta channel, or both.
+
+## Experiments
+
+An experiment is a feature being tried, behind a switch in Settings, Experiments that is off by default. With every switch off, the app is exactly as it was. That is the promise an experiment keeps, and these rules exist because the first one broke it (owner's direction, 2026-11-29, after the default window was rebuilt on an experiment's code and then broken by edits to the experiment).
+
+- **Write the record first.** Before any code, the experiment has a record in `planning/experiments/<key>.md`: what it tests, what turns on, its seams, how it is judged, and who decides by when. [planning/experiments/README.md](planning/experiments/README.md) says what each part holds.
+- **An experiment is a separate root, not a branch inside shared views.** Its code lives only in its own folders: `Sources/github-pr-explorer/Experiments/<Name>/`, `Sources/GitHubPRExplorerCore/Experiments/<Name>/` and `Tests/GitHubPRExplorerCoreTests/Experiments/<Name>/`. It may call the app's existing views and types. It does not edit them.
+- **It meets the rest of the app only at its seams.** A seam is a file outside those folders that the experiment has to edit, such as the file that holds the `Experiment` enum. Each one is listed in the record. An edit at a seam is behind the switch, so with the switch off nothing behaves differently.
+- **Run the path check before every push.** `scripts/check-experiment-paths.sh <key>` fails if the branch touches a file outside the experiment's folders and its listed seams. If it fails, move the change into the experiment's folder. Add a seam to the record only when the experiment truly cannot work without it, and say why in the pull request.
+- **Do not make the default depend on an experiment.** Default code never imports, calls or shares state with code in an `Experiments/` folder, apart from the listed seams. If the default needs something an experiment built, that is adoption, and it gets its own ticket.
+- **One experiment, one pull request at a time, and nothing else in it.** A fix to the default window found along the way goes in its own pull request.
+- **An experiment ends.** It is adopted or removed by its decide-by date, as the record's README describes. Raise one that has passed its date with the owner.
+
+That an experiment cannot change the default is a default kept by these rules and the path check. Nothing in the compiler enforces it.
 
 ## Working here
 

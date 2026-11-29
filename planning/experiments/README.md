@@ -28,7 +28,9 @@ An experiment that passes its decide-by date without a decision is raised with t
 
 ## Records
 
-- [pullRequestWindow](pullRequestWindow.md): a pull request opens in a window of its own.
-- [listAndDetailsWindow](listAndDetailsWindow.md): the main window as a list and a details pane.
+- [pullRequestWindow](pullRequestWindow.md): a pull request opens in a window of its own. Adopted, 2026-11-29.
+- [listAndDetailsWindow](listAndDetailsWindow.md): the main window as a list and a details pane. Adopted, 2026-11-29.
 
-"Panes over a navigation list" (`paneStackWindow`) predates this folder and has no record. Its code is part of the default window today. It goes when `listAndDetailsWindow` is decided: removed with the old window if that experiment is adopted, or given a record of its own if not.
+There are no experiments on trial right now.
+
+"Panes over a navigation list" (`paneStackWindow`) predates this folder and has no record. Its switch was removed on 2026-11-29, when `listAndDetailsWindow` was adopted, and the app no longer shows the window it changed. That window's code, lifting included, is still in the repository and nothing reaches it; it is deleted with the old window in a later change.

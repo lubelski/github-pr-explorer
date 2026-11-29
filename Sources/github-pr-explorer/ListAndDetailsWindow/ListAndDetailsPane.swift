@@ -1,15 +1,15 @@
 import GitHubPRExplorerCore
 import SwiftUI
 
-// The `listAndDetailsWindow` experiment's details pane: the selected pull request's title and
-// the opening of its description on the left, and a rail of cards on the right. No diff. See
-// `planning/experiments/listAndDetailsWindow.md`.
+// The main window's details pane: the selected pull request's title and the opening of its
+// description on the left, and a rail of cards on the right. No diff. It began as the
+// `listAndDetailsWindow` experiment; see `planning/experiments/listAndDetailsWindow.md`.
 
 /// The details of one pull request.
 struct ListAndDetailsPane: View {
     let model: AppModel
     let pullRequest: PullRequest
-    /// Nil unless the `pullRequestWindow` switch is on, so Open in Window shows only then.
+    /// The pull request window's opener, which the app always sets. Nil only where nothing set it.
     @Environment(\.pullRequestWindowOpener) private var opener
 
     static let railWidth: CGFloat = 236

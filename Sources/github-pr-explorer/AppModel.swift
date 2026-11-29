@@ -329,7 +329,7 @@ final class AppModel {
         pullRequestsComeFromGitHub = configuration.settings.pullRequestSource == .github
         applySavedFilters(configuration.filters)
         noticeLayoutOnDisk()
-        setLayoutStyle(WindowLayoutStyle(liftsSheets: configuration.settings.isOn(.paneStackWindow)))
+        setLayoutStyle(.flushColumns)
         // With lifting on, a default still at "Decision first" opens pages with "Tabbed"
         // (`pageDefaultLayout`), whose Files tab the diff's sheet uses as its navigation. Off,
         // the diff is a modal with its own file list, and pages open with `defaultLayout`.

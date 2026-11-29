@@ -1,7 +1,7 @@
 import GitHubPRExplorerCore
 import SwiftUI
 
-/// Render states for the `pullRequestWindow` experiment's window, drawn offscreen from the mock
+/// Render states for the pull request window, drawn offscreen from the mock
 /// world: a small pull request, an ordinary one in both modes, a very large one (many files, a
 /// long description with images), a folder showing its tests tab, and the window at a narrow,
 /// laptop-like width.
@@ -60,8 +60,8 @@ enum PullRequestWindowPreviews {
 
     /// The pull request with the most files, given a long description: the mock world's longest
     /// bodies one after another, images and all. The mock world has no one pull request with
-    /// both, and adding one would change the main window's pinned renders, so it is put together
-    /// here, for renders only.
+    /// both, and adding one would change what the other renders and the tests draw from, so it is
+    /// put together here, for renders only.
     static func large(_ pullRequest: PullRequest, in all: [PullRequest]) -> PullRequest {
         var large = pullRequest
         let longest = all.filter { $0.id != pullRequest.id }.sorted { $0.body.count > $1.body.count }.prefix(4)

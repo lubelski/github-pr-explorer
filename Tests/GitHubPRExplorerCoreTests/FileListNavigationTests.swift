@@ -54,28 +54,20 @@ import Testing
         #expect(nothingBeside.rest.columns.count == 1, "the only column stays, empty")
     }
 
-    func snapshot(defaultLayout: String = LayoutLibrary.fallbackID, experiment: Bool,
+    func snapshot(defaultLayout: String = LayoutLibrary.fallbackID,
                   layouts: [String] = ["decision-first", "tabbed"]) -> ConfigurationSnapshot {
-        var settings = ConfigurationSettings(defaultLayout: defaultLayout)
-        settings.set(.paneStackWindow, on: experiment)
+        let settings = ConfigurationSettings(defaultLayout: defaultLayout)
         let entries = library.layouts.filter { layouts.contains($0.id) }.map {
             LayoutEntry(layout: $0, file: ConfigurationStore.layoutFile(id: $0.id), isWritten: true)
         }
         return ConfigurationSnapshot(settings: settings, layouts: entries)
     }
 
-    @Test func withTheExperimentOnADefaultStillDecisionFirstOpensTabbed() {
-        #expect(snapshot(experiment: true).pageDefaultLayout.id == "tabbed")
-        #expect(snapshot(experiment: true).defaultLayout.id == "decision-first", "the setting itself is unchanged")
-        // Off, pages open with the default layout as always.
-        #expect(snapshot(experiment: false).pageDefaultLayout.id == "decision-first")
-    }
-
-    @Test func anyOtherDefaultIsUsedAsItIs() {
-        #expect(snapshot(defaultLayout: "tabbed", experiment: true).pageDefaultLayout.id == "tabbed")
-        // A default with no layout falls back as `defaultLayout` does, not to Tabbed.
-        #expect(snapshot(defaultLayout: "review", experiment: true).pageDefaultLayout.id == "decision-first")
-        // With Tabbed deleted, Decision first is used.
-        #expect(snapshot(experiment: true, layouts: ["decision-first"]).pageDefaultLayout.id == "decision-first")
+    /// With the `paneStackWindow` switch gone, pages open with the default layout as it is.
+    @Test func pagesOpenWithTheDefaultLayout() {
+        #expect(snapshot().pageDefaultLayout.id == "decision-first")
+        #expect(snapshot(defaultLayout: "tabbed").pageDefaultLayout.id == "tabbed")
+        // A default with no layout falls back as `defaultLayout` does.
+        #expect(snapshot(defaultLayout: "review").pageDefaultLayout.id == "decision-first")
     }
 }

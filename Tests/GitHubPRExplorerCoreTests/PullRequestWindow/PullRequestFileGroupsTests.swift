@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import GitHubPRExplorerCore
 
-/// The `pullRequestWindow` experiment's diff: what kind of file each path is, files grouped by
+/// The pull request window's diff: what kind of file each path is, files grouped by
 /// folder, totals by kind, and the window's title.
 @Suite struct PullRequestFileGroupsTests {
     func file(_ path: String, _ additions: Int = 1, _ deletions: Int = 0) -> ChangedFile {

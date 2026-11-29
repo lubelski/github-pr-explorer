@@ -1,6 +1,8 @@
 # listAndDetailsWindow: the main window as a list and a details pane
 
-State: on trial, 2026-11-29. Released in 0.17.0, with its action buttons made read-only in 0.17.1. The switch is off by default.
+State: adopted, 2026-11-29. Released in 0.17.0, with its action buttons made read-only in 0.17.1, and decided by the owner on the first day of its trial (`planning/decided.md`, "The list and details window and the pull request window are the app"). The switch is gone, and this is the main window.
+
+Its code moved out of the `Experiments/` folders to `Sources/github-pr-explorer/ListAndDetailsWindow/`, `Sources/GitHubPRExplorerCore/ListAndDetailsWindow/` and `Tests/GitHubPRExplorerCoreTests/ListAndDetailsWindow/`.
 
 Design: row D.7 in the Figma file, first drawing. Rows D.1 and D.2 hold the earlier rounds and the owner's comments on the rows of the list.
 

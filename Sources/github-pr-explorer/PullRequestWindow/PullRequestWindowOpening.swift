@@ -2,12 +2,12 @@ import AppKit
 import GitHubPRExplorerCore
 import SwiftUI
 
-// The `pullRequestWindow` experiment: how the rest of the app opens a pull request's window.
-// The seams call only what is here, and with the switch off the opener is nil, so a row of the
-// list and the menus behave as they did. See `planning/experiments/pullRequestWindow.md`.
+// The pull request window: how the rest of the app opens a pull request's window. It began as
+// the `pullRequestWindow` experiment, adopted on 2026-11-29; its record is
+// `planning/experiments/pullRequestWindow.md`.
 
-/// Opens pull requests in windows of their own. Present in the environment only while the
-/// `pullRequestWindow` switch is on.
+/// Opens pull requests in windows of their own. The app puts one in the main window's
+/// environment; a view drawn without it, such as in a render, has none.
 struct PullRequestWindowOpener {
     let open: (PullRequest.ID) -> Void
 
@@ -20,7 +20,7 @@ struct PullRequestWindowOpener {
     }
 
     /// Return on the selected pull request row opens its window. True when it did. Return on a
-    /// row the keys are on that is not selected still selects it, as it does with the switch off.
+    /// row the keys are on that is not selected still selects it.
     func opensOnReturn(cursor: String?, selected: String?) -> Bool {
         guard let cursor, cursor == selected, case .pullRequest(let id)? = WindowPane(entry: cursor) else { return false }
         open(id)
@@ -29,40 +29,33 @@ struct PullRequestWindowOpener {
 }
 
 extension EnvironmentValues {
-    /// Nil unless the `pullRequestWindow` switch is on.
+    /// Nil where nothing put an opener in the environment.
     @Entry var pullRequestWindowOpener: PullRequestWindowOpener?
 }
 
 extension View {
-    /// Puts the opener in the environment while the switch is on, and nil while it is off.
-    func pullRequestWindowOpening(isOn: Bool) -> some View {
-        modifier(PullRequestWindowOpening(isOn: isOn))
+    /// Puts the opener in the environment.
+    func pullRequestWindowOpening() -> some View {
+        modifier(PullRequestWindowOpening())
     }
 }
 
 private struct PullRequestWindowOpening: ViewModifier {
-    let isOn: Bool
     @Environment(\.openWindow) private var openWindow
 
     func body(content: Content) -> some View {
         let openWindow = openWindow
-        content.environment(\.pullRequestWindowOpener, isOn
-            ? PullRequestWindowOpener { openWindow(id: PullRequestWindows.id, value: $0) }
-            : nil)
+        content.environment(\.pullRequestWindowOpener, PullRequestWindowOpener { openWindow(id: PullRequestWindows.id, value: $0) })
     }
 }
 
-/// File, Open in New Window, for the pull request selected in the main window's list. While the
-/// switch is off the group is empty, so the menu is as it was.
+/// File, Open in New Window, for the pull request selected in the main window's list.
 struct PullRequestWindowCommands: Commands {
     let model: AppModel
-    let isOn: Bool
 
     var body: some Commands {
         CommandGroup(after: .newItem) {
-            if isOn {
-                PullRequestWindowMenuItem(model: model)
-            }
+            PullRequestWindowMenuItem(model: model)
         }
     }
 }
@@ -84,16 +77,15 @@ private struct PullRequestWindowMenuItem: View {
 /// whose window is open brings that window forward, which `WindowGroup(for:)` does by itself.
 ///
 /// The group adds no menu commands, so there is no New Window item, and its windows are not
-/// restored at launch, so with the switch off none can appear.
+/// restored at launch.
 struct PullRequestWindows: Scene {
     static let id = "pull-request"
 
     let model: AppModel
-    let isOn: Bool
 
     var body: some Scene {
         WindowGroup(id: Self.id, for: PullRequest.ID.self) { $id in
-            PullRequestWindowRoot(model: model, id: id, isOn: isOn)
+            PullRequestWindowRoot(model: model, id: id)
         }
         .defaultSize(width: 1360, height: 880)
         .windowResizability(.contentMinSize)
@@ -106,18 +98,15 @@ struct PullRequestWindows: Scene {
 struct PullRequestWindowRoot: View {
     let model: AppModel
     let id: PullRequest.ID?
-    let isOn: Bool
 
     var body: some View {
-        if isOn, let id, let pullRequest = model.index.pullRequest(id: id) {
+        if let id, let pullRequest = model.index.pullRequest(id: id) {
             PullRequestWindowView(model: model, pullRequest: pullRequest)
         } else {
             ContentUnavailableView {
-                Label(isOn ? "Pull Request Not Found" : "Pull Request Windows Are Off", systemImage: "macwindow")
+                Label("Pull Request Not Found", systemImage: "macwindow")
             } description: {
-                Text(isOn
-                     ? "This pull request is no longer in the list of pull requests on this Mac."
-                     : "Turn on \u{201C}\(Experiment.pullRequestWindow.title)\u{201D} in Settings, Experiments to read a pull request here.")
+                Text("This pull request is no longer in the list of pull requests on this Mac.")
             }
             .frame(minWidth: 480, minHeight: 320)
             .pullRequestWindowTitleBar(title: PullRequestWindowTitle.missing) { EmptyView() }

@@ -4,7 +4,7 @@
 
 A native macOS app for finding, reading, and deciding on GitHub pull requests without the web page.
 
-The core library, a large set of mock data, and the window are built. The window is a navigation list of favorites and built-in lists, then a list of pull requests, then a pull request's page drawn as blocks from a layout, laid out as columns, as in Mail. A file's diff opens over the window. It works from the mock data with no network and no sign-in, or reads real pull requests through the `gh` login. Settings is part of the window. An experiment in Settings, Experiments lets the panes lie on one another, as sheets of paper, instead. This repository also holds the vision, the plan, and the research.
+The core library, a large set of mock data, and two kinds of window are built. The main window is a navigation list of favorites and built-in lists, then a list of pull requests, then the selected pull request's details, and it never shows a diff. Each row of the list shows the status with how long it has had it, and the lines changed by kind of file. A pull request opens in a window of its own, from Open in Window in its details or File, Open in New Window (Command-O): the diff on the left, grouped by folder, and the whole description on the right. Several can be open at once. Both work from the mock data with no network and no sign-in, or read real pull requests through the `gh` login. Settings is part of the main window. Approve and Comment are shown and disabled: the app reads pull requests and does not write to GitHub yet. The older window, with a pull request's page drawn as blocks from a layout, is no longer shown; its code is still in the repository until it is removed. This repository also holds the vision, the plan, and the research.
 
 ## The idea
 
@@ -47,8 +47,8 @@ scripts/bundle.sh
 ```sh
 scripts/render-previews.sh                            # every state
 scripts/render-previews.sh --list                     # the state names
-scripts/render-previews.sh page-4826-decision-first   # one state
-scripts/render-previews.sh --pr 3 page-4826-decision-first   # attach to pull request 3
+scripts/render-previews.sh list-and-details-selected   # one state
+scripts/render-previews.sh --pr 3 list-and-details-selected  # attach to pull request 3
 ```
 
 `scripts/check-default-window-renders.sh` keeps the default window from changing by accident. It redraws a few states of the window, with every experiment off and in light only, and compares each with its reference image in `docs/reference-renders/default-window` byte for byte. The renders come out the same on every run, so any difference is a real change. Run it before merging anything that touches `Sources/`. It exits 1 and names each state that differs, and leaves the new image in `build/reference-render-check` to open beside the reference.
@@ -115,7 +115,7 @@ The app creates it on first run. It holds:
 
 | File | What it holds |
 |---|---|
-| `settings.json` | `formatVersion` (always `1`), `appearance` (`system`, `light`, `dark`), `defaultLayout` (a layout id), `hidesBotEventsInActivity` (`true` or `false`), `updatesAutomatically` (`true` or `false`), and `experiments` (names to `true`, each off by default: `paneStackWindow` lets the window's panes lie on one another as sheets of paper instead of sitting side by side as columns, and slides the diff in as a pane instead of opening it over the window; `pullRequestWindow` lets a pull request open in a window of its own, by a double-click or Return on its row or File, Open in New Window, with the diff on the left grouped by folder and the whole description on the right; `listAndDetailsWindow` makes the main window a navigation list, a list of pull requests whose three-line rows show the status with how long it has had it and the lines changed by kind of file, and the selected pull request's details, with no diff). Only `formatVersion` is required: a key left out takes its default. |
+| `settings.json` | `formatVersion` (always `1`), `appearance` (`system`, `light`, `dark`), `defaultLayout` (a layout id), `hidesBotEventsInActivity` (`true` or `false`), `updatesAutomatically` (`true` or `false`), and `experiments` (names to `true`, each off by default; there are none right now, so it is `{}`. The names of experiments that have ended, `paneStackWindow`, `pullRequestWindow` and `listAndDetailsWindow`, are still read without a problem and dropped). Only `formatVersion` is required: a key left out takes its default. |
 | `shorthands.json` | Short names drawn in place of repositories, people and organizations, such as `Web` for `acme/web`: `formatVersion` (`1`) and `shorthands`, a list of `{"kind": "repository", "person" or "organization", "for": "owner/name", a login or an organization's name, "shorthand": "Web"}`. Display only. Missing means none. Right-click a row of the pull request list and choose Set Shorthand to set one from there. |
 | `stars.json` | What is starred, repositories and saved filters in one list, in the favorites' order: `formatVersion` (`1`) and `stars`, a list of `{"kind": "repository" or "savedFilter", "for": "acme/api" or a saved filter's id}`. Everything's id is `everything`. Starring never changes what is synced. Missing means none. Click the star on a repository's title row in the list, on a row of Repositories or Saved Filters in the window, or in Settings, Saved Filters. |
 | `layouts/<id>.json` | One page layout per file, named after its id. A new folder starts with the two that ship, `decision-first.json` and `tabbed.json`, as ordinary files: rename, change or delete them like any other. Restore Default Layouts (Settings, Layouts, or `layouts restore-defaults`) adds them back without overwriting: a changed one is kept under a new id and name. `layouts/.default-layouts-written` records that the defaults were written, so a deleted one stays deleted. A folder from before then shows the defaults it lacks without writing them, until a layout is first renamed, changed or deleted. |
@@ -195,7 +195,7 @@ To make a new layout, duplicate one, edit `layouts/my-layout.json`, run `config 
 | [Sources/GitHubPRExplorerCore/Configuration/](Sources/GitHubPRExplorerCore/Configuration/) | The configuration folder: settings, validation, the folder watcher, and history. |
 | [schemas/](schemas/) | The JSON Schemas for `settings.json`, `saved-filters.json` and layout files. |
 | [Sources/GitHubPRExplorerCore/Blocks/](Sources/GitHubPRExplorerCore/Blocks/) | What each block shows, worked out without SwiftUI. |
-| [Sources/github-pr-explorer/](Sources/github-pr-explorer/) | The app: the window, one view per block, the Settings window, and the offscreen renders. |
+| [Sources/github-pr-explorer/](Sources/github-pr-explorer/) | The app: the main window in `ListAndDetailsWindow/`, the pull request window in `PullRequestWindow/`, Settings, the offscreen renders, and the older window's views, which nothing shows now. |
 | [Sources/github-pr-explorer-ctl/](Sources/github-pr-explorer-ctl/) | The command line tool. |
 | [scripts/](scripts/) | `bundle.sh`, `release.sh`, `render-previews.sh`, `check-default-window-renders.sh`, `render-icon.sh`, and `check-experiment-paths.sh`, with its test in `tests/`. |
 | [Tests/GitHubPRExplorerCoreTests/](Tests/GitHubPRExplorerCoreTests/) | Tests for both, with Swift Testing. |

@@ -9,7 +9,8 @@ import SwiftUI
 ///
 /// Each state is the real window, built the way the app builds it, with the mock world's index
 /// and a model set to that state. Every state is drawn in light and in dark. The states here are
-/// the window with the `paneStackWindow` experiment off; `PaneStackPreviews` has it on.
+/// the old window, `MainWindowView`, which the app no longer shows. The app's windows are drawn
+/// by `ListAndDetailsPreviews` and `PullRequestWindowPreviews`.
 @MainActor
 enum PreviewRenderer {
     static let argument = "--render-previews"
@@ -136,10 +137,11 @@ enum PreviewRenderer {
         let configured = SettingsPreviews.mainWindowStates(model: makeModel)
         return window + configured + SettingsPreviews.states() + SavedFilterPreviews.states() + RowMenuPreviews.states(model: makeModel) + StarPreviews.states()
             + ListOrderPreviews.states()
-            + PaneStackPreviews.states()
-            // The `pullRequestWindow` experiment's own window.
+            // `PaneStackPreviews.states()`, the `stack-` states, are not drawn: each needs lifting,
+            // the `paneStackWindow` switch, which is gone.
+            // The pull request window.
             + PullRequestWindowPreviews.states()
-            // The `listAndDetailsWindow` experiment's main window.
+            // The main window.
             + ListAndDetailsPreviews.states()
     }
 

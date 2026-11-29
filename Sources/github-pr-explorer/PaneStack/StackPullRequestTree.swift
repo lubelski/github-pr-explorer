@@ -27,7 +27,8 @@ struct StackPullRequestTree: View {
     @Bindable var model: AppModel
     let stack: StackListContext
     @Binding var shorthandEditor: ShorthandEditorRequest?
-    /// The `pullRequestWindow` experiment's opener: nil while its switch is off.
+    /// The pull request window's opener. This tree is the old window's, which is no longer
+    /// shown, and the hook is kept as it was.
     @Environment(\.pullRequestWindowOpener) private var pullRequestWindow
 
     /// The pane a row of the tree opens.
@@ -66,7 +67,7 @@ struct StackPullRequestTree: View {
                         .background(StackSelectionFill(isSelected: selected == entry, isCursor: cursor == entry && selected != entry))
                         .contentShape(Rectangle())
                         .onTapGesture {
-                            // With the `pullRequestWindow` switch on, a double-click opens the window.
+                            // A double-click opens the pull request's window.
                             if pullRequestWindow?.opensOnDoubleClick(row.id) == true {
                                 navigator.select(Self.pane(for: row.id), at: depth)
                                 return
@@ -89,7 +90,7 @@ struct StackPullRequestTree: View {
         .onKeyPress(.downArrow) { step(1, in: ids) }
         .onKeyPress(.upArrow) { step(-1, in: ids) }
         .onKeyPress(.return) {
-            // With the `pullRequestWindow` switch on, Return on the selected row opens the window.
+            // Return on the selected row opens the pull request's window.
             if pullRequestWindow?.opensOnReturn(cursor: cursor, selected: selected) == true { return .handled }
             guard let cursor, let pane = WindowPane(entry: cursor) else { return .ignored }
             navigator.toggle(pane, at: depth)

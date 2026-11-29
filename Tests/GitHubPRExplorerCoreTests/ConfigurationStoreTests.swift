@@ -351,6 +351,32 @@ let myLayout = """
         #expect(throws: LayoutFileError.self) { try ConfigurationSettings.decode(Data(#"{"appearance": "dark"}"#.utf8)) }
         #expect(throws: LayoutFileError.self) { try ConfigurationSettings.decode(Data(#"{"formatVersion": 2}"#.utf8)) }
     }
+
+    /// A settings file written while the three window experiments were switches still loads,
+    /// with them on or off, and drops them, so the next write leaves them out.
+    @Test func endedExperimentsInAnOldFileAreDropped() throws {
+        let old = #"{"formatVersion": 1, "appearance": "dark", "experiments": {"listAndDetailsWindow": true, "paneStackWindow": false, "pullRequestWindow": true}}"#
+        let settings = try ConfigurationSettings.decode(Data(old.utf8))
+        #expect(settings.appearance == .dark)
+        #expect(settings.experiments.isEmpty)
+        #expect(Experiment.allCases.allSatisfy { !Experiment.retiredKeys.contains($0.key) })
+        // A name that never was an experiment is still refused beside them.
+        #expect(throws: LayoutFileError.self) {
+            try ConfigurationSettings.decode(Data(#"{"formatVersion": 1, "experiments": {"pullRequestWindow": true, "warpDrive": true}}"#.utf8))
+        }
+
+        // Read from the folder, it applies with no problem, and the next write leaves them out.
+        let config = TemporaryConfiguration()
+        try config.store.prepare(author: .app)
+        try config.write(old, to: "settings.json")
+        let snapshot = config.store.reload(committingAs: .editedOnDisk)
+        #expect(snapshot.problems.isEmpty, "\(snapshot.problems)")
+        #expect(snapshot.settings.appearance == .dark)
+        try config.store.set(key: "appearance", value: "light", author: .commandLine)
+        let written = try config.read("settings.json")
+        #expect(written.contains("\"light\""))
+        #expect(!written.contains("Window"), "the ended experiments are not written back")
+    }
 }
 
 /// Waits up to five seconds for a condition the main actor's run loop brings about.

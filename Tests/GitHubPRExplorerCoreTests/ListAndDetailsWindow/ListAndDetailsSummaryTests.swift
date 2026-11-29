@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import GitHubPRExplorerCore
 
-/// The `listAndDetailsWindow` experiment: what a row shows, the badge and the time in status,
+/// The main window's list and details: what a row shows, the badge and the time in status,
 /// the pill's segments and its shorter forms, the folders that change, the description without
 /// its images, and the rail's cards.
 @Suite struct ListAndDetailsSummaryTests {
@@ -244,11 +244,5 @@ import Testing
     @Test func headerCount() {
         #expect(ListAndDetailsHeader.count(1) == "1 pull request")
         #expect(ListAndDetailsHeader.count(14) == "14 pull requests")
-    }
-
-    /// The switch is off by default and listed among the experiments.
-    @Test func theSwitch() {
-        #expect(Experiment(key: "listAndDetailsWindow") == .listAndDetailsWindow)
-        #expect(!ConfigurationSettings.defaults.isOn(.listAndDetailsWindow))
     }
 }

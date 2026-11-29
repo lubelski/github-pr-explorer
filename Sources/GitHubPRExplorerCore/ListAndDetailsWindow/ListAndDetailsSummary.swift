@@ -1,9 +1,9 @@
 import Foundation
 
-// The `listAndDetailsWindow` experiment: what its list rows and details pane show, worked out
-// without SwiftUI. Kinds of file come from the `pullRequestWindow` experiment's rule
-// (`PullRequestFileKind`), called and not copied, so both count a file the same way. See
-// `planning/experiments/listAndDetailsWindow.md`.
+// The main window: what its list rows and details pane show, worked out without SwiftUI. Kinds
+// of file come from the pull request window's rule (`PullRequestFileKind`), called and not
+// copied, so both count a file the same way. It began as the `listAndDetailsWindow`
+// experiment; see `planning/experiments/listAndDetailsWindow.md`.
 
 // MARK: - Time in status
 

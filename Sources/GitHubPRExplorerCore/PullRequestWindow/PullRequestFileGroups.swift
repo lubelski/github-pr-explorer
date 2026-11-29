@@ -1,8 +1,8 @@
 import Foundation
 
-// The `pullRequestWindow` experiment: what its window works out without SwiftUI. The diff is
-// grouped by folder, and inside each folder by the kind of file, which the window shows as
-// tabs. See `planning/experiments/pullRequestWindow.md`.
+// The pull request window: what it works out without SwiftUI. The diff is grouped by folder,
+// and inside each folder by the kind of file, which the window shows as tabs. It began as the
+// `pullRequestWindow` experiment; see `planning/experiments/pullRequestWindow.md`.
 
 /// What kind of file a changed file is, for the tabs inside a folder of the pull request
 /// window's diff. Worked out from the path alone.

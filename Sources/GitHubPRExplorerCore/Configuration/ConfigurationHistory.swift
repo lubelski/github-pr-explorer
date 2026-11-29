@@ -22,7 +22,7 @@ public struct ConfigurationVersion: Sendable, Hashable, Identifiable, Codable {
     /// The full commit id.
     public var id: String
     public var date: Date
-    /// What changed, in a sentence, such as "Set the default layout to Tabbed".
+    /// What changed, in a sentence, such as "Set appearance to Dark".
     public var summary: String
     /// Who made the change, as `ChangeAuthor` words it. Empty for a commit made some other way.
     public var author: String
@@ -121,7 +121,7 @@ public final class ConfigurationHistory {
     /// that did not validate. Returns the new version, or nil when nothing had changed.
     ///
     /// - Parameter summary: What changed. When nil, it is worked out from the files: "Changed
-    ///   settings.json", "Added layouts/mine.json".
+    ///   settings.json", "Added stars.json".
     @discardableResult
     public func commitPending(summary: String?, author: ChangeAuthor, excluding: Set<String> = []) throws(ConfigurationHistoryError) -> ConfigurationVersion? {
         try ensureRepository()

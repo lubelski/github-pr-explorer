@@ -22,8 +22,7 @@ struct GitHubPRExplorerApp: App {
     init() {
         let model = AppModel(
             index: MockWorld.standard.index,
-            now: MockWorld.now,
-            library: .builtIn())
+            now: MockWorld.now)
         let configuration = ConfigurationModel(store: ConfigurationStore(folder: ConfigurationStore.defaultFolder))
         let updater = AppUpdater()
         let sync = SyncModel(app: model)

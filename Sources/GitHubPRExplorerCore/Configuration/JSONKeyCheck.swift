@@ -3,7 +3,7 @@ import Foundation
 /// Refuses keys a configuration file's format does not have.
 ///
 /// `Codable` ignores a key it does not know, so a misspelled setting such as
-/// `"defaultLayuot"` would be dropped without a word. Configuration is written by people and
+/// `"apperance"` would be dropped without a word. Configuration is written by people and
 /// agents, so a key that is not in the format is reported with where it is and which keys are
 /// allowed there. The shapes here match the schemas in `schemas/`, and a test checks them.
 enum JSONKeyCheck {
@@ -22,7 +22,7 @@ enum JSONKeyCheck {
 
     /// The retired keys (`ConfigurationSettings.retiredKeys`) are allowed, and ignored.
     static let settingsShape = Shape.object([
-        "formatVersion": .value, "appearance": .value, "defaultLayout": .value,
+        "formatVersion": .value, "appearance": .value,
         "updatesAutomatically": .value, "experiments": .dictionary(.value),
         "pullRequestSource": .value, "syncIntervalSeconds": .value, "watchedRepositories": .array(.value),
     ].merging(ConfigurationSettings.retiredKeys.map { ($0, Shape.value) }) { $1 })
@@ -30,17 +30,6 @@ enum JSONKeyCheck {
     static let shorthandsShape = Shape.object([
         "formatVersion": .value,
         "shorthands": .array(.object(["kind": .value, "for": .value, "shorthand": .value])),
-    ])
-
-    static let layoutShape = Shape.object([
-        "formatVersion": .value, "id": .value, "name": .value,
-        "tabs": .array(.object([
-            "name": .value,
-            "columns": .array(.object([
-                "width": .value,
-                "blocks": .array(.object(["kind": .value, "size": .value])),
-            ])),
-        ])),
     ])
 
     /// Throws for the first unknown key. Text that is not JSON passes, for the decoder to report.

@@ -46,7 +46,7 @@ enum PullRequestWindowPreviews {
     /// The window for a render, with every diff built before it is drawn.
     static func window(_ pullRequest: PullRequest, mode: DiffMode, chooseTests: Bool) -> AnyView {
         let world = MockWorld.standard
-        let model = AppModel(index: world.index, now: world.now, library: .builtIn(), build: .preview)
+        let model = AppModel(index: world.index, now: world.now, build: .preview)
         let diffs = PullRequestWindowDiffs()
         diffs.buildNow(pullRequest)
         var kinds: [String: PullRequestFileKind] = [:]

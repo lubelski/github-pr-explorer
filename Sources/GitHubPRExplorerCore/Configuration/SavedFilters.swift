@@ -60,8 +60,13 @@ public struct SavedFilter: Codable, Sendable, Hashable, Identifiable {
 
     public var summary: String { filter.summary }
 
-    /// Lowercase letters, digits and hyphens, starting with a letter or digit.
-    public static func isValidID(_ id: String) -> Bool { PageLayout.isValidID(id) }
+    /// Lowercase letters, digits and hyphens, starting with a letter or digit, and at most 100
+    /// characters.
+    public static func isValidID(_ id: String) -> Bool {
+        guard let first = id.unicodeScalars.first, !id.isEmpty, id.count <= 100 else { return false }
+        func allowed(_ c: Unicode.Scalar) -> Bool { ("a"..."z").contains(c) || ("0"..."9").contains(c) }
+        return allowed(first) && id.unicodeScalars.allSatisfy { allowed($0) || $0 == "-" }
+    }
 
     /// The filter applied to the open pull requests among those given.
     public func evaluate(_ pullRequests: [PullRequest], context: FilterContext) -> FilterEvaluation {

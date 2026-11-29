@@ -34,7 +34,6 @@ enum ControlCommand {
           mock-data export       Write the mock world to JSON files.
           config                 The configuration folder: path, validate, show, set, history,
                                  diff, restore.
-          layouts                Page layouts: list, show, duplicate.
           shorthands             Short names drawn for repositories, people and
                                  organizations: list, set, remove.
           filters                Saved filters: list, show, evaluate, add, change, move,
@@ -155,8 +154,6 @@ enum ControlCommand {
             return export(Array(rest.dropFirst()), world: world)
         case "config":
             return config(rest, folder: folder)
-        case "layouts":
-            return layouts(rest, folder: folder)
         case "shorthands":
             return shorthands(rest, folder: folder)
         case "filters":

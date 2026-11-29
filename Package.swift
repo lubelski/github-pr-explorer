@@ -9,11 +9,9 @@ let package = Package(
         .package(url: "https://github.com/sparkle-project/Sparkle", from: "2.10.1"),
     ],
     targets: [
-        // Models, derived logic, the index protocol, page layouts, and the mock world. Foundation only.
+        // Models, derived logic, the index protocol, and the mock world. Foundation only.
         .target(
-            name: "GitHubPRExplorerCore",
-            // The layouts that ship, as the JSON files a person's own layout would be.
-            resources: [.copy("Layout/BuiltInLayouts")]
+            name: "GitHubPRExplorerCore"
         ),
         // The command line tool over the index: the mock world or the synced one, and one sync.
         .executableTarget(

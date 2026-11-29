@@ -21,9 +21,6 @@ final class AppModel {
     @ObservationIgnored var onSelect: ((PullRequest.ID) -> Void)?
     /// Told when the person picks Sync Now. Set only by the app, so renders never sync.
     @ObservationIgnored var onSyncNow: (() -> Void)?
-    /// The layouts in the configuration folder, for the title bar's warning when a layout file
-    /// could not be read.
-    var library: LayoutLibrary
     /// The short names drawn for repositories and people, from `shorthands.json`. None by
     /// default, and then every label is as it was.
     var shorthands = Shorthands.none
@@ -75,11 +72,10 @@ final class AppModel {
 
     @ObservationIgnored private var statusByID: [PullRequest.ID: StatusSentence] = [:]
 
-    init(index: any PullRequestIndex, now: Date, library: LayoutLibrary, selection: PullRequestReference? = nil,
+    init(index: any PullRequestIndex, now: Date, selection: PullRequestReference? = nil,
          build: BuildInfo = .current) {
         self.index = index
         self.now = now
-        self.library = library
         self.build = build
         // Renders set a pull request here to start from. The window's chain replaces it.
         self.selection = selection.flatMap { index.pullRequest($0)?.id }
@@ -129,7 +125,6 @@ final class AppModel {
 
     /// Takes in a change to the configuration, from Settings, a hand edit or `ctl`.
     func apply(_ configuration: ConfigurationSnapshot, previous: ConfigurationSnapshot?) {
-        library = configuration.library
         shorthands = configuration.shorthands
         stars = configuration.stars
         watchedRepositories = configuration.settings.watchedRepositories

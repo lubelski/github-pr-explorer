@@ -132,8 +132,6 @@ let blockedInAPIFilter = #"{"sets": [{"conditions": [{"field": "status", "values
             "saved_filters_list", "saved_filter_show", "filter_evaluate", "saved_filter_add",
             "saved_filter_change", "saved_filter_move", "saved_filter_remove",
             "shorthands_list", "shorthand_set", "shorthand_remove",
-            "layouts_list", "layout_show", "layout_rename", "layout_duplicate", "layout_delete",
-            "layout_set_default", "layouts_restore_defaults",
             "stars_list", "star_add", "star_remove", "star_move",
         ])
         #expect(tools.allSatisfy { ($0["inputSchema"] as? [String: Any])?["type"] as? String == "object" })

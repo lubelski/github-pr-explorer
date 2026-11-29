@@ -69,7 +69,7 @@ enum SavedFilterPreviews {
     static func app(_ store: ConfigurationStore = filterStore(), configure: (AppModel) -> Void = { _ in }) -> AppModel {
         let world = MockWorld.standard
         let configuration = SettingsPreviews.model(store)
-        let app = AppModel(index: world.index, now: world.now, library: .builtIn(), selection: MockWorld.workedExample, build: .preview)
+        let app = AppModel(index: world.index, now: world.now, selection: MockWorld.workedExample, build: .preview)
         app.savedFilterStore = configuration
         configuration.onApply = { [weak app] snapshot, previous in app?.apply(snapshot, previous: previous) }
         app.apply(configuration.snapshot, previous: nil)

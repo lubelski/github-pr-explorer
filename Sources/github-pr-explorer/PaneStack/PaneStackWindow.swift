@@ -18,7 +18,7 @@ import SwiftUI
 ///   (`StackMotion`).
 /// - Every view has a width range, and each pane is a sheet as wide as its view
 ///   (`StackSheet`). A sheet beside the one under it is hooked: flush, square, no shadow. A
-///   sheet that covers part of the one under it is unhooked: 10 points lower, round at its top
+///   sheet that covers part of the one under it is unhooked: one step lower (`WindowStackLayout.drop`), round at its top
 ///   leading corner, with a shadow. Every sheet owns one hairline on its trailing edge.
 /// - Every sheet is moved by its own leading edge and its grip, whether it is on top or covered.
 ///   Dragging it resizes it within its range and then moves it, and the sheets over and under it

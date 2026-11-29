@@ -10,7 +10,7 @@ import SwiftUI
 /// The hard cases the mock world lacks are put together here, for renders only, in an index of
 /// their own, so the mock world, which the other renders and the tests share, does not change.
 ///
-/// The badge's popover, hovering, clicks, keys and scrolling cannot be drawn offscreen.
+/// The badge's hover readout, hovering, clicks, keys and scrolling cannot be drawn offscreen.
 @MainActor
 enum ListAndDetailsPreviews {
     static let size = CGSize(width: 1480, height: 900)

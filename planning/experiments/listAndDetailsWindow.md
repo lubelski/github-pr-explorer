@@ -1,6 +1,6 @@
 # listAndDetailsWindow: the main window as a list and a details pane
 
-State: planned, 2026-11-29. It is built after `pullRequestWindow`, which it relies on to show a diff.
+State: building, 2026-11-29. It is built after `pullRequestWindow`, which it relies on to show a diff.
 
 Design: row D.7 in the Figma file, first drawing. Rows D.1 and D.2 hold the earlier rounds and the owner's comments on the rows of the list.
 
@@ -25,11 +25,34 @@ The questions:
 
 ## Seams
 
-Not listed yet. They are worked out when the build is planned, and the list goes here before any code is written. The intent is one seam in the app: the place that chooses which root view the main window shows.
+Expected before the build. The build corrects this list in its own pull request.
 
 ```
+# The switch itself, and what lists every switch.
+Sources/GitHubPRExplorerCore/Configuration/ConfigurationSettings.swift
+schemas/settings.schema.json
+# The one place that chooses which root view the main window shows, and its smallest size.
+Sources/github-pr-explorer/GitHubPRExplorerApp.swift
+# Naming the new window's states for the offscreen renders.
+Sources/github-pr-explorer/PreviewRenderer.swift
+# Words about it.
+README.md
 planning/experiments/README.md
 ```
+
+With the switch off, the main window's root is the view it is today, built the same way. With it on, the root is the experiment's own view, and none of the old window's views are edited to serve it.
+
+It calls two things it does not own, and edits neither:
+
+- **The rule for kind of file,** which the `pullRequestWindow` experiment keeps in its core folder. Both experiments must count a file the same way, so this one reads that rule and does not copy it. If either experiment is removed while the other stays, the rule moves with the one that stays.
+- **The pull request window's opener,** for "Open in Window". With that switch off, the button is not shown.
+
+## Left out of the first build
+
+- **Kinds of file as configuration.** The first build uses the fixed rule above. Making the kinds configurable, with shipped defaults and a command in the command line tool, touches the settings file and that tool, and is its own change after the layout has been tried.
+- **A line a person writes about the filter.** If saved filters have nowhere to keep such a line today, the header shows the filter's name, and the written line waits for the same reason.
+
+Both are the session's choices, 2026-11-29, to keep the first build inside the seams above.
 
 ## How it is judged
 

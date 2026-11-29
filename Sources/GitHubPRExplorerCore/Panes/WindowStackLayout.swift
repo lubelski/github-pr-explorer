@@ -12,13 +12,14 @@ import Foundation
 /// - A list is as wide as the person set it, within its range. A thread is 420. The page, an
 ///   overview, the diff and a Settings section take what room there is, up to their greatest.
 ///   A covered pane is drawn as wide as it was on top, so covering it changes nothing on it.
-/// - One edge drives: the top pane's leading edge. One rule covers every pane: the top pane is
-///   as wide as the room to its leading edge's trailing side allows, between its least and its
-///   greatest (`Pane.width(room:)`). So a tug toward the leading side widens it up to its
-///   greatest and then moves it, leaving dead space on its trailing side; a tug toward the
-///   trailing side moves it back until its trailing edge meets the window's, then narrows it.
-///   The panes under it share the room to its leading side in the proportions they had when
-///   the drag began (`drive`).
+/// - Every sheet is moved by its own leading edge (`drag`), and the sheets over it and under it
+///   stay where they are until a limit makes them give way, nearest first. One rule sizes a
+///   sheet at its leading edge (`Pane.width(room:)`): a tug toward the leading side widens it up
+///   to its greatest and then moves it; a tug toward the trailing side moves it until its
+///   trailing edge meets the window's, then narrows it.
+/// - Where the layout puts a sheet, the room it makes for a pane over it or a narrow window,
+///   is never remembered. Only a drag places a sheet (`WindowGeometry`), so the placement is a
+///   function of the window's width, the stack and what the person placed.
 /// - A pane is hooked when the pane under it shows whole, and unhooked when it covers any of it
 ///   (`Placement.hooked`). That decides its height, its corners and whether it casts a shadow.
 ///
@@ -29,10 +30,24 @@ public enum WindowStackLayout {
     /// The least of a covered pane that shows. The owner: "48 is a current min but we'll
     /// probably massage that behavior over time."
     public static let peekFloor: CGFloat = 48
-    /// How far an unhooked pane sits below the pane it covers.
-    public static let drop: CGFloat = PaneStackLayout.drop
-    /// A drag on the driving edge that leaves it this close to flush with the pane under it
-    /// snaps it flush, and the top pane hooks.
+    /// The title bar across the top of every sliding pane, which the app draws from these.
+    public static let titleBarHeight: CGFloat = 28
+    public static let titleFontSize: CGFloat = 11.5
+    /// The height of one line of the title: the system font's ascender less its descender at
+    /// 11.5 points, 13.54 (measured with `NSFont.systemFont(ofSize:)`, 2026-11-28). The title is
+    /// centered in the bar, so its line starts `titleTopInset` below the bar's top.
+    public static let titleLineHeight: CGFloat = 13.54
+    public static let titleTopInset: CGFloat = (titleBarHeight - titleLineHeight) / 2
+    /// How much of the height of the title of a pane an unhooked pane lies on still shows above
+    /// it. The owner: "whatever reveals about 80% of the height of the title text."
+    public static let titleShownFraction: CGFloat = 0.8
+    /// How far an unhooked pane sits below the pane it covers: the title's top inset and 80% of
+    /// its line, 18.06 points, rounded to the half point so the bars land on the pixel grid,
+    /// which makes it 18. The same over the navigation list, which has no title bar, so the
+    /// steps of a stack stay even.
+    public static let drop: CGFloat = ((titleTopInset + titleShownFraction * titleLineHeight) * 2).rounded() / 2
+    /// A drag on a sheet's leading edge that leaves it this close short of flush with the sheet
+    /// under it snaps it flush, and the sheet hooks.
     public static let hookSnap: CGFloat = 8
 
     /// The navigation list: one width.
@@ -74,7 +89,7 @@ public enum WindowStackLayout {
 
     // MARK: Kinds of pane
 
-    /// What a pane of the stack is, for its widths. Width and peek are remembered per kind.
+    /// What a pane of the stack is, for its widths. A list's width is remembered per kind.
     public enum Kind: String, Sendable, Hashable, CaseIterable {
         case navigation
         case collectionList
@@ -102,8 +117,8 @@ public enum WindowStackLayout {
         }
 
         /// A pane with a width of its own that the layout does not choose: every list, at the
-        /// width the person set, and a thread. Where it was put on top is remembered. Every
-        /// other kind is as wide as the room allows, within its range.
+        /// width the person set, and a thread. Its leading edge can narrow it to its least.
+        /// Every other kind is as wide as the room allows, within its range.
         public var hasOwnWidth: Bool { isList || self == .thread }
     }
 
@@ -158,8 +173,8 @@ public enum WindowStackLayout {
         kind == .diff ? diffRoomyWidth : range(kind).least
     }
 
-    /// How much of a covered pane shows until the person drags the edge over it. Nil is the
-    /// whole of it, which is a list's default.
+    /// How much of a covered pane the layout shows, when there is room. Nil is the whole of
+    /// it, which is a list's default.
     public static func defaultPeek(_ kind: Kind, mode: DiffMode) -> CGFloat? {
         switch kind {
         case .navigation, .collectionList, .pullRequestList, .settingsList: nil
@@ -197,34 +212,41 @@ public enum WindowStackLayout {
         /// How much of it shows while it is covered, when there is room: its preferred visible
         /// width. Nil is all of it.
         public var preferredVisible: CGFloat?
-        /// Where the person put its leading edge while it was on top, in points from the window's
-        /// leading edge, for a kind whose place is remembered. Nil until they drag it there.
+        /// Where the person put its leading edge by hand, in points from the window's leading
+        /// edge. Nil when it sits where the layout puts it.
         public var place: CGFloat?
-        /// Whether a drag on its driving edge remembers where it put it (`place`). Such a pane
-        /// can be narrowed by that edge down to its least, and stays so.
-        public var remembersPlace: Bool
+        /// How recently it was placed: where two placed panes cannot both have their places, the
+        /// higher rank, the one placed later, keeps its place, and the other gives way.
+        public var placeRank: Int
+        /// Whether a drag on its leading edge can narrow it down to its least, as a list's or a
+        /// thread's can. Otherwise only down to its need: a diff keeps room for its tree.
+        public var narrowsToLeast: Bool
         /// A pane that, until the person places it, sits with its trailing edge at the
         /// window's: a thread, which leaves the room beside it to the diff it lies on.
         public var restsAtTrailingEdge: Bool
 
         public init(least: CGFloat, greatest: CGFloat, need: CGFloat? = nil, preferredVisible: CGFloat? = nil,
-                    place: CGFloat? = nil, remembersPlace: Bool = false, restsAtTrailingEdge: Bool = false) {
+                    place: CGFloat? = nil, placeRank: Int = 0, narrowsToLeast: Bool = false,
+                    restsAtTrailingEdge: Bool = false) {
             self.least = least
             self.greatest = max(least, greatest)
             self.need = min(self.greatest, max(least, need ?? least))
             self.preferredVisible = preferredVisible
             self.place = place
-            self.remembersPlace = remembersPlace
+            self.placeRank = placeRank
+            self.narrowsToLeast = narrowsToLeast
             self.restsAtTrailingEdge = restsAtTrailingEdge
         }
 
-        /// How wide it is drawn on top, with `room` from its leading edge to the window's
-        /// trailing edge: as wide as the room, within its least and its greatest. This is the
-        /// one rule of the driving edge.
+        /// How wide it is drawn with `room` from its leading edge to the window's trailing edge:
+        /// as wide as the room, within its least and its greatest. This is the one rule of a
+        /// sheet's leading edge: a tug toward the leading side widens it up to its greatest and
+        /// then moves it; a tug toward the trailing side moves it until its trailing edge is at
+        /// the window's, then narrows it.
         public func width(room: CGFloat) -> CGFloat { min(greatest, max(least, room)) }
 
-        /// The least the top pane may be narrowed to by the driving edge.
-        var dragLeast: CGFloat { remembersPlace ? least : need }
+        /// The least its own leading edge may narrow it to.
+        var dragLeast: CGFloat { narrowsToLeast ? least : need }
     }
 
     /// Where the rule puts each pane, from the base (0) to the top.
@@ -311,62 +333,131 @@ public enum WindowStackLayout {
     }
 
     /// The one function that places the stack, given the window's width and each pane in order,
-    /// the base first and the top last.
+    /// the base first and the top last. It is a function of the window's width, the stack, and
+    /// what the person placed by hand, and of nothing else, so closing a pane gives back exactly
+    /// what opening it took, and widening the window gives back what narrowing it took.
     ///
-    /// 1. Each covered pane is drawn as wide as it was on top of the panes under it, so covering
-    ///    it never reflows it. `settled`, the same panes as they were before a drag began, is
-    ///    what that width is worked out from, so a drag on the driving edge does not reflow the
-    ///    panes under the top while it lasts.
-    /// 2. Each covered pane prefers its preferred visible width, no more than it is drawn. It
-    ///    shows no less than `floor`, unless it prefers less.
-    /// 3. The top pane's leading edge goes where the panes under it prefer, or where the person
-    ///    put it (a thread: at the window's trailing edge), as far as the window allows the top
-    ///    its need (its least, once put somewhere). It never goes past where every pane under
-    ///    it shows whole, nor short of where every one is at the floor.
-    /// 4. The panes under it share the room to its leading edge. With less room than they
-    ///    prefer, they shrink together in proportion (`share`). With more, the pane just under
-    ///    it shows more first, then the others, each up to its whole width. Under a thread, the
-    ///    diff gives way first either way (`shareUnderFirst`).
-    /// 5. The top is as wide as the room allows, between its least and its greatest
+    /// 1. Each covered pane is drawn as wide as it is on top of the panes under it, so covering
+    ///    it never reflows it.
+    /// 2. Where the layout puts each pane (`defaults`): each covered pane prefers its preferred
+    ///    visible width, no more than it is drawn, and shows no less than `floor` unless it
+    ///    prefers less. The top's leading edge goes where the panes under it prefer (a thread:
+    ///    at the window's trailing edge), as far as the window allows the top its need. With less
+    ///    room than they prefer, the panes under it shrink together in proportion (`share`).
+    ///    This is the room the layout makes, and it is never remembered.
+    /// 3. A pane the person placed by hand (`Pane.place`) sits where they put it instead. The
+    ///    others stay where the layout puts them. Where that would break a limit, the panes
+    ///    nearest the placed one give way first, only as far as they must (`arrange`). Where two
+    ///    placed panes cannot both have their places, the one placed later keeps its place.
+    /// 4. The top is as wide as the room allows, between its least and its greatest
     ///    (`Pane.width(room:)`). What is left on its trailing side is dead space.
+    ///
+    /// `focus` is the pane being dragged, which the others give way to first.
     public static func place(_ panes: [Pane], windowWidth: CGFloat, floor: CGFloat = peekFloor,
-                             settled: [Pane]? = nil) -> Placement {
+                             focus: Int? = nil) -> Placement {
         let width = max(0, windowWidth)
         guard !panes.isEmpty else {
             return Placement(leadingEdges: [], visibleWidths: [], drawnWidths: [], windowWidth: width)
         }
-        let source = settled?.count == panes.count ? settled! : panes
         let top = panes.count - 1
         var drawn: [CGFloat] = []
         for index in 0..<top {
-            drawn.append(resolve(covered: Array(source[..<index]), drawn: drawn, top: source[index],
-                                 width: width, floor: floor).topWidth)
+            let below = Array(panes[...index])
+            drawn.append(arrange(below, drawn: drawn, width: width, floor: floor,
+                                 focus: focus.flatMap { $0 <= index ? $0 : nil }).topWidth)
         }
-        let result = resolve(covered: Array(panes[..<top]), drawn: drawn, top: panes[top], width: width, floor: floor)
-        let leading = result.visible.reduce(into: [CGFloat(0)]) { edges, strip in edges.append(edges.last! + strip) }
-        let shown = result.visible + [max(0, min(result.topWidth, width - result.leading))]
-        return Placement(leadingEdges: leading, visibleWidths: shown, drawnWidths: drawn + [result.topWidth],
+        let result = arrange(panes, drawn: drawn, width: width, floor: floor, focus: focus)
+        let leading = result.leading
+        let visible = (0..<top).map { leading[$0 + 1] - leading[$0] }
+            + [max(0, min(result.topWidth, width - leading[top]))]
+        return Placement(leadingEdges: leading, visibleWidths: visible, drawnWidths: drawn + [result.topWidth],
                          windowWidth: width)
     }
 
-    /// Steps 2 to 5 for one stack: the covered panes' visible widths, the top's leading edge
-    /// and its width.
+    /// How much of a covered pane it prefers to show: its preferred visible width, no more than
+    /// it is drawn or the window.
+    private static func wanted(_ pane: Pane, whole: CGFloat, width: CGFloat) -> CGFloat {
+        max(0, min(pane.preferredVisible ?? whole, whole, width))
+    }
+
+    /// One stack's leading edges and its top's width, given how wide each covered pane is drawn.
+    ///
+    /// The limits, which hold for every pane over the navigation list:
+    /// - **No gap.** A sheet's leading edge is never past the trailing edge of the sheet under it.
+    /// - **The floor.** A covered sheet shows at least `floor` (less only if it prefers less).
+    /// - **The window.** A sheet stays inside the window: a covered one with its trailing edge
+    ///   at most at the window's, the top with room for the least its leading edge may narrow
+    ///   it to. This one gives way to the other two, so where a view's least width does not fit
+    ///   the sheet runs past the window's edge and is clipped.
+    ///
+    /// Each pane has a home: where the person placed it, or where the layout puts it. The
+    /// placed panes are fixed first, `focus` before the others and then the most recently placed
+    /// first (`Pane.placeRank`), each
+    /// as near its home as the panes already fixed and the limits allow. Then every other pane,
+    /// from the base up, as near its home as the panes beside it allow. So a pane gives way only
+    /// as far as a limit makes it, and the panes nearest the one that moved give way first.
+    private static func arrange(_ panes: [Pane], drawn: [CGFloat], width: CGFloat, floor: CGFloat,
+                                focus: Int?) -> (leading: [CGFloat], topWidth: CGFloat) {
+        let top = panes.count - 1
+        let base = resolve(covered: Array(panes[..<top]), drawn: drawn, top: panes[top], width: width, floor: floor)
+        guard top > 0 else { return ([0], base.topWidth) }
+        let defaults = base.visible.reduce(into: [CGFloat(0)]) { edges, strip in edges.append(edges.last! + strip) }
+        let floors = (0..<top).map { min(floor, wanted(panes[$0], whole: drawn[$0], width: width)) }
+        func floorSum(_ from: Int, _ to: Int) -> CGFloat { (from..<to).reduce(0) { $0 + floors[$1] } }
+        func widthSum(_ from: Int, _ to: Int) -> CGFloat { (from..<to).reduce(0) { $0 + drawn[$1] } }
+        // How far toward the trailing side each pane may go before a sheet leaves the window: a
+        // soft bound, never short of where the layout puts it, nor of every pane at the floor.
+        var cap = [CGFloat](repeating: 0, count: top + 1)
+        cap[top] = max(defaults[top], width - panes[top].dragLeast)
+        for index in stride(from: top - 1, through: 1, by: -1) {
+            cap[index] = min(max(defaults[index], width - drawn[index]), cap[index + 1] - floors[index])
+        }
+        let reach = (0...top).map { index in max(floorSum(0, index), min(widthSum(0, index), cap[index])) }
+        var home = defaults
+        for index in 1...top { if let place = panes[index].place { home[index] = place } }
+
+        var edges = [CGFloat?](repeating: nil, count: top + 1)
+        edges[0] = 0
+        func fixedAbove(_ index: Int) -> Int? {
+            index < top ? ((index + 1)...top).first { edges[$0] != nil } : nil
+        }
+        func settle(_ index: Int, below: Int) {
+            var low = edges[below]! + floorSum(below, index), high = edges[below]! + widthSum(below, index)
+            if let above = fixedAbove(index) {
+                low = max(low, edges[above]! - widthSum(index, above))
+                high = min(high, edges[above]! - floorSum(index, above))
+            }
+            high = max(low, min(high, reach[index]))
+            edges[index] = min(high, max(low, home[index]))
+        }
+        let placed = (1...top).filter { panes[$0].place != nil }
+        let order = placed.filter { $0 == focus }
+            + placed.filter { $0 != focus }.sorted { (panes[$0].placeRank, -$0) > (panes[$1].placeRank, -$1) }
+        for index in order {
+            settle(index, below: (0..<index).last { edges[$0] != nil }!)
+        }
+        for index in 1...top where edges[index] == nil {
+            settle(index, below: index - 1)
+        }
+        let leading = edges.map { $0! }
+        return (leading, panes[top].width(room: width - leading[top]))
+    }
+
+    /// Where the layout puts a stack with nothing placed by hand: the covered panes' visible
+    /// widths, the top's leading edge and its width.
     private static func resolve(covered: [Pane], drawn: [CGFloat], top: Pane, width: CGFloat,
                                 floor: CGFloat) -> (visible: [CGFloat], leading: CGFloat, topWidth: CGFloat) {
         guard !covered.isEmpty else { return ([], 0, top.width(room: width)) }
         var preferred: [CGFloat] = [], least: [CGFloat] = [], most: [CGFloat] = []
         for (pane, whole) in zip(covered, drawn) {
-            let wanted = max(0, min(pane.preferredVisible ?? whole, whole, width))
-            preferred.append(wanted)
-            least.append(min(floor, wanted))
+            let shown = wanted(pane, whole: whole, width: width)
+            preferred.append(shown)
+            least.append(min(floor, shown))
             most.append(whole)
         }
         let preferredSum = preferred.reduce(0, +)
         let target: CGFloat, upper: CGFloat
-        if let place = top.place {
-            target = place
-            upper = width - top.least
-        } else if top.restsAtTrailingEdge {
+        if top.restsAtTrailingEdge {
             target = width - top.need
             upper = target
         } else {
@@ -433,8 +524,8 @@ public enum WindowStackLayout {
 
     /// Shares `total` as `share` does, except that the pane just under the top takes the change
     /// first, between its least and its most, and only then the others in proportion. For a
-    /// thread: it lies on the diff, so moving it covers or shows the diff, which stays where it
-    /// is and runs on to the window's edge.
+    /// thread: it lies on the diff, so where the layout puts it covers or shows the diff, which
+    /// stays where it is and runs on to the window's edge.
     public static func shareUnderFirst(_ total: CGFloat, weights: [CGFloat], least: [CGFloat], most: [CGFloat]) -> [CGFloat] {
         guard let last = weights.indices.last else { return [] }
         let others = weights[..<last].reduce(0, +)
@@ -444,82 +535,86 @@ public enum WindowStackLayout {
                      most: Array(most[..<last])) + [under]
     }
 
-    /// A drag on the driving edge, the top pane's leading edge, `translation` points from
-    /// where it was when the drag began. `start` is the placement then, of the same panes.
+    /// A drag on one sheet's leading edge or grip: pane `index`, `translation` points from where
+    /// its leading edge was when the drag began. `start` is the placement then, of the same
+    /// panes, and the result is the placement now. The seventh principle, "least disruption":
     ///
-    /// The panes under the top share the room to its new leading edge in the proportions they
-    /// showed at the start, each between the floor and its whole width (`share`). The edge stops
-    /// where every pane under it is at the floor in one direction, and in the other where every
-    /// one shows whole or the top is at its least (a diff: at room for its full tree). Within
-    /// `hookSnap` of where the pane just under the top shows whole, it goes there, and the top
-    /// hooks. The top's width follows from the edge by `Pane.width(room:)`. Each covered
-    /// pane's new visible width and the top's new leading edge are returned.
-    public static func drive(_ panes: [Pane], windowWidth: CGFloat, floor: CGFloat = peekFloor, start: Placement,
-                             by translation: CGFloat) -> (visible: [CGFloat], leading: CGFloat) {
-        let count = panes.count - 1
-        guard count > 0, start.visibleWidths.count == panes.count, let top = panes.last,
-              let begin = start.leadingEdges.last else { return ([], 0) }
-        let weights = Array(start.visibleWidths.prefix(count))
-        let least = weights.map { min(floor, $0) }
-        let most = (0..<count).map { max(weights[$0], start.drawnWidths[$0]) }
-        let lowest = least.reduce(0, +)
-        let upper = max(lowest, min(most.reduce(0, +), max(0, windowWidth) - top.dragLeast))
-        var leading = max(lowest, min(begin + translation, upper))
-        if let hook = hookingEdge(weights: weights, least: least, most: most, underFirst: top.restsAtTrailingEdge,
-                                  between: leading, and: min(upper, leading + hookSnap)) {
-            leading = hook
+    /// - Moving one sheet moves that sheet. Its leading edge goes where the pointer took it,
+    ///   and its width follows by `Pane.width(room:)`: toward the leading side it widens, its
+    ///   trailing edge staying, up to its greatest, and then moves; toward the trailing side it
+    ///   moves until its trailing edge is at the window's, then narrows. The sheets over it and
+    ///   under it stay where they are, so only their heights change, as they hook or unhook.
+    /// - Until something catches. Where that would leave a gap, show less of a covered sheet
+    ///   than the floor, or push a sheet out of the window, the other sheets are tugged along,
+    ///   only as far as they must be, the nearest first (`arrange`). When nothing more can
+    ///   give, the edge stops.
+    /// - Within `hookSnap` short of flush with the sheet under it, the edge snaps flush and the
+    ///   sheet hooks.
+    ///
+    /// The drag on the top pane is the case where `index` is the last.
+    public static func drag(_ panes: [Pane], windowWidth: CGFloat, floor: CGFloat = peekFloor, start: Placement,
+                            pane index: Int, by translation: CGFloat) -> Placement {
+        guard index > 0, index < panes.count, start.leadingEdges.count == panes.count else {
+            return place(panes, windowWidth: windowWidth, floor: floor)
         }
-        let visible = top.restsAtTrailingEdge
-            ? shareUnderFirst(leading, weights: weights, least: least, most: most)
-            : share(leading, weights: weights, least: least, most: most)
-        return (visible, visible.reduce(0, +))
-    }
-
-    /// The least leading edge between `low` and `high` at which the pane just under the top
-    /// shows whole, as the room is shared: where the top hooks. Nil when it does not show whole
-    /// even at `high`, or already does at `low`.
-    static func hookingEdge(weights: [CGFloat], least: [CGFloat], most: [CGFloat], underFirst: Bool,
-                            between low: CGFloat, and high: CGFloat) -> CGFloat? {
-        guard let last = most.indices.last, high > low else { return nil }
-        func whole(_ total: CGFloat) -> Bool {
-            let shared = underFirst ? shareUnderFirst(total, weights: weights, least: least, most: most)
-                : share(total, weights: weights, least: least, most: most)
-            return shared[last] >= most[last] - 0.0001
-        }
-        guard whole(high), !whole(low) else { return nil }
-        var low = low, high = high
-        for _ in 0..<24 {
-            let middle = (low + high) / 2
-            if whole(middle) { high = middle } else { low = middle }
-        }
-        return high
+        var edge = start.leadingEdges[index] + translation
+        let flush = start.trailingEdges[index - 1]
+        if edge < flush, edge >= flush - hookSnap { edge = flush }
+        var moved = panes
+        moved[index].place = edge
+        moved[index].placeRank = (panes.map(\.placeRank).max() ?? 0) + 1
+        // Where the stack lets the edge go, and then the sheet placed there, so its width follows
+        // where it is, not where the pointer is.
+        moved[index].place = place(moved, windowWidth: windowWidth, floor: floor, focus: index).leadingEdges[index]
+        return place(moved, windowWidth: windowWidth, floor: floor, focus: index)
     }
 }
 
-/// What the person set by dragging the stack's edges: each list's width, each kind's preferred
-/// visible width while covered, and where a pane with a width of its own was put while it was
-/// on top. Window state, remembered per kind in `UserDefaults` under the experiment's own keys,
-/// and never configuration.
+/// What the person set by hand at the stack's edges: each list's width, and where each sheet
+/// they dragged was put. Window state, remembered in `UserDefaults` under the experiment's own
+/// keys, and never configuration.
+///
+/// A placement is a sheet's leading edge, in points from the window's leading edge, for that
+/// sheet over exactly the sheets under it: the key is the path of kinds from the navigation
+/// list up to it, such as `navigation/collectionList/pullRequestList`. So it survives a relaunch
+/// and any change of what lies over it, and a list placed over Saved Filters is not placed over
+/// the navigation list. Only a drag writes one. The room the layout makes, for a pane opened
+/// over it or a narrower window, is never written.
 public struct WindowGeometry: Sendable, Equatable {
     public typealias Kind = WindowStackLayout.Kind
 
     /// Widths the person dragged a list to, by kind. A kind left out has its default.
     public private(set) var widths: [Kind: CGFloat]
-    /// Each kind's preferred visible width while covered, as the last drag on the driving edge
-    /// left it. A kind left out has its default.
-    public private(set) var peeks: [Kind: CGFloat]
-    /// Where the person put the leading edge of a pane with a width of its own while it was on
-    /// top, in points from the window's leading edge, by kind. A kind left out sits where the
-    /// panes under it prefer, or a thread at the window's trailing edge.
-    public private(set) var places: [Kind: CGFloat]
+    /// Where the person put each sheet they dragged, by its path (`path`).
+    public private(set) var placements: [String: CGFloat]
+    /// The order the sheets were placed in, by path: the higher, the later. Where two placed
+    /// sheets cannot both have their places, the later keeps its place. A path left out is 0.
+    public private(set) var ranks: [String: Int]
 
-    public init(widths: [Kind: CGFloat] = [:], peeks: [Kind: CGFloat] = [:], places: [Kind: CGFloat] = [:]) {
+    public init(widths: [Kind: CGFloat] = [:], placements: [String: CGFloat] = [:], ranks: [String: Int] = [:]) {
         self.widths = widths.filter { $0.key.isList && $0.value.isFinite }
-        self.peeks = peeks.filter { $0.value.isFinite }
-        self.places = places.filter { $0.key.hasOwnWidth && $0.value.isFinite }
+        self.placements = placements.filter { $0.value.isFinite && Self.kinds(ofPath: $0.key) != nil }
         for (kind, width) in self.widths { self.widths[kind] = WindowStackLayout.range(kind).clamp(width) }
-        for (kind, peek) in self.peeks { self.peeks[kind] = max(WindowStackLayout.peekFloor, peek) }
-        for (kind, place) in self.places { self.places[kind] = max(0, place) }
+        for (path, place) in self.placements { self.placements[path] = max(0, place) }
+        self.ranks = [:]
+        self.ranks = ranks.filter { self.placements[$0.key] != nil }
+    }
+
+    /// The key a sheet's placement is kept under: the kinds from the navigation list up to it.
+    public static func path<Kinds: Collection>(_ kinds: Kinds) -> String where Kinds.Element == Kind {
+        kinds.map(\.rawValue).joined(separator: "/")
+    }
+
+    /// The kinds a key names, or nil for a key that names none, or only the navigation list.
+    public static func kinds(ofPath path: String) -> [Kind]? {
+        let kinds = path.split(separator: "/").map { Kind(rawValue: String($0)) }
+        guard kinds.count > 1, kinds.allSatisfy({ $0 != nil }) else { return nil }
+        return kinds.map { $0! }
+    }
+
+    /// Where the person put the last of `kinds`, over the others, or nil.
+    public func placement<Kinds: Collection>(_ kinds: Kinds) -> CGFloat? where Kinds.Element == Kind {
+        placements[Self.path(kinds)]
     }
 
     /// A list's width, inside its range, or nil for a kind that is not a list. A width stored
@@ -543,66 +638,80 @@ public struct WindowGeometry: Sendable, Equatable {
     /// A double click on that edge.
     public mutating func resetWidth(_ kind: Kind) { widths[kind] = nil }
 
-    /// How much of a covered pane of this kind shows when there is room: its preferred visible
-    /// width. Nil is all of it.
-    public func peek(_ kind: Kind, mode: DiffMode) -> CGFloat? {
-        peeks[kind] ?? WindowStackLayout.defaultPeek(kind, mode: mode)
-    }
-
-    /// Where a pane of this kind was put while on top, or nil.
-    public func place(_ kind: Kind) -> CGFloat? { places[kind] }
-
-    /// The pane the layout rule is given for a kind, in a diff mode.
-    public func pane(_ kind: Kind, mode: DiffMode) -> WindowStackLayout.Pane {
+    /// The pane the layout rule is given for a kind, in a diff mode, placed at `place`.
+    public func pane(_ kind: Kind, mode: DiffMode, place: CGFloat? = nil) -> WindowStackLayout.Pane {
         let range = WindowStackLayout.range(kind)
         let own = ownWidth(kind)
         return WindowStackLayout.Pane(least: range.least, greatest: own ?? range.greatest,
                                       need: own ?? WindowStackLayout.roomyWidth(kind),
-                                      preferredVisible: peek(kind, mode: mode),
-                                      place: kind.hasOwnWidth ? places[kind] : nil,
-                                      remembersPlace: kind.hasOwnWidth, restsAtTrailingEdge: kind == .thread)
+                                      preferredVisible: WindowStackLayout.defaultPeek(kind, mode: mode),
+                                      place: place, narrowsToLeast: kind.hasOwnWidth,
+                                      restsAtTrailingEdge: kind == .thread)
     }
 
-    /// Places a stack of kinds in a window. `settled` is the geometry from before a drag on the
-    /// driving edge began, which the panes under the top are drawn from while it lasts.
-    public func place(_ kinds: [Kind], windowWidth: CGFloat, mode: DiffMode,
-                      settled: WindowGeometry? = nil) -> WindowStackLayout.Placement {
-        WindowStackLayout.place(kinds.map { pane($0, mode: mode) }, windowWidth: windowWidth,
-                                settled: settled.map { geometry in kinds.map { geometry.pane($0, mode: mode) } })
-    }
-
-    /// A drag on the driving edge of a stack of kinds, `translation` from where the edge was at
-    /// `start`. Each covered kind's new visible width becomes its preferred visible width (none,
-    /// when a list shows whole), and a top pane with a width of its own is placed where it now
-    /// is (nowhere, for a thread back at the window's trailing edge).
-    public mutating func drive(_ kinds: [Kind], windowWidth: CGFloat, mode: DiffMode,
-                               start: WindowStackLayout.Placement, by translation: CGFloat) {
-        guard kinds.count > 1, let top = kinds.last else { return }
-        let (visible, leading) = WindowStackLayout.drive(kinds.map { pane($0, mode: mode) }, windowWidth: windowWidth,
-                                                         start: start, by: translation)
-        for (index, (kind, shown)) in zip(kinds.dropLast(), visible).enumerated() {
-            if kind.isList, shown >= start.drawnWidths[index] - 0.001 { peeks[kind] = nil } else { peeks[kind] = shown }
-        }
-        if let own = ownWidth(top), top.hasOwnWidth {
-            let atTrailingEdge = leading >= windowWidth - own - 0.001
-            places[top] = top == .thread && atTrailingEdge ? nil : leading
+    /// The panes the layout rule is given for a stack of kinds, each with its placement.
+    public func panes(_ kinds: [Kind], mode: DiffMode) -> [WindowStackLayout.Pane] {
+        kinds.indices.map { index in
+            var pane = pane(kinds[index], mode: mode, place: index > 0 ? placement(kinds[...index]) : nil)
+            pane.placeRank = ranks[Self.path(kinds[...index])] ?? 0
+            return pane
         }
     }
 
-    /// A double click on the driving edge: the covered kinds' preferred visible widths and the
-    /// top's place go back to their defaults.
-    public mutating func resetDriving(_ kinds: [Kind]) {
-        guard let top = kinds.last else { return }
-        for kind in kinds.dropLast() { peeks[kind] = nil }
-        places[top] = nil
+    /// Places a stack of kinds in a window.
+    public func place(_ kinds: [Kind], windowWidth: CGFloat, mode: DiffMode) -> WindowStackLayout.Placement {
+        WindowStackLayout.place(panes(kinds, mode: mode), windowWidth: windowWidth)
+    }
+
+    /// A drag on the leading edge or grip of pane `index` of a stack of kinds, `translation`
+    /// from where it was at `start`, the placement of this geometry when the drag began. What
+    /// it writes is the dragged sheet's leading edge, as its placement, ranked above every other,
+    /// so that placing the stack from it draws what the drag left. When that is where the layout
+    /// would put it anyway, as for a thread back at the window's edge, nothing: it is home.
+    ///
+    /// Nothing is written for a sheet the drag tugged along. It is where it is because the
+    /// dragged sheet holds it there, so it goes back to its own place, or to where the layout
+    /// puts it, as soon as the dragged sheet lets it go: later in the same drag, when a later
+    /// drag moves the dragged sheet away, or when the dragged sheet's pane closes.
+    public mutating func drag(_ kinds: [Kind], windowWidth: CGFloat, mode: DiffMode, pane index: Int,
+                              start: WindowStackLayout.Placement, by translation: CGFloat) {
+        guard index > 0, index < kinds.count else { return }
+        let panes = panes(kinds, mode: mode)
+        let result = WindowStackLayout.drag(panes, windowWidth: windowWidth, start: start, pane: index, by: translation)
+        guard result.leadingEdges.count == kinds.count else { return }
+        let key = Self.path(kinds[...index])
+        placements[key] = nil
+        ranks[key] = nil
+        let home = place(kinds, windowWidth: windowWidth, mode: mode)
+        let isHome = zip(home.leadingEdges + home.drawnWidths, result.leadingEdges + result.drawnWidths)
+            .allSatisfy { abs($0 - $1) < 0.001 }
+        if !isHome {
+            placements[key] = result.leadingEdges[index]
+            ranks[key] = (ranks.values.max() ?? 0) + 1
+        }
+    }
+
+    /// A double click on a sheet's leading edge or grip: that sheet goes back to where the
+    /// layout puts it. No other sheet's placement changes.
+    public mutating func resetPlacement(_ kinds: [Kind], pane index: Int) {
+        guard index > 0, index < kinds.count else { return }
+        placements[Self.path(kinds[...index])] = nil
+        ranks[Self.path(kinds[...index])] = nil
     }
 
     // MARK: Remembering
 
     /// The `UserDefaults` key for a list's width, under a prefix such as `PaneStackWindow.`.
     public static func widthKey(_ kind: Kind, prefix: String) -> String { "\(prefix)width.\(kind.rawValue)" }
-    /// The `UserDefaults` key for a kind's preferred visible width while covered.
-    public static func peekKey(_ kind: Kind, prefix: String) -> String { "\(prefix)peek.\(kind.rawValue)" }
-    /// The `UserDefaults` key for where a pane with a width of its own was put while on top.
-    public static func placeKey(_ kind: Kind, prefix: String) -> String { "\(prefix)place.\(kind.rawValue)" }
+    /// The `UserDefaults` key for every placement, one dictionary from path to leading edge.
+    public static func placementsKey(prefix: String) -> String { "\(prefix)placements" }
+    /// The `UserDefaults` key for the order they were placed in, one dictionary from path to rank.
+    public static func ranksKey(prefix: String) -> String { "\(prefix)placementRanks" }
+    /// Keys the build before placements wrote, one per kind: a covered kind's preferred visible
+    /// width, and where a list or thread was put on top. They are no longer read: each drag on
+    /// the top pane wrote every covered pane's visible width, the room made for the top among
+    /// them, as if the person had chosen it. They are removed when the geometry is next written.
+    public static func legacyKeys(_ kind: Kind, prefix: String) -> [String] {
+        ["\(prefix)peek.\(kind.rawValue)", "\(prefix)place.\(kind.rawValue)"]
+    }
 }

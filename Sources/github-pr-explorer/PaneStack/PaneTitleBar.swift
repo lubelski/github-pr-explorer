@@ -10,9 +10,9 @@ import SwiftUI
 /// - At the leading end, in this order: a very faint grip, then the title, left justified, so
 ///   both sit inside the least a covered pane shows (48 points) as far as that allows. A long
 ///   title is cut at its trailing end.
-/// - The grip marks the driving edge. On the top pane a drag that starts on it does what a drag
-///   on the pane's leading edge does, with the resize pointer. On a covered pane it is only
-///   drawn, dimmed with the rest of the pane. It is always shown, with no hover behavior.
+/// - The grip is the sheet's handle. On every sliding pane, on top or covered, a drag that starts
+///   on it does what a drag on the pane's leading edge does, with the resize pointer: it moves
+///   that sheet. It is always shown, with no hover behavior.
 /// - Nothing in the bar closes a pane. The owner, 2026-11-28: "I don't think we need the close
 ///   [x] at all. but let's put a very faint grab handle visual there instead." A pane closes
 ///   when its selection is released: a second click on the selected row, a click on empty
@@ -25,7 +25,7 @@ struct PaneTitleBar<Background: View, Trailing: View>: View {
     static var height: CGFloat { PaneTitleBarMetrics.height }
 
     let title: String
-    /// The drag the grip starts, on the top pane only: what a drag on the driving edge does.
+    /// The drag the grip starts: what a drag on the pane's leading edge does.
     var drive: StackDrive?
     /// Releases the selection that opened the pane, for VoiceOver's Close action.
     let close: () -> Void
@@ -62,8 +62,10 @@ struct PaneTitleBar<Background: View, Trailing: View>: View {
 
 /// The title bar's numbers, in one place.
 enum PaneTitleBarMetrics {
-    static let height: CGFloat = 28
-    static let fontSize: CGFloat = 11.5
+    /// The bar's height and its title's size are the core library's, since the step of an
+    /// unhooked pane is worked out from them (`WindowStackLayout.drop`).
+    static let height: CGFloat = WindowStackLayout.titleBarHeight
+    static let fontSize: CGFloat = WindowStackLayout.titleFontSize
     /// The grip's room: 6 before it and 18 for it, so the title starts 26 points in and 22
     /// points of it show at the least a covered pane shows.
     static let gripLeading: CGFloat = 6
@@ -73,15 +75,15 @@ enum PaneTitleBarMetrics {
     static let gripOpacity: Double = 0.28
 }
 
-/// What a drag on the driving edge does, for the grip that starts one.
+/// What a drag on a sheet's leading edge does, for the grip that starts one.
 struct StackDrive {
     let drag: (CGFloat) -> Void
     let end: () -> Void
     let reset: () -> Void
 }
 
-/// A very faint grip: two columns of three dots, always all six. On the top pane it is a second
-/// place to grab the driving edge; on a covered pane it is only drawn. Leaving out the corner
+/// A very faint grip: two columns of three dots, always all six. It is a second place to grab
+/// the sheet's leading edge. Leaving out the corner
 /// dot under a round corner was tried, and the owner called it "too cute by half" (2026-11-28).
 struct PaneGrip: View {
     var drive: StackDrive?

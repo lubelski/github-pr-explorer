@@ -35,22 +35,27 @@ final class PaneStackNavigator {
     /// Window state, not configuration, apart from the keys the window uses with the
     /// experiment off.
     static let windowStateKey = AppModel.WindowState.paneStackPrefix + "navigation"
-    /// The widths and peeks are kept one key per kind, such as `PaneStackWindow.width.pullRequestList`.
+    /// The lists' widths are kept one key per kind, such as `PaneStackWindow.width.pullRequestList`,
+    /// and the placements in one, `PaneStackWindow.placements`, with the order they were made in,
+    /// `PaneStackWindow.placementRanks`.
     static let geometryPrefix = AppModel.WindowState.paneStackPrefix
 
     init(model: AppModel, windowState: UserDefaults? = nil) {
         self.model = model
         self.windowState = windowState
         navigation = windowState?.string(forKey: Self.windowStateKey).flatMap(WindowNavigation.init(storedValue:)) ?? WindowNavigation()
-        var widths: [WindowGeometry.Kind: CGFloat] = [:], peeks: [WindowGeometry.Kind: CGFloat] = [:]
-        var places: [WindowGeometry.Kind: CGFloat] = [:]
-        func stored(_ key: String) -> CGFloat? { (windowState?.object(forKey: key) as? Double).map { CGFloat($0) } }
+        var widths: [WindowGeometry.Kind: CGFloat] = [:]
         for kind in WindowGeometry.Kind.allCases {
-            widths[kind] = stored(WindowGeometry.widthKey(kind, prefix: Self.geometryPrefix))
-            peeks[kind] = stored(WindowGeometry.peekKey(kind, prefix: Self.geometryPrefix))
-            places[kind] = stored(WindowGeometry.placeKey(kind, prefix: Self.geometryPrefix))
+            widths[kind] = (windowState?.object(forKey: WindowGeometry.widthKey(kind, prefix: Self.geometryPrefix)) as? Double)
+                .map { CGFloat($0) }
         }
-        geometry = WindowGeometry(widths: widths, peeks: peeks, places: places)
+        // The keys the build before placements wrote per kind (`WindowGeometry.legacyKeys`) are
+        // not read: they held the room the layout made as if it had been chosen.
+        let stored = windowState?.dictionary(forKey: WindowGeometry.placementsKey(prefix: Self.geometryPrefix)) ?? [:]
+        let placements = stored.compactMapValues { ($0 as? Double).map { CGFloat($0) } }
+        let ranks = (windowState?.dictionary(forKey: WindowGeometry.ranksKey(prefix: Self.geometryPrefix)) ?? [:])
+            .compactMapValues { $0 as? Int }
+        geometry = WindowGeometry(widths: widths, placements: placements, ranks: ranks)
         if let page = navigation.pageDepth { lastPageChain = Array(navigation.entries.prefix(page)) }
     }
 
@@ -259,51 +264,56 @@ final class PaneStackNavigator {
         rememberGeometry()
     }
 
-    /// A drag on the driving edge, the top pane's leading edge, while it lasts: the stack's
-    /// kinds and where every pane was when it began, and the geometry from then, which the
-    /// panes under the top are drawn from so they do not reflow during the drag.
-    private(set) var drive: (kinds: [WindowGeometry.Kind], start: WindowStackLayout.Placement, settled: WindowGeometry)?
+    /// A drag on a sheet's leading edge or grip, while it lasts: the stack's kinds, the pane
+    /// dragged, where every pane was when it began, and the geometry then, which every step of
+    /// the drag starts from.
+    private(set) var drag: (kinds: [WindowGeometry.Kind], pane: Int, start: WindowStackLayout.Placement,
+                            geometry: WindowGeometry)?
 
-    /// The geometry the panes under the top are drawn from: as it was before a drag on the
-    /// driving edge began, while one lasts.
-    var settledGeometry: WindowGeometry? { drive?.settled }
-
-    /// The driving edge was dragged `translation` points from where it was when the drag
-    /// began. The first call of a drag starts it from `placement`, the stack as drawn.
-    func driveEdge(_ kinds: [WindowGeometry.Kind], placement: WindowStackLayout.Placement, windowWidth: CGFloat,
-                   by translation: CGFloat) {
-        if drive == nil || drive?.kinds != kinds { drive = (kinds, placement, geometry) }
-        guard let drive else { return }
-        var next = drive.settled
-        next.drive(kinds, windowWidth: windowWidth, mode: model.diffMode, start: drive.start, by: translation)
+    /// Pane `pane`'s leading edge was dragged `translation` points from where it was when the
+    /// drag began. The first call of a drag starts it from `placement`, the stack as drawn.
+    /// What it writes is a placement by hand, and the stack is drawn from it, so what shows
+    /// is what the drag leaves.
+    func dragEdge(_ kinds: [WindowGeometry.Kind], pane: Int, placement: WindowStackLayout.Placement,
+                  windowWidth: CGFloat, by translation: CGFloat) {
+        if drag == nil || drag?.kinds != kinds || drag?.pane != pane { drag = (kinds, pane, placement, geometry) }
+        guard let drag else { return }
+        var next = drag.geometry
+        next.drag(kinds, windowWidth: windowWidth, mode: model.diffMode, pane: pane, start: drag.start, by: translation)
         geometry = next
     }
 
-    /// The drag on the driving edge ended: what it set is remembered.
-    func endDrive() {
-        drive = nil
+    /// The drag ended: what it placed is remembered.
+    func endDrag() {
+        drag = nil
         rememberGeometry()
     }
 
-    /// A double click on the driving edge: the covered kinds' preferred visible widths and the
-    /// top's place go back to their defaults.
-    func resetDriving(_ kinds: [WindowGeometry.Kind]) {
-        drive = nil
-        geometry.resetDriving(kinds)
+    /// A double click on a sheet's leading edge or grip: that sheet, and only it, goes back to
+    /// where the layout puts it.
+    func resetPlacement(_ kinds: [WindowGeometry.Kind], pane: Int) {
+        drag = nil
+        geometry.resetPlacement(kinds, pane: pane)
         rememberGeometry()
     }
 
-    /// Writes every kind's width, preferred visible width and place, one key each, and removes
-    /// the key of any left at its default.
+    /// Writes every list's width, one key each, and the placements, in one key, and removes
+    /// any key left at its default, and the keys the build before placements wrote.
     func rememberGeometry() {
         guard let windowState else { return }
-        func remember(_ value: CGFloat?, _ key: String) {
-            if let value { windowState.set(Double(value), forKey: key) } else { windowState.removeObject(forKey: key) }
-        }
         for kind in WindowGeometry.Kind.allCases {
-            remember(geometry.widths[kind], WindowGeometry.widthKey(kind, prefix: Self.geometryPrefix))
-            remember(geometry.peeks[kind], WindowGeometry.peekKey(kind, prefix: Self.geometryPrefix))
-            remember(geometry.places[kind], WindowGeometry.placeKey(kind, prefix: Self.geometryPrefix))
+            let key = WindowGeometry.widthKey(kind, prefix: Self.geometryPrefix)
+            if let width = geometry.widths[kind] { windowState.set(Double(width), forKey: key) } else { windowState.removeObject(forKey: key) }
+            for legacy in WindowGeometry.legacyKeys(kind, prefix: Self.geometryPrefix) { windowState.removeObject(forKey: legacy) }
+        }
+        let key = WindowGeometry.placementsKey(prefix: Self.geometryPrefix)
+        let ranksKey = WindowGeometry.ranksKey(prefix: Self.geometryPrefix)
+        if geometry.placements.isEmpty {
+            windowState.removeObject(forKey: key)
+            windowState.removeObject(forKey: ranksKey)
+        } else {
+            windowState.set(geometry.placements.mapValues { Double($0) }, forKey: key)
+            windowState.set(geometry.ranks, forKey: ranksKey)
         }
     }
 

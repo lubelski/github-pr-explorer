@@ -45,7 +45,8 @@ public final class FolderWatcher {
                 at: current, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles])) ?? []
             for item in contents {
                 wanted.append(item)
-                // One level of folders is enough: the configuration has `layouts/` and no deeper.
+                // One level of folders is enough: the configuration has no folders of its own,
+                // and an older one has `layouts/`, which nothing reads now, and no deeper.
                 if current == folder, (try? item.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true {
                     folders.append(item)
                 }

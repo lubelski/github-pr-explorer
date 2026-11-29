@@ -4,11 +4,10 @@ import Testing
 
 /// Keeps the hand-written schemas in `schemas/` in step with the Swift types.
 ///
-/// It is not a full JSON Schema validator. `MiniSchemaValidator` checks the keywords these two
+/// It is not a full JSON Schema validator. `MiniSchemaValidator` checks the keywords these
 /// schemas use: type, properties, required, additionalProperties, items, $ref to $defs, enum,
 /// pattern, minLength, maxLength, minItems, maxItems, exclusiveMinimum, minimum, maximum and propertyNames. The tests check
-/// that the names and enums match the types, that the built-in layouts and the default settings
-/// pass, and that files the app refuses are refused by the schema too.
+/// that the names and enums match the types, that the default settings pass, and that files the app refuses are refused by the schema too.
 @Suite struct SchemaTests {
     static let schemasFolder = URL(filePath: #filePath).deletingLastPathComponent()
         .deletingLastPathComponent().deletingLastPathComponent().appending(path: "schemas")
@@ -43,7 +42,6 @@ import Testing
         // The defaults the schema states are the type's.
         let defaults = try #require(try Self.json(ConfigurationSettings.defaults.encoded()) as? [String: Any])
         #expect(properties["appearance"]?["default"] as? String == defaults["appearance"] as? String)
-        #expect(properties["defaultLayout"]?["default"] as? String == defaults["defaultLayout"] as? String)
         #expect(properties["updatesAutomatically"]?["default"] as? Bool == defaults["updatesAutomatically"] as? Bool)
         #expect(properties["pullRequestSource"]?["enum"] as? [String] == PullRequestSource.allCases.map(\.rawValue))
         #expect(properties["pullRequestSource"]?["default"] as? String == defaults["pullRequestSource"] as? String)
@@ -53,64 +51,17 @@ import Testing
         #expect((properties["watchedRepositories"]?["default"] as? [String])?.isEmpty == true)
     }
 
-    @Test func layoutSchemaNamesMatchTheTypes() throws {
-        let schema = try Self.schema("page-layout.schema.json")
-        let definitions = try #require(schema["$defs"] as? [String: [String: Any]])
-        let block = try #require(definitions["block"]?["properties"] as? [String: [String: Any]])
-        #expect(block["kind"]?["enum"] as? [String] == BlockKind.allCases.map(\.rawValue))
-        #expect(block["size"]?["enum"] as? [String] == BlockSize.allCases.map(\.rawValue))
-
-        // Every object in the schema allows exactly the keys the key check allows.
-        func keys(_ object: [String: Any]) -> Set<String> {
-            Set((object["properties"] as? [String: Any] ?? [:]).keys).subtracting(["$schema"])
-        }
-        guard case .object(let top) = JSONKeyCheck.layoutShape,
-              case .array(.object(let tab)) = top["tabs"],
-              case .array(.object(let column)) = tab["columns"],
-              case .array(.object(let placement)) = column["blocks"]
-        else { Issue.record("unexpected shape"); return }
-        #expect(keys(schema) == Set(top.keys))
-        #expect(keys(definitions["tab"] ?? [:]) == Set(tab.keys))
-        #expect(keys(definitions["column"] ?? [:]) == Set(column.keys))
-        #expect(keys(definitions["block"] ?? [:]) == Set(placement.keys))
-
-        // Every property everywhere is described.
-        for (name, definition) in [("layout", schema)] + definitions.map({ ($0.key, $0.value) }) {
-            for (property, value) in definition["properties"] as? [String: [String: Any]] ?? [:] {
-                #expect((value["description"] as? String)?.isEmpty == false, "\(name).\(property) has no description")
-            }
-        }
-    }
-
-    @Test func theBuiltInLayoutsAndDefaultSettingsPass() throws {
-        let layoutSchema = try Self.schema("page-layout.schema.json")
-        for file in LayoutLibrary.builtInFiles() {
-            let problems = MiniSchemaValidator(root: layoutSchema).validate(try Self.json(file.data))
-            #expect(problems.isEmpty, "\(file.name): \(problems)")
-        }
+    @Test func theDefaultSettingsPass() throws {
         let settingsSchema = try Self.schema("settings.schema.json")
         let problems = MiniSchemaValidator(root: settingsSchema).validate(try Self.json(ConfigurationSettings.defaults.encoded()))
         #expect(problems.isEmpty, "\(problems)")
     }
-
-    static let badLayouts = [
-        #"{"formatVersion": 1, "id": "x", "name": "X", "tabs": []}"#,
-        #"{"formatVersion": 2, "id": "x", "name": "X", "tabs": [{"name": "T", "columns": []}]}"#,
-        #"{"formatVersion": 1, "id": "Not OK", "name": "X", "tabs": [{"name": "T", "columns": []}]}"#,
-        #"{"formatVersion": 1, "id": "x", "name": "", "tabs": [{"name": "T", "columns": []}]}"#,
-        #"{"formatVersion": 1, "id": "x", "name": "X", "colour": "red", "tabs": [{"name": "T", "columns": []}]}"#,
-        #"{"formatVersion": 1, "id": "x", "name": "X", "tabs": [{"name": "T", "columns": [{"width": 0, "blocks": []}]}]}"#,
-        #"{"formatVersion": 1, "id": "x", "name": "X", "tabs": [{"name": "T", "columns": [{"width": 1, "blocks": [{"kind": "summary", "size": "large"}]}]}]}"#,
-        #"{"formatVersion": 1, "id": "x", "name": "X", "tabs": [{"name": "T", "columns": [{"width": 1, "blocks": [{"kind": "files", "size": "huge"}]}]}]}"#,
-        #"{"formatVersion": 1, "id": "x", "name": "X", "tabs": [{"name": "T", "columns": [{"width": 1, "blocks": [{"kind": "files"}]}]}]}"#,
-    ]
 
     static let badSettings = [
         #"{"appearance": "dark"}"#,
         #"{"formatVersion": 1, "appearance": "purple"}"#,
         #"{"formatVersion": 1, "defaultLayuot": "tabbed"}"#,
         #"{"formatVersion": 1, "experiments": {"warpDrive": true}}"#,
-        #"{"formatVersion": 1, "defaultLayout": ""}"#,
         #"{"formatVersion": 1, "pullRequestSource": "gitlab"}"#,
         #"{"formatVersion": 1, "syncIntervalSeconds": 10}"#,
         #"{"formatVersion": 1, "syncIntervalSeconds": 7200}"#,
@@ -120,24 +71,22 @@ import Testing
     ]
 
     @Test func filesTheAppRefusesTheSchemaRefuses() throws {
-        let layoutSchema = MiniSchemaValidator(root: try Self.schema("page-layout.schema.json"))
-        for text in Self.badLayouts {
-            #expect(throws: LayoutFileError.self, "the app accepted \(text)") { try PageLayout.decode(Data(text.utf8), fileName: "x.json") }
-            #expect(!layoutSchema.validate(try Self.json(Data(text.utf8))).isEmpty, "the schema accepted \(text)")
-        }
         let settingsSchema = MiniSchemaValidator(root: try Self.schema("settings.schema.json"))
         for text in Self.badSettings {
             #expect(throws: LayoutFileError.self, "the app accepted \(text)") { try ConfigurationSettings.decode(Data(text.utf8)) }
             #expect(!settingsSchema.validate(try Self.json(Data(text.utf8))).isEmpty, "the schema accepted \(text)")
         }
         // And a file with only some keys passes both.
-        let partial = #"{"$schema": "../schemas/settings.schema.json", "formatVersion": 1, "defaultLayout": "tabbed"}"#
+        let partial = #"{"$schema": "../schemas/settings.schema.json", "formatVersion": 1, "appearance": "dark"}"#
         #expect(settingsSchema.validate(try Self.json(Data(partial.utf8))).isEmpty)
-        #expect(try ConfigurationSettings.decode(Data(partial.utf8)).defaultLayout == "tabbed")
-        // A file with a retired key passes both, and the key is ignored.
-        let old = #"{"formatVersion": 1, "hidesBotEventsInActivity": false}"#
-        #expect(settingsSchema.validate(try Self.json(Data(old.utf8))).isEmpty)
-        #expect(try ConfigurationSettings.decode(Data(old.utf8)) == .defaults)
+        #expect(try ConfigurationSettings.decode(Data(partial.utf8)).appearance == .dark)
+        // A file with retired keys passes both, and the keys are ignored.
+        for old in [#"{"formatVersion": 1, "hidesBotEventsInActivity": false}"#,
+                    #"{"formatVersion": 1, "defaultLayout": "tabbed"}"#,
+                    #"{"formatVersion": 1, "defaultLayout": ""}"#] {
+            #expect(settingsSchema.validate(try Self.json(Data(old.utf8))).isEmpty, "\(old)")
+            #expect(try ConfigurationSettings.decode(Data(old.utf8)) == .defaults, "\(old)")
+        }
     }
 }
 

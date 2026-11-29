@@ -2,14 +2,14 @@ import Foundation
 
 /// A problem with one file in the configuration folder.
 public struct ConfigurationProblem: Sendable, Hashable, CustomStringConvertible, Codable {
-    /// The file, relative to the configuration folder, such as `layouts/mine.json`.
+    /// The file, relative to the configuration folder, such as `saved-filters.json`.
     public var file: String
-    /// Where in the file, such as `tabs[0].columns[1].width`. Empty for the whole file.
+    /// Where in the file, such as `watchedRepositories[0]`. Empty for the whole file.
     public var path: String
     public var problem: String
     /// True when the file was refused: it is not applied, and the last version that worked,
     /// if there was one, is still in use. False for a file that was applied but points at
-    /// something missing, such as a default layout no layout has.
+    /// something missing.
     public var refusesFile: Bool
     /// True when a refused file had an earlier version that worked, and that version is in use.
     public var lastGoodInUse: Bool
@@ -42,9 +42,6 @@ public struct ConfigurationProblem: Sendable, Hashable, CustomStringConvertible,
 /// Everything the configuration folder says, as one value, and what is wrong with it.
 public struct ConfigurationSnapshot: Sendable, Hashable {
     public var settings: ConfigurationSettings
-    /// Every layout, by name. The layouts that ship with the app are among them like any
-    /// other. See `ConfigurationStore+Layouts.swift`.
-    public var layouts: [LayoutEntry]
     /// From `shorthands.json`. None when the file is missing.
     public var shorthands: Shorthands
     /// The saved filters from `saved-filters.json`, in their order, without Everything.
@@ -53,11 +50,10 @@ public struct ConfigurationSnapshot: Sendable, Hashable {
     public var stars: Stars
     public var problems: [ConfigurationProblem]
 
-    public init(settings: ConfigurationSettings = .defaults, layouts: [LayoutEntry], shorthands: Shorthands = .none,
+    public init(settings: ConfigurationSettings = .defaults, shorthands: Shorthands = .none,
                 savedFilters: [SavedFilter] = SavedFilterFile.defaults.savedFilters,
                 stars: Stars = .none, problems: [ConfigurationProblem] = []) {
         self.settings = settings
-        self.layouts = layouts
         self.shorthands = shorthands
         self.savedFilters = savedFilters
         self.stars = stars
@@ -70,26 +66,8 @@ public struct ConfigurationSnapshot: Sendable, Hashable {
     /// A filter by id, Everything included.
     public func filter(id: String) -> SavedFilter? { filters.first { $0.id == id } }
 
-    /// The default layouts and nothing else, as before there is a folder.
-    public static var builtIn: ConfigurationSnapshot {
-        let library = LayoutLibrary.builtIn()
-        return ConfigurationSnapshot(layouts: ConfigurationStore.sortedByName(library.layouts.map {
-                                         LayoutEntry(layout: $0, file: ConfigurationStore.layoutFile(id: $0.id), isWritten: false)
-                                     }),
-                                     problems: library.problems.map { ConfigurationProblem($0, file: "built in: \($0.fileName)", lastGoodInUse: false) })
-    }
-
-    /// The layouts as the window reads them. Its problems are the layout files' problems.
-    public var library: LayoutLibrary {
-        LayoutLibrary(layouts: layouts.map(\.layout),
-                      problems: problems.filter { $0.file.hasPrefix(ConfigurationStore.layoutsFolderName + "/") }
-                          .map { LayoutFileError(fileName: $0.file, path: $0.path, problem: $0.problem + ($0.consequence.isEmpty ? "" : " " + $0.consequence)) })
-    }
-
-    /// The default layout, or another when no layout has its id (see `LayoutLibrary.layout(id:)`).
-    public var defaultLayout: PageLayout { library.layout(id: settings.defaultLayout) }
-
-    public func entry(id: String) -> LayoutEntry? { layouts.first { $0.id == id } }
+    /// The defaults, as before there is a folder.
+    public static var builtIn: ConfigurationSnapshot { ConfigurationSnapshot() }
 }
 
 /// Why the store could not make a change. The files are as they were.
@@ -101,8 +79,9 @@ public struct ConfigurationError: Error, Sendable, Hashable, CustomStringConvert
 
 /// The configuration folder: reads it, checks it, writes changes to it, and keeps its history.
 ///
-/// The folder holds `settings.json`, `shorthands.json` and `stars.json` when any are set, `saved-filters.json`, one file per
-/// layout under `layouts/`, and a `README.md` that explains them. A file that does not validate is never applied: the last version that
+/// The folder holds `settings.json`, `shorthands.json` and `stars.json` when any are set, `saved-filters.json`,
+/// and a `README.md` that explains them. A folder from before 2026-11-29 may also hold a
+/// `layouts/` folder of layout files. Nothing reads them any more, and they are left as they are. A file that does not validate is never applied: the last version that
 /// worked stays in use and the problem is reported with the file, where in it, and what is
 /// wrong. Every valid change is committed to the folder's git repository, whoever made it, by
 /// `ConfigurationHistory`. History never stops a save: when git fails, the change is made and
@@ -111,7 +90,6 @@ public struct ConfigurationError: Error, Sendable, Hashable, CustomStringConvert
 /// The store is not tied to a thread, but it is not meant to be shared between them: the app
 /// uses it on the main actor, and `ctl` from its one thread.
 public final class ConfigurationStore {
-    public static let layoutsFolderName = "layouts"
     public static let readmeFileName = "README.md"
 
     /// `~/Library/Application Support/github-pr-explorer/config`. Only the app and `ctl` use it.
@@ -130,9 +108,6 @@ public final class ConfigurationStore {
     private var lastGoodShorthands: ShorthandsFile?
     private var lastGoodSavedFilters: SavedFilterFile?
     private var lastGoodStars: StarsFile?
-    private var lastGoodLayouts: [String: PageLayout] = [:]
-    /// The layouts that ship with the app, as the package's files give them.
-    let builtIn = LayoutLibrary.builtIn()
 
     public init(folder: URL, gitPath: String = ConfigurationHistory.defaultGitPath, commitDate: (() -> Date)? = nil) {
         self.folder = folder
@@ -144,23 +119,19 @@ public final class ConfigurationStore {
     public var shorthandsURL: URL { folder.appending(path: ShorthandsFile.fileName) }
     public var savedFiltersURL: URL { folder.appending(path: SavedFilterFile.fileName) }
     public var starsURL: URL { folder.appending(path: StarsFile.fileName) }
-    public var layoutsURL: URL { folder.appending(path: Self.layoutsFolderName, directoryHint: .isDirectory) }
     public func url(for file: String) -> URL { folder.appending(path: file) }
-    public static func layoutFile(id: String) -> String { "\(layoutsFolderName)/\(id).json" }
 
     // MARK: Loading
 
-    /// Makes the folder if it is not there: `settings.json` with the defaults, the default
-    /// layouts in `layouts/`, the README, and the history's first version, recorded as made by
-    /// `author`. Then reads it, recording any change made on disk since the last version as
-    /// "edited on disk". A folder made before the default layouts were files is not given them
-    /// here: see `ConfigurationStore+Layouts.swift`.
+    /// Makes the folder if it is not there: `settings.json` with the defaults, the saved
+    /// filters, the README, and the history's first version, recorded as made by `author`. Then
+    /// reads it, recording any change made on disk since the last version as "edited on disk".
     @discardableResult
     public func prepare(author: ChangeAuthor) throws(ConfigurationError) -> ConfigurationSnapshot {
         let manager = FileManager.default
         let isNew = !exists
         do {
-            try manager.createDirectory(at: layoutsURL, withIntermediateDirectories: true)
+            try manager.createDirectory(at: folder, withIntermediateDirectories: true)
             let readme = folder.appending(path: Self.readmeFileName)
             if !manager.fileExists(atPath: readme.path) {
                 try Data(ConfigurationReadme.text.utf8).write(to: readme, options: .atomic)
@@ -178,10 +149,6 @@ public final class ConfigurationStore {
             if isNew, !manager.fileExists(atPath: savedFiltersURL.path) {
                 try SavedFilterFile.defaults.encoded().write(to: savedFiltersURL, options: .atomic)
             }
-            // A new folder starts with the default layouts as ordinary files.
-            if isNew {
-                try writeDefaultLayoutFiles()
-            }
         } catch {
             throw ConfigurationError("Could not create the configuration folder at \(folder.path): \(error.localizedDescription)")
         }
@@ -196,9 +163,7 @@ public final class ConfigurationStore {
     /// without an author, so looking never writes history.
     @discardableResult
     public func reload(committingAs author: ChangeAuthor? = nil, summary: String? = nil) -> ConfigurationSnapshot {
-        var problems: [ConfigurationProblem] = builtIn.problems.map {
-            ConfigurationProblem($0, file: "built in: \($0.fileName)", lastGoodInUse: false)
-        }
+        var problems: [ConfigurationProblem] = []
 
         // settings.json. Missing means the defaults.
         var settings = ConfigurationSettings.defaults
@@ -270,51 +235,10 @@ public final class ConfigurationStore {
             lastGoodStars = nil
         }
 
-        // layouts/*.json
-        var fileLayouts: [String: PageLayout] = [:]
-        let names = ((try? FileManager.default.contentsOfDirectory(atPath: layoutsURL.path)) ?? [])
-            .filter { $0.hasSuffix(".json") && !$0.hasPrefix(".") }
-            .sorted()
-        for name in names {
-            let file = "\(Self.layoutsFolderName)/\(name)"
-            do throws(LayoutFileError) {
-                guard let data = try? Data(contentsOf: url(for: file)) else {
-                    throw LayoutFileError(fileName: file, problem: "the file could not be read")
-                }
-                let layout = try PageLayout.decode(data, fileName: file)
-                guard name == "\(layout.id).json" else {
-                    throw LayoutFileError(fileName: file, path: "id",
-                                          problem: "a layout's file is named after its id, so the layout with id \"\(layout.id)\" belongs in \(Self.layoutFile(id: layout.id))")
-                }
-                fileLayouts[file] = layout
-                lastGoodLayouts[file] = layout
-            } catch {
-                if lastGoodLayouts[file] == nil, let committed = committedContents(file),
-                   let layout = try? PageLayout.decode(committed, fileName: file), name == "\(layout.id).json" {
-                    lastGoodLayouts[file] = layout
-                }
-                let lastGood = lastGoodLayouts[file]
-                problems.append(ConfigurationProblem(error, file: file, lastGoodInUse: lastGood != nil))
-                if let lastGood { fileLayouts[file] = lastGood }
-            }
-        }
-        lastGoodLayouts = lastGoodLayouts.filter { names.contains(String($0.key.dropFirst(Self.layoutsFolderName.count + 1))) }
+        // A folder from before 2026-11-29 may hold layouts/, with files that once drew the pull
+        // request page. Nothing reads them now, so they are not checked and never a problem.
 
-        // Every layout file, and in a folder from before the default layouts were files, the
-        // defaults it has not written yet. By name.
-        let entries = layoutEntries(fileLayouts)
-
-        // With no layouts at all, pages use the copy of Decision first compiled into the app,
-        // and Settings says so. That is not a problem with settings.json.
-        if !entries.isEmpty, !entries.contains(where: { $0.id == settings.defaultLayout }) {
-            let used = LayoutLibrary(layouts: entries.map(\.layout), problems: []).layout(id: settings.defaultLayout)
-            problems.append(ConfigurationProblem(
-                file: ConfigurationSettings.fileName, path: "defaultLayout",
-                problem: "no layout has the id \"\(settings.defaultLayout)\", so \(used.name) is used instead. Layouts: \(entries.map(\.id).joined(separator: ", ")).",
-                refusesFile: false))
-        }
-
-        snapshot = ConfigurationSnapshot(settings: settings, layouts: entries, shorthands: shorthands,
+        snapshot = ConfigurationSnapshot(settings: settings, shorthands: shorthands,
                                          savedFilters: savedFilters.savedFilters,
                                          stars: stars, problems: problems)
 
@@ -367,7 +291,7 @@ public final class ConfigurationStore {
 
     /// The keys `set(key:value:)` takes.
     public static var settableKeys: [String] {
-        ["appearance", "defaultLayout", "updatesAutomatically",
+        ["appearance", "updatesAutomatically",
          "pullRequestSource", "syncIntervalSeconds", "watchedRepositories"] + Experiment.allCases.map { "experiments.\($0.key)" }
     }
 
@@ -384,12 +308,6 @@ public final class ConfigurationStore {
             }
             summary = "Set appearance to \(appearance.title)"
             change = { $0.appearance = appearance }
-        case "defaultLayout":
-            guard let entry = snapshot.entry(id: value) else {
-                throw ConfigurationError("No layout has the id \"\(value)\". Layouts: \(snapshot.layouts.map(\.id).joined(separator: ", ")).")
-            }
-            summary = "Set the default layout to \(entry.layout.name)"
-            change = { $0.defaultLayout = value }
         case "updatesAutomatically":
             guard let flag = Self.bool(value) else { throw ConfigurationError("\(key) is true or false, not \"\(value)\".") }
             summary = flag ? "Updates install automatically" : "Updates wait to be checked for by hand"
@@ -557,15 +475,5 @@ public final class ConfigurationStore {
         } catch {
             throw ConfigurationError("Could not write \(file): \(error.localizedDescription)")
         }
-    }
-}
-
-extension LayoutLibrary {
-    /// A library of layouts already read, such as the configuration folder's. When there are
-    /// none, it holds the copy of Decision first compiled into the app, so a page always has a
-    /// layout.
-    public init(layouts: [PageLayout], problems: [LayoutFileError]) {
-        self.layouts = layouts.isEmpty ? [.decisionFirst] : layouts
-        self.problems = problems
     }
 }

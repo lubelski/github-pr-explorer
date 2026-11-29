@@ -10,7 +10,7 @@ The core library, a large set of mock data, and two kinds of window are built. T
 
 - **A local index.** The app keeps a copy of the pull requests you care about on this Mac. Every screen reads from that copy, so opening and searching never wait on the network.
 - **A sync layer.** It fills the index from GitHub by whatever source is fastest for each fact, and records how fresh each fact is.
-- **Pages people arrange.** The aim is a pull request page made of parts a person or a team arranges, and rules that pick an arrangement by repository, reviewer or files touched, using the same filters the saved filters use. The app does not do this today: the first version, a page drawn from a layout file with an editor for it, went with the old window on 2026-11-29. The layout files and Settings, Layouts are still there, and nothing draws a page from them.
+- **Pages people arrange.** The aim is a pull request page made of parts a person or a team arranges, and rules that pick an arrangement by repository, reviewer or files touched, using the same filters the saved filters use. The app does not do this today: the first version, a page drawn from a layout file with an editor for it, went with the old window on 2026-11-29, and Settings, Layouts and the layout files after it.
 
 ## Running it
 
@@ -114,14 +114,15 @@ The app creates it on first run. It holds:
 
 | File | What it holds |
 |---|---|
-| `settings.json` | `formatVersion` (always `1`), `appearance` (`system`, `light`, `dark`), `defaultLayout` (the layout marked Default in Settings, Layouts), `updatesAutomatically` (`true` or `false`), `pullRequestSource`, `syncIntervalSeconds`, `watchedRepositories`, and `experiments` (names to `true`, each off by default; there are none right now, so it is `{}`. The names of experiments that have ended, `paneStackWindow`, `pullRequestWindow` and `listAndDetailsWindow`, are still read without a problem and dropped). Only `formatVersion` is required: a key left out takes its default. `hidesBotEventsInActivity` is no longer a setting: a file that still has it loads, and the key is ignored. |
+| `settings.json` | `formatVersion` (always `1`), `appearance` (`system`, `light`, `dark`), `updatesAutomatically` (`true` or `false`), `pullRequestSource`, `syncIntervalSeconds`, `watchedRepositories`, and `experiments` (names to `true`, each off by default; there are none right now, so it is `{}`. The names of experiments that have ended, `paneStackWindow`, `pullRequestWindow` and `listAndDetailsWindow`, are still read without a problem and dropped). Only `formatVersion` is required: a key left out takes its default. `hidesBotEventsInActivity` and `defaultLayout` are no longer settings: a file that still has either loads, and the key is ignored. |
 | `shorthands.json` | Short names drawn in place of repositories, people and organizations, such as `Web` for `acme/web`: `formatVersion` (`1`) and `shorthands`, a list of `{"kind": "repository", "person" or "organization", "for": "owner/name", a login or an organization's name, "shorthand": "Web"}`. Display only. Missing means none. Settings, Shorthands sets them. |
 | `stars.json` | What is starred, repositories and saved filters in one list, in the favorites' order: `formatVersion` (`1`) and `stars`, a list of `{"kind": "repository" or "savedFilter", "for": "acme/api" or a saved filter's id}`. Everything's id is `everything`. Starring never changes what is synced. Missing means none. Click the star on a row of Repositories or Saved Filters in the window, or in Settings, Saved Filters. |
-| `layouts/<id>.json` | One layout per file, named after its id. Nothing draws a page from them now; Settings, Layouts and `ctl layouts` still list and change them. A new folder starts with the two that ship, `decision-first.json` and `tabbed.json`, as ordinary files: rename, change or delete them like any other. Restore Default Layouts (Settings, Layouts, or `layouts restore-defaults`) adds them back without overwriting: a changed one is kept under a new id and name. `layouts/.default-layouts-written` records that the defaults were written, so a deleted one stays deleted. A folder from before then shows the defaults it lacks without writing them, until a layout is first renamed, changed or deleted. |
 | `saved-filters.json` | The saved filters, in the order Saved Filters lists them. Each has an `id`, a `name`, a `filter`, and optionally `showsAsTab` (kept from when the window had tabs; nothing reads it now). A filter is `sets` joined by OR, each holding `conditions` joined by AND; a condition is a `field`, an `operator` (`is` or `isNot`) and `values` that are alternatives. "Everything" is built in, always first, and not among them. A folder with no file uses "Needs my review" and "Mine". `groupBy`, `starredOnTop` and `groupOrder` on a saved filter, and `everything`, are no longer read: a file that still has them loads, and they are ignored. |
 | `README.md` | The same explanation, for whoever opens the folder. |
 
-The JSON Schemas are [schemas/settings.schema.json](schemas/settings.schema.json), [schemas/shorthands.schema.json](schemas/shorthands.schema.json), [schemas/saved-filters.schema.json](schemas/saved-filters.schema.json), [schemas/stars.schema.json](schemas/stars.schema.json) and [schemas/page-layout.schema.json](schemas/page-layout.schema.json). Every property is described there.
+A folder made by an earlier version may also hold `layouts/`, with layout files that once drew the pull request page. The app no longer reads them, so they do nothing and are never reported as a problem, even one that is broken. The app leaves them as they are.
+
+The JSON Schemas are [schemas/settings.schema.json](schemas/settings.schema.json), [schemas/shorthands.schema.json](schemas/shorthands.schema.json), [schemas/saved-filters.schema.json](schemas/saved-filters.schema.json), and [schemas/stars.schema.json](schemas/stars.schema.json). Every property is described there.
 
 A file that does not validate is never applied. The app keeps using the last version of it that worked and shows the problem, with the file, where in it, and what is wrong, in Settings and in `config validate`. A key the format does not have counts as a problem, so a misspelled setting is reported instead of ignored.
 
@@ -136,8 +137,8 @@ Every command takes `--config <folder>` to use another folder, which is how the 
 ```sh
 github-pr-explorer-ctl config path                      # where the folder is
 github-pr-explorer-ctl config validate                  # every file; exits 1 when any has a problem
-github-pr-explorer-ctl config show                      # settings, layouts, problems (--json for JSON)
-github-pr-explorer-ctl config set defaultLayout tabbed  # also appearance, updatesAutomatically, pullRequestSource
+github-pr-explorer-ctl config show                      # settings, saved filters, shorthands, stars, problems (--json for JSON)
+github-pr-explorer-ctl config set appearance dark       # also updatesAutomatically, pullRequestSource, syncIntervalSeconds, watchedRepositories
 github-pr-explorer-ctl config history --limit 10        # id, time (UTC), who, what (--json for JSON)
 github-pr-explorer-ctl config diff 1a2b3c4              # what a version changed
 github-pr-explorer-ctl config restore 1a2b3c4           # the whole folder as it was then
@@ -147,13 +148,6 @@ github-pr-explorer-ctl shorthands set repository acme/web Web
 github-pr-explorer-ctl shorthands set person ada-park Ada
 github-pr-explorer-ctl shorthands set organization globex Gx
 github-pr-explorer-ctl shorthands remove person ada-park
-github-pr-explorer-ctl layouts list                     # by name: id, name, file, default
-github-pr-explorer-ctl layouts show tabbed --json
-github-pr-explorer-ctl layouts duplicate tabbed my-layout --name "My layout"
-github-pr-explorer-ctl layouts rename tabbed "Review"
-github-pr-explorer-ctl layouts set-default tabbed
-github-pr-explorer-ctl layouts delete tabbed            # History keeps it
-github-pr-explorer-ctl layouts restore-defaults --dry-run
 github-pr-explorer-ctl filters list                     # id, tab or hidden, count, name, plain words
 github-pr-explorer-ctl filters evaluate --filter '{"sets": [{"conditions": [{"field": "status", "values": ["mergeConflicts", "checkFailed"]}]}]}'
 github-pr-explorer-ctl filters add blocked --name "Blocked" --filter '{"sets": [{"conditions": [{"field": "status", "values": ["mergeConflicts", "checkFailed"]}]}]}'
@@ -169,13 +163,13 @@ github-pr-explorer-ctl stars remove repository acme/api
 
 ### Over MCP
 
-`github-pr-explorer-ctl mcp` is an MCP server over standard input and output. Its tools do what `filters`, `shorthands`, `layouts` and `stars` do: `saved_filters_list`, `saved_filter_show`, `filter_evaluate`, `saved_filter_add`, `saved_filter_change`, `saved_filter_move`, `saved_filter_remove`, `shorthands_list`, `shorthand_set` and `shorthand_remove`, for layouts `layouts_list`, `layout_show`, `layout_rename`, `layout_duplicate`, `layout_delete`, `layout_set_default` and `layouts_restore_defaults`, and for stars `stars_list`, `star_add`, `star_remove` and `star_move`. The general settings are not tools yet.
+`github-pr-explorer-ctl mcp` is an MCP server over standard input and output. Its tools do what `filters`, `shorthands` and `stars` do: `saved_filters_list`, `saved_filter_show`, `filter_evaluate`, `saved_filter_add`, `saved_filter_change`, `saved_filter_move`, `saved_filter_remove`, `shorthands_list`, `shorthand_set` and `shorthand_remove`, and for stars `stars_list`, `star_add`, `star_remove` and `star_move`. The general settings are not tools yet.
 
 ```json
 {"mcpServers": {"github-pr-explorer": {"command": "github-pr-explorer-ctl", "args": ["mcp"]}}}
 ```
 
-To make a new layout, duplicate one, edit `layouts/my-layout.json`, run `config validate`, then `config set defaultLayout my-layout`. From a checkout, put `swift run` in front of each command.
+From a checkout, put `swift run` in front of each command.
 
 ## Where things are
 
@@ -188,7 +182,6 @@ To make a new layout, duplicate one, edit `layouts/my-layout.json`, run `config 
 | [planning/research/](planning/research/) | What was learned about GitHub's data sources and about existing tools. |
 | [AGENTS.md](AGENTS.md) | How to work in this repository. |
 | [Sources/GitHubPRExplorerCore/](Sources/GitHubPRExplorerCore/) | The models, the status sentence, the index protocol, and the mock world in `Mock/`. |
-| [Sources/GitHubPRExplorerCore/Layout/](Sources/GitHubPRExplorerCore/Layout/) | Layouts as JSON documents, and the two that ship as defaults. |
 | [Sources/GitHubPRExplorerCore/Configuration/](Sources/GitHubPRExplorerCore/Configuration/) | The configuration folder: settings, validation, the folder watcher, and history. |
 | [schemas/](schemas/) | The JSON Schemas for the configuration files. |
 | [Sources/GitHubPRExplorerCore/Blocks/](Sources/GitHubPRExplorerCore/Blocks/) | The description's markdown, parsed without SwiftUI. |

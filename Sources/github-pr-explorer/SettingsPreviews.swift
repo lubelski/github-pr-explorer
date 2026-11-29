@@ -52,47 +52,16 @@ enum SettingsPreviews {
         try? Data(text.utf8).write(to: url, options: .atomic)
     }
 
-    static let triageLayout = """
-        {
-          "formatVersion" : 1,
-          "id" : "triage",
-          "name" : "Triage",
-          "tabs" : [
-            {
-              "columns" : [
-                { "blocks" : [ { "kind" : "checks", "size" : "small" }, { "kind" : "reviewers", "size" : "small" } ], "width" : 1 },
-                { "blocks" : [ { "kind" : "description", "size" : "large" }, { "kind" : "threads", "size" : "small" } ], "width" : 2 },
-                { "blocks" : [ { "kind" : "activity", "size" : "small" }, { "kind" : "labelsAndMetadata", "size" : "small" } ], "width" : 1 }
-              ],
-              "name" : "Triage"
-            }
-          ]
-        }
-
-        """
-
-    /// A configuration a team has been using for a day: two layouts of its own, a few changes
-    /// from Settings, one by hand and one from ctl.
+    /// A configuration a team has been using for a day: a few changes from Settings, one by
+    /// hand and one from ctl.
     static func usedStore() -> ConfigurationStore {
         let store = store()
         _ = try? store.prepare(author: .app)
-        _ = try? store.duplicateLayout(id: "tabbed", as: "review", name: "Review", author: .settingsWindow)
-        write(triageLayout, "layouts/triage.json", in: store)
+        _ = try? store.setShorthand(.repository, for: "acme/web", to: "Web", author: .settingsWindow)
+        write(#"{"formatVersion": 1, "stars": [{"kind": "repository", "for": "acme/api"}]}"#, "stars.json", in: store)
         store.reload(committingAs: .editedOnDisk)
-        _ = try? store.set(key: "defaultLayout", value: "review", author: .commandLine)
+        _ = try? store.set(key: "syncIntervalSeconds", value: "600", author: .commandLine)
         _ = try? store.set(key: "appearance", value: "dark", author: .settingsWindow)
-        return store
-    }
-
-    /// A folder as an app from before the default layouts were files left it: no layout files
-    /// and no marker.
-    static func olderStore() -> ConfigurationStore {
-        let store = store()
-        _ = try? store.prepare(author: .app)
-        for name in (try? FileManager.default.contentsOfDirectory(atPath: store.layoutsURL.path)) ?? [] {
-            try? FileManager.default.removeItem(at: store.layoutsURL.appending(path: name))
-        }
-        store.reload(committingAs: .app)
         return store
     }
 
@@ -130,7 +99,7 @@ enum SettingsPreviews {
     static func window(_ model: ConfigurationModel, _ section: SettingsSection, sync: SyncModel = previewSync(),
                        savedFilterSelection: String? = nil) -> AnyView {
         let world = MockWorld.standard
-        let app = AppModel(index: world.index, now: world.now, library: model.snapshot.library, build: .preview)
+        let app = AppModel(index: world.index, now: world.now, build: .preview)
         app.apply(model.snapshot, previous: nil)
         let navigator = PaneStackNavigator(model: app)
         navigator.openSettings(section)
@@ -155,55 +124,13 @@ enum SettingsPreviews {
             },
             State(name: "settings-general-broken-settings") {
                 let store = usedStore()
-                write(#"{"formatVersion": 1, "appearance": "dark", "defaultLayuot": "triage"}"#, "settings.json", in: store)
+                write(#"{"formatVersion": 1, "appearance": "dark", "syncIntervalSecond": 600}"#, "settings.json", in: store)
                 return window(model(store), .general)
-            },
-            // A new folder: the two default layouts, as ordinary files.
-            State(name: "settings-layouts-defaults-only") {
-                let store = store()
-                _ = try? store.prepare(author: .app)
-                return window(model(store), .layouts)
-            },
-            // A folder made before the defaults were files looks the same, and nothing is written.
-            State(name: "settings-layouts-older-folder") {
-                window(model(olderStore()), .layouts)
-            },
-            State(name: "settings-layouts") {
-                window(model(usedStore()), .layouts)
-            },
-            // Decision first was changed, and Restore Default Layouts kept the changed one under
-            // a new name and added the default back. Tabbed was deleted and came back.
-            State(name: "settings-layouts-restored") {
-                let store = usedStore()
-                if var edited = store.snapshot.entry(id: "decision-first")?.layout {
-                    edited.tabs[0].columns.removeLast()
-                    _ = try? store.saveLayout(edited, author: .settingsWindow)
-                }
-                _ = try? store.deleteLayout(id: "tabbed", author: .settingsWindow)
-                _ = try? store.restoreDefaultLayouts(author: .settingsWindow)
-                return window(model(store), .layouts)
-            },
-            // Every layout deleted: pages use the copy of Decision first kept in the app.
-            State(name: "settings-layouts-empty") {
-                let store = store()
-                _ = try? store.prepare(author: .app)
-                for entry in store.snapshot.layouts { _ = try? store.deleteLayout(id: entry.id, author: .settingsWindow) }
-                return window(model(store), .layouts)
-            },
-            State(name: "settings-layouts-broken-file") {
-                let store = usedStore()
-                let model = model(store)
-                // One file wrong from the start, and one that worked and then went wrong.
-                write(#"{"formatVersion": 1, "id": "standup", "name": "Standup", "tabs": [{"name": "Main", "columns": [{"width": 1, "blocks": [{"kind": "summary", "size": "large"}]}]}]}"#,
-                      "layouts/standup.json", in: store)
-                write(triageLayout.replacingOccurrences(of: "\"width\" : 2", with: "\"width\" : 0"), "layouts/triage.json", in: store)
-                model.reloadFromDisk()
-                return window(model, .layouts)
             },
             State(name: "settings-history") {
                 let store = usedStore()
                 let versions = (try? store.versions()) ?? []
-                // Bring back the layouts as they were before the default changed, as a version.
+                // Bring back settings.json as it was before the sync interval changed, as a version.
                 if versions.count > 3 { _ = try? store.restore(versions[3].id, file: "settings.json", author: .settingsWindow) }
                 return window(model(store) { model in
                     model.selectedVersionID = model.versions.first { $0.summary.hasPrefix("Changed") || $0.summary.hasPrefix("Added") }?.id
@@ -270,7 +197,7 @@ enum SettingsPreviews {
             State(name: "settings-debugging-problems", size: CGSize(width: 900, height: 1460)) {
                 let store = usedStore()
                 let model = model(store)
-                write(#"{"formatVersion": 1, "id": "standup", "name": "Standup", "tabs": []}"#, "layouts/standup.json", in: store)
+                write(#"{"formatVersion": 1, "stars": [{"kind": "label", "for": "bug"}]}"#, "stars.json", in: store)
                 model.reloadFromDisk()
                 return window(model, .debugging)
             },

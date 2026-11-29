@@ -6,7 +6,7 @@ import GitHubPRExplorerCore
 ///
 /// It speaks JSON-RPC 2.0, one message per line, and offers tools. Today the tools are the
 /// saved filters, the first setting to come with MCP, shorthands
-/// (`MCPServer+Shorthands.swift`) and layouts (`MCPServer+Layouts.swift`). They call the same functions as `ctl filters` and
+/// (`MCPServer+Shorthands.swift`) and stars. They call the same functions as `ctl filters` and
 /// `ctl shorthands`, so the two always agree, and every change is recorded in the configuration's
 /// history as made by "MCP". The other settings join it as tools in later changes.
 extension ControlCommand {
@@ -102,7 +102,7 @@ final class MCPServer {
                 "protocolVersion": version,
                 "capabilities": ["tools": ["listChanged": false]],
                 "serverInfo": ["name": "github-pr-explorer", "version": "1"],
-                "instructions": "Saved filters, shorthands, stars and page layouts for github-pr-explorer. The saved filter Everything is built in and always first. Try a filter with filter_evaluate before saving it. Filters use one language: sets joined by OR, each holding conditions joined by AND.",
+                "instructions": "Saved filters, shorthands and stars for github-pr-explorer. The saved filter Everything is built in and always first. Try a filter with filter_evaluate before saving it. Filters use one language: sets joined by OR, each holding conditions joined by AND.",
             ]
         case "ping":
             result = [:]
@@ -238,7 +238,7 @@ final class MCPServer {
             }
 
         default:
-            return callShorthandTool(name, arguments) ?? callLayoutTool(name, arguments) ?? callStarTool(name, arguments) ?? .failure(.init("There is no tool \(name)."))
+            return callShorthandTool(name, arguments) ?? callStarTool(name, arguments) ?? .failure(.init("There is no tool \(name)."))
         }
     }
 
@@ -342,5 +342,5 @@ final class MCPServer {
         Tool(name: "saved_filter_remove",
              description: "Remove a saved filter. The configuration's history keeps it, so it can be restored.",
              inputSchema: ["type": "object", "required": ["id"], "properties": ["id": ["type": "string"]]], readOnly: false),
-    ] + shorthandTools + layoutTools + starTools }
+    ] + shorthandTools + starTools }
 }

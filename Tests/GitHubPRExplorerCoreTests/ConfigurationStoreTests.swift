@@ -38,8 +38,8 @@ final class TemporaryConfiguration {
     func versions() throws -> [ConfigurationVersion] { try store.versions() }
 }
 
-let myLayout = """
-    {"formatVersion": 1, "id": "mine", "name": "Mine", "tabs": [{"name": "All", "columns": [{"width": 1, "blocks": [{"kind": "checks", "size": "small"}]}]}]}
+let myStars = """
+    {"formatVersion": 1, "stars": [{"kind": "repository", "for": "acme/api"}]}
     """
 
 @Suite struct ConfigurationStoreTests {
@@ -50,21 +50,16 @@ let myLayout = """
         #expect(config.exists("settings.json"))
         #expect(config.exists("README.md"))
         #expect(config.exists(".git"))
-        let layoutFiles = Set(try FileManager.default.contentsOfDirectory(atPath: config.store.layoutsURL.path))
-        #expect(layoutFiles == ["decision-first.json", "tabbed.json", ".default-layouts-written"],
-                "the default layouts are ordinary files")
+        #expect(!config.exists("layouts"), "a new folder has no layout files")
         #expect(try ConfigurationSettings.decode(Data(config.read("settings.json").utf8)) == .defaults)
         #expect(snapshot.problems.isEmpty, "\(snapshot.problems)")
-        #expect(snapshot.layouts.map(\.id) == ["decision-first", "tabbed"])
-        #expect(snapshot.layouts.allSatisfy { $0.isWritten })
         #expect(try config.read("README.md").contains("github-pr-explorer-ctl config validate"))
 
         let versions = try config.versions()
         #expect(versions.count == 1)
         #expect(versions[0].summary == "Created the configuration folder")
         #expect(versions[0].author == "app")
-        #expect(Set(versions[0].files) == [".gitignore", "README.md", "saved-filters.json", "settings.json",
-                                           "layouts/decision-first.json", "layouts/tabbed.json", "layouts/.default-layouts-written"])
+        #expect(Set(versions[0].files) == [".gitignore", "README.md", "saved-filters.json", "settings.json"])
 
         // A second start changes nothing and records nothing.
         try config.store.prepare(author: .app)
@@ -74,12 +69,11 @@ let myLayout = """
     @Test func aValidEditOnDiskIsPickedUpAndCommitted() throws {
         let config = TemporaryConfiguration()
         try config.store.prepare(author: .app)
-        try config.write(#"{"formatVersion": 1, "defaultLayout": "tabbed", "appearance": "dark"}"#, to: "settings.json")
+        try config.write(#"{"formatVersion": 1, "syncIntervalSeconds": 600, "appearance": "dark"}"#, to: "settings.json")
         let snapshot = config.store.reload(committingAs: .editedOnDisk)
-        #expect(snapshot.settings.defaultLayout == "tabbed")
+        #expect(snapshot.settings.syncIntervalSeconds == 600)
         #expect(snapshot.settings.appearance == .dark)
         #expect(snapshot.settings.updatesAutomatically, "a key left out takes its default")
-        #expect(snapshot.defaultLayout.id == "tabbed")
         let latest = try #require(try config.versions().first)
         #expect(latest.summary == "Changed settings.json")
         #expect(latest.author == "edited on disk")
@@ -90,43 +84,41 @@ let myLayout = """
     @Test func anInvalidEditIsRefusedAndTheLastGoodKept() throws {
         let config = TemporaryConfiguration()
         try config.store.prepare(author: .app)
-        try config.store.set(key: "defaultLayout", value: "tabbed", author: .commandLine)
+        try config.store.set(key: "syncIntervalSeconds", value: "600", author: .commandLine)
         #expect(try config.versions().count == 2)
 
         // Half-written JSON.
-        try config.write(#"{"formatVersion": 1, "defaultLayout": "#, to: "settings.json")
+        try config.write(#"{"formatVersion": 1, "syncIntervalSeconds": "#, to: "settings.json")
         var snapshot = config.store.reload(committingAs: .editedOnDisk)
-        #expect(snapshot.settings.defaultLayout == "tabbed")
+        #expect(snapshot.settings.syncIntervalSeconds == 600)
         let problem = try #require(snapshot.problems.first { $0.file == "settings.json" })
         #expect(problem.refusesFile && problem.lastGoodInUse)
         #expect(problem.problem.contains("not valid JSON"))
         #expect(problem.description.contains("The last version that worked is still in use."))
         #expect(try config.versions().count == 2, "a refused file is not committed")
 
-        // A key that was a setting once is read and ignored, so an old file still loads.
-        try config.write(#"{"formatVersion": 1, "defaultLayout": "tabbed", "hidesBotEventsInActivity": false}"#, to: "settings.json")
+        // Keys that were settings once are read and ignored, so an old file still loads.
+        try config.write(#"{"formatVersion": 1, "syncIntervalSeconds": 600, "hidesBotEventsInActivity": false, "defaultLayout": "tabbed"}"#, to: "settings.json")
         snapshot = config.store.reload(committingAs: .editedOnDisk)
         #expect(!snapshot.problems.contains { $0.file == "settings.json" }, "\(snapshot.problems)")
-        #expect(snapshot.settings == ConfigurationSettings(defaultLayout: "tabbed"))
+        #expect(snapshot.settings == ConfigurationSettings(syncIntervalSeconds: 600))
 
         // A misspelled key is refused too, with where it is.
-        try config.write(#"{"formatVersion": 1, "defaultLayuot": "decision-first"}"#, to: "settings.json")
+        try config.write(#"{"formatVersion": 1, "apperance": "dark"}"#, to: "settings.json")
         snapshot = config.store.reload(committingAs: .editedOnDisk)
         let misspelled = try #require(snapshot.problems.first { $0.file == "settings.json" })
-        #expect(misspelled.path == "defaultLayuot")
+        #expect(misspelled.path == "apperance")
         #expect(misspelled.problem.contains("unknown key"))
-        #expect(snapshot.settings.defaultLayout == "tabbed")
+        #expect(snapshot.settings.syncIntervalSeconds == 600)
 
-        // A layout file that is wrong from the start is left out and reported, while a valid
-        // change beside it is still committed.
-        try config.write(myLayout.replacingOccurrences(of: "\"checks\"", with: "\"summary\""), to: "layouts/mine.json")
+        // A file that is wrong from the start is left out and reported, while a valid change
+        // beside it is still committed.
+        try config.write(myStars.replacingOccurrences(of: "\"repository\"", with: "\"label\""), to: "stars.json")
         try config.write(#"{"formatVersion": 1, "appearance": "dark"}"#, to: "settings.json")
         snapshot = config.store.reload(committingAs: .editedOnDisk)
-        #expect(!snapshot.layouts.contains { $0.id == "mine" })
-        let layoutProblem = try #require(snapshot.problems.first { $0.file == "layouts/mine.json" })
-        #expect(layoutProblem.path == "tabs[0].columns[0].blocks[0].kind")
-        #expect(!layoutProblem.lastGoodInUse)
-        #expect(snapshot.library.problems.count == 1, "the window's footer sees layout problems")
+        #expect(snapshot.stars == .none)
+        let starsProblem = try #require(snapshot.problems.first { $0.file == "stars.json" })
+        #expect(!starsProblem.lastGoodInUse)
         let latest = try #require(try config.versions().first)
         #expect(latest.files == ["settings.json"])
 
@@ -139,44 +131,63 @@ let myLayout = """
         #expect(freshSnapshot.problems.first { $0.file == "settings.json" }?.lastGoodInUse == true)
     }
 
-    @Test func aLayoutKeepsItsLastGoodVersion() throws {
+    /// A folder written before Settings, Layouts went holds `defaultLayout` in settings.json and
+    /// a folder of layout files, one of them broken. It loads with no problem shown, the layout
+    /// files are left as they are, and the next write of settings.json leaves `defaultLayout` out.
+    @Test func anOldFolderWithLayoutFilesLoadsCleanly() throws {
         let config = TemporaryConfiguration()
         try config.store.prepare(author: .app)
-        try config.write(myLayout, to: "layouts/mine.json")
-        var snapshot = config.store.reload(committingAs: .editedOnDisk)
-        #expect(snapshot.entry(id: "mine")?.file == "layouts/mine.json")
-        try config.write(myLayout.replacingOccurrences(of: "\"width\": 1", with: "\"width\": 0"), to: "layouts/mine.json")
-        snapshot = config.store.reload(committingAs: .editedOnDisk)
-        #expect(snapshot.entry(id: "mine")?.layout.tabs[0].columns[0].width == 1)
-        #expect(snapshot.problems.first?.lastGoodInUse == true)
+        let layouts = [
+            "layouts/decision-first.json": #"{"formatVersion": 1, "id": "decision-first", "name": "Decision first", "tabs": [{"name": "Pull request", "columns": [{"width": 1, "blocks": [{"kind": "checks", "size": "large"}]}]}]}"#,
+            "layouts/review.json": #"{"formatVersion": 1, "id": "review", "name": "Review", "tabs": [{"name": "All", "columns": [{"width": 1, "blocks": [{"kind": "summary", "size": "huge"}]}]}]}"#,
+            "layouts/broken.json": #"{"formatVersion": 1, "id": "#,
+            "layouts/misnamed.json": #"{"formatVersion": 1, "id": "other", "name": "Other", "tabs": []}"#,
+            "layouts/.default-layouts-written": "written\n",
+        ]
+        for (file, text) in layouts { try config.write(text, to: file) }
+        try config.write(#"{"formatVersion": 1, "appearance": "dark", "defaultLayout": "review"}"#, to: "settings.json")
+
+        let snapshot = config.store.reload(committingAs: .editedOnDisk)
+        #expect(snapshot.problems.isEmpty, "\(snapshot.problems)")
+        #expect(snapshot.settings == ConfigurationSettings(appearance: .dark))
+        // ctl reads with a store of its own, and sees no problem either.
+        #expect(ConfigurationStore(folder: config.folder).reload().problems.isEmpty)
+
+        // The next write of settings.json leaves the retired key out, and the layout files stay.
+        try config.store.set(key: "appearance", value: "light", author: .commandLine)
+        let written = try config.read("settings.json")
+        #expect(written.contains("\"light\""))
+        #expect(!written.contains("defaultLayout"))
+        for (file, text) in layouts { #expect(try config.read(file) == text, "\(file) is left as it was") }
+        #expect(config.store.snapshot.problems.isEmpty)
     }
 
     @Test func restoreBringsBackAnEarlierVersionAsANewOne() throws {
         let config = TemporaryConfiguration()
         try config.store.prepare(author: .app)
-        try config.store.set(key: "defaultLayout", value: "tabbed", author: .settingsWindow)
+        try config.store.set(key: "syncIntervalSeconds", value: "600", author: .settingsWindow)
         try config.store.set(key: "appearance", value: "dark", author: .settingsWindow)
-        try config.write(myLayout, to: "layouts/mine.json")
+        try config.write(myStars, to: "stars.json")
         config.store.reload(committingAs: .editedOnDisk)
         let versions = try config.versions()
-        #expect(versions.map(\.summary) == ["Added layouts/mine.json", "Set appearance to Dark",
-                                            "Set the default layout to Tabbed", "Created the configuration folder"])
-        let tabbedVersion = versions[2]
+        #expect(versions.map(\.summary) == ["Added stars.json", "Set appearance to Dark",
+                                            "Sync every 10 min", "Created the configuration folder"])
+        let intervalVersion = versions[2]
 
-        let restored = try #require(try config.store.restore(tabbedVersion.shortID, author: .settingsWindow))
-        #expect(restored.summary.hasPrefix("Restored the configuration to version \(tabbedVersion.shortID)"))
+        let restored = try #require(try config.store.restore(intervalVersion.shortID, author: .settingsWindow))
+        #expect(restored.summary.hasPrefix("Restored the configuration to version \(intervalVersion.shortID)"))
         #expect(restored.author == "Settings window")
         #expect(config.store.snapshot.settings.appearance == .system)
-        #expect(config.store.snapshot.settings.defaultLayout == "tabbed")
-        #expect(!config.exists("layouts/mine.json"), "a file added after that version is not in it")
+        #expect(config.store.snapshot.settings.syncIntervalSeconds == 600)
+        #expect(!config.exists("stars.json"), "a file added after that version is not in it")
         let after = try config.versions()
         #expect(after.count == 5)
         #expect(after.dropFirst().map(\.id) == versions.map(\.id), "nothing is lost")
 
-        // One file: bring the layout back from the version that added it.
-        let one = try #require(try config.store.restore(versions[0].id, file: "layouts/mine.json", author: .commandLine))
-        #expect(one.files == ["layouts/mine.json"])
-        #expect(config.store.snapshot.entry(id: "mine") != nil)
+        // One file: bring the stars back from the version that added them.
+        let one = try #require(try config.store.restore(versions[0].id, file: "stars.json", author: .commandLine))
+        #expect(one.files == ["stars.json"])
+        #expect(config.store.snapshot.stars.isStarred(repository: "acme/api"))
         #expect(config.store.snapshot.settings.appearance == .system, "other files are left alone")
 
         // A version that does not exist.
@@ -191,25 +202,6 @@ let myLayout = """
         let diff = try config.store.diff(latest.shortID)
         #expect(diff.contains("-  \"appearance\" : \"system\","))
         #expect(diff.contains("+  \"appearance\" : \"light\","))
-    }
-
-    @Test func aDefaultLayoutIsAnOrdinaryFile() throws {
-        let config = TemporaryConfiguration()
-        try config.store.prepare(author: .app)
-        let ours = myLayout.replacingOccurrences(of: "\"id\": \"mine\", \"name\": \"Mine\"", with: "\"id\": \"tabbed\", \"name\": \"Our tabbed\"")
-        try config.write(ours, to: "layouts/tabbed.json")
-        let snapshot = config.store.reload(committingAs: .editedOnDisk)
-        #expect(snapshot.layouts.map(\.id) == ["decision-first", "tabbed"], "an edit by hand is that layout")
-        #expect(snapshot.layouts[1].file == "layouts/tabbed.json")
-        #expect(snapshot.library.layout(id: "tabbed").name == "Our tabbed")
-        #expect(snapshot.problems.isEmpty)
-
-        // A file must be named after its id.
-        try config.write(myLayout, to: "layouts/other-name.json")
-        let misnamed = config.store.reload(committingAs: .editedOnDisk)
-        #expect(misnamed.problems.first?.file == "layouts/other-name.json")
-        #expect(misnamed.problems.first?.problem.contains("layouts/mine.json") == true)
-        #expect(misnamed.entry(id: "mine") == nil)
     }
 
     @Test func updatesAutomaticallyIsASettingLikeAnyOther() throws {
@@ -238,14 +230,14 @@ let myLayout = """
         #expect(versions[1].summary == "Set appearance to Dark")
 
         // Two files changed on disk before the app looks: both are in the next version.
-        try config.write(myLayout, to: "layouts/mine.json")
-        try config.write(#"{"formatVersion": 1, "defaultLayout": "mine"}"#, to: "settings.json")
+        try config.write(myStars, to: "stars.json")
+        try config.write(#"{"formatVersion": 1, "syncIntervalSeconds": 600}"#, to: "settings.json")
         config.store.reload(committingAs: .editedOnDisk)
         versions = try config.versions()
         #expect(versions.count == 4)
-        #expect(Set(versions[0].files) == ["layouts/mine.json", "settings.json"])
-        #expect(versions[0].summary == "Changed settings.json, added layouts/mine.json")
-        #expect(config.store.snapshot.defaultLayout.id == "mine")
+        #expect(Set(versions[0].files) == ["stars.json", "settings.json"])
+        #expect(versions[0].summary == "Changed settings.json, added stars.json")
+        #expect(config.store.snapshot.settings.syncIntervalSeconds == 600)
     }
 
     @MainActor @Test func theWatcherSeesAnEditAndTheStoreCommitsIt() async throws {
@@ -267,12 +259,12 @@ let myLayout = """
 
         // Two files written one after the other, atomically, as an editor saves: both end up
         // in history.
-        try Data(myLayout.utf8).write(to: config.folder.appending(path: "layouts/mine.json"), options: .atomic)
-        try Data(#"{"formatVersion": 1, "appearance": "light", "defaultLayout": "mine"}"#.utf8)
+        try Data(myStars.utf8).write(to: config.store.starsURL, options: .atomic)
+        try Data(#"{"formatVersion": 1, "appearance": "light", "syncIntervalSeconds": 600}"#.utf8)
             .write(to: config.store.settingsURL, options: .atomic)
-        try await waitUntil { config.store.snapshot.defaultLayout.id == "mine" }
+        try await waitUntil { config.store.snapshot.settings.syncIntervalSeconds == 600 }
         let files = Set(try config.versions().prefix(2).flatMap(\.files))
-        #expect(files.isSuperset(of: ["layouts/mine.json", "settings.json"]))
+        #expect(files.isSuperset(of: ["stars.json", "settings.json"]))
         #expect(try config.store.history.pendingChanges().isEmpty)
         #expect(reloads >= 2)
         _ = watcher
@@ -282,9 +274,9 @@ let myLayout = """
         let config = TemporaryConfiguration(gitPath: "/nonexistent/git")
         try config.store.prepare(author: .app)
         #expect(config.store.historyProblem?.contains("git was not found") == true)
-        try config.store.set(key: "defaultLayout", value: "tabbed", author: .settingsWindow)
-        #expect(config.store.snapshot.settings.defaultLayout == "tabbed")
-        #expect(try config.read("settings.json").contains("\"tabbed\""))
+        try config.store.set(key: "syncIntervalSeconds", value: "600", author: .settingsWindow)
+        #expect(config.store.snapshot.settings.syncIntervalSeconds == 600)
+        #expect(try config.read("settings.json").contains("600"))
         #expect(try config.versions().isEmpty)
     }
 
@@ -296,26 +288,6 @@ let myLayout = """
                 == "github-pr-explorer <github-pr-explorer@localhost>|github-pr-explorer <github-pr-explorer@localhost>")
         let local = try config.read(".git/config")
         #expect(!local.contains("[user]"), "the identity is passed per command, not written to any config")
-    }
-
-    @Test func duplicateAndDeleteALayout() throws {
-        let config = TemporaryConfiguration()
-        try config.store.prepare(author: .app)
-        let copy = try config.store.duplicateLayout(id: "tabbed", author: .settingsWindow)
-        #expect(copy.id == "tabbed-copy")
-        #expect(copy.layout.name == "Tabbed copy")
-        #expect(copy.file == "layouts/tabbed-copy.json")
-        #expect(copy.layout.tabs == LayoutLibrary.builtIn().layout(id: "tabbed").tabs)
-        #expect(try config.store.duplicateLayout(id: "tabbed", author: .settingsWindow).id == "tabbed-copy-2")
-        #expect(throws: ConfigurationError.self) { try config.store.duplicateLayout(id: "tabbed", as: "tabbed-copy", author: .commandLine) }
-        #expect(throws: ConfigurationError.self) { try config.store.duplicateLayout(id: "tabbed", as: "Not An ID", author: .commandLine) }
-        #expect(throws: ConfigurationError.self) { try config.store.duplicateLayout(id: "nope", author: .commandLine) }
-
-        try config.store.deleteLayout(file: "layouts/tabbed-copy.json", author: .settingsWindow)
-        #expect(config.store.snapshot.entry(id: "tabbed-copy") == nil)
-        let latest = try #require(try config.versions().first)
-        #expect(latest.summary == "Deleted the layout Tabbed copy")
-        #expect(throws: ConfigurationError.self) { try config.store.deleteLayout(file: "settings.json", author: .settingsWindow) }
     }
 
     @Test func settingsAreNotChangedWhileTheFileIsWrong() throws {
@@ -330,25 +302,13 @@ let myLayout = """
         let config = TemporaryConfiguration()
         try config.store.prepare(author: .app)
         #expect(throws: ConfigurationError.self) { try config.store.set(key: "appearance", value: "purple", author: .commandLine) }
-        #expect(throws: ConfigurationError.self) { try config.store.set(key: "defaultLayout", value: "nope", author: .commandLine) }
         #expect(throws: ConfigurationError.self) { try config.store.set(key: "updatesAutomatically", value: "maybe", author: .commandLine) }
-        // A setting that has gone is not set any more.
+        // Settings that have gone are not set any more.
         #expect(throws: ConfigurationError.self) { try config.store.set(key: "hidesBotEventsInActivity", value: "false", author: .commandLine) }
+        #expect(throws: ConfigurationError.self) { try config.store.set(key: "defaultLayout", value: "tabbed", author: .commandLine) }
         #expect(throws: ConfigurationError.self) { try config.store.set(key: "experiments.none", value: "true", author: .commandLine) }
         #expect(throws: ConfigurationError.self) { try config.store.set(key: "colour", value: "red", author: .commandLine) }
         #expect(try config.versions().count == 1)
-    }
-
-    @Test func aDefaultLayoutNoLayoutHasIsReportedButApplied() throws {
-        let config = TemporaryConfiguration()
-        try config.store.prepare(author: .app)
-        try config.write(#"{"formatVersion": 1, "defaultLayout": "gone", "appearance": "dark"}"#, to: "settings.json")
-        let snapshot = config.store.reload(committingAs: .editedOnDisk)
-        #expect(snapshot.settings.appearance == .dark)
-        #expect(snapshot.defaultLayout.id == "decision-first")
-        let problem = try #require(snapshot.problems.first)
-        #expect(!problem.refusesFile && problem.path == "defaultLayout")
-        #expect(try config.versions().first?.files == ["settings.json"], "the file was applied, so it is recorded")
     }
 
     @Test func unknownExperimentsAreRefused() throws {

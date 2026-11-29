@@ -13,8 +13,6 @@ public struct ConfigurationSettings: Codable, Sendable, Hashable {
     public var formatVersion: Int
     /// Light, dark, or whatever the system uses.
     public var appearance: Appearance
-    /// The layout marked Default in Settings, Layouts.
-    public var defaultLayout: String
     /// Whether a release build checks for, downloads and installs updates without asking.
     /// A build with no update feed ignores it.
     public var updatesAutomatically: Bool
@@ -32,13 +30,11 @@ public struct ConfigurationSettings: Codable, Sendable, Hashable {
     public static let syncIntervalRange = 60...3600
 
     public init(formatVersion: Int = currentFormatVersion, appearance: Appearance = .system,
-                defaultLayout: String = LayoutLibrary.fallbackID,
                 updatesAutomatically: Bool = true, experiments: [String: Bool] = [:],
                 pullRequestSource: PullRequestSource = .mock, syncIntervalSeconds: Int = 300,
                 watchedRepositories: [String] = []) {
         self.formatVersion = formatVersion
         self.appearance = appearance
-        self.defaultLayout = defaultLayout
         self.updatesAutomatically = updatesAutomatically
         self.experiments = experiments
         self.pullRequestSource = pullRequestSource
@@ -55,17 +51,18 @@ public struct ConfigurationSettings: Codable, Sendable, Hashable {
     public static let defaults = ConfigurationSettings()
 
     /// The keys a settings file may hold, for the unknown-key check and `config set`.
-    public static let keys = ["formatVersion", "appearance", "defaultLayout", "updatesAutomatically", "experiments",
+    public static let keys = ["formatVersion", "appearance", "updatesAutomatically", "experiments",
                               "pullRequestSource", "syncIntervalSeconds", "watchedRepositories"]
 
     /// Keys of settings that have gone. A file written while one was a setting may still hold
     /// it, so it is read without a problem and ignored: the next write leaves it out.
     /// `hidesBotEventsInActivity` folded bot events in the page's Activity block, which went
-    /// with the old window on 2026-11-29.
-    public static let retiredKeys: Set<String> = ["hidesBotEventsInActivity"]
+    /// with the old window on 2026-11-29. `defaultLayout` named the layout a page was drawn
+    /// from; the page went with the old window, and Settings, Layouts after it.
+    public static let retiredKeys: Set<String> = ["hidesBotEventsInActivity", "defaultLayout"]
 
     enum CodingKeys: String, CodingKey {
-        case formatVersion, appearance, defaultLayout, updatesAutomatically, experiments
+        case formatVersion, appearance, updatesAutomatically, experiments
         case pullRequestSource, syncIntervalSeconds, watchedRepositories
     }
 
@@ -74,7 +71,6 @@ public struct ConfigurationSettings: Codable, Sendable, Hashable {
         let defaults = Self.defaults
         formatVersion = try container.decode(Int.self, forKey: .formatVersion)
         appearance = try container.decodeIfPresent(Appearance.self, forKey: .appearance) ?? defaults.appearance
-        defaultLayout = try container.decodeIfPresent(String.self, forKey: .defaultLayout) ?? defaults.defaultLayout
         updatesAutomatically = try container.decodeIfPresent(Bool.self, forKey: .updatesAutomatically)
             ?? defaults.updatesAutomatically
         experiments = try container.decodeIfPresent([String: Bool].self, forKey: .experiments) ?? defaults.experiments
@@ -110,9 +106,6 @@ public struct ConfigurationSettings: Codable, Sendable, Hashable {
         guard settings.formatVersion == currentFormatVersion else {
             throw LayoutFileError(fileName: fileName, path: "formatVersion",
                                   problem: "format version \(settings.formatVersion) is not one this app reads. It reads version \(currentFormatVersion).")
-        }
-        if settings.defaultLayout.trimmingCharacters(in: .whitespaces).isEmpty {
-            throw LayoutFileError(fileName: fileName, path: "defaultLayout", problem: "the default layout is empty")
         }
         if !syncIntervalRange.contains(settings.syncIntervalSeconds) {
             throw LayoutFileError(fileName: fileName, path: "syncIntervalSeconds",

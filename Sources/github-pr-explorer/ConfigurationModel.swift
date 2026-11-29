@@ -135,11 +135,6 @@ final class ConfigurationModel {
         change { try store.set(key: "appearance", value: appearance.rawValue, author: .settingsWindow) }
     }
 
-    func setDefaultLayout(_ id: String) {
-        guard id != snapshot.settings.defaultLayout else { return }
-        change { try store.set(key: "defaultLayout", value: id, author: .settingsWindow) }
-    }
-
     func setUpdatesAutomatically(_ on: Bool) {
         guard on != snapshot.settings.updatesAutomatically else { return }
         change { try store.set(key: "updatesAutomatically", value: String(on), author: .settingsWindow) }
@@ -170,25 +165,6 @@ final class ConfigurationModel {
 
     func removeShorthand(_ kind: ShorthandKind, for target: String, author: ChangeAuthor = .settingsWindow) {
         change { try store.removeShorthand(kind, for: target, author: author) }
-    }
-
-    func duplicate(_ id: String) {
-        change { try store.duplicateLayout(id: id, author: .settingsWindow) }
-    }
-
-    func renameLayout(_ id: String, to name: String) {
-        change { try store.renameLayout(id: id, to: name, author: .settingsWindow) }
-    }
-
-    func deleteLayout(_ id: String) {
-        change { try store.deleteLayout(id: id, author: .settingsWindow) }
-    }
-
-    /// What Restore Default Layouts would do, for the question it asks first.
-    var defaultLayoutsRestorePlan: DefaultLayoutsRestore { store.defaultLayoutsRestorePlan() }
-
-    func restoreDefaultLayouts() {
-        change { try store.restoreDefaultLayouts(author: .settingsWindow) }
     }
 
     func restore(_ version: ConfigurationVersion, file: String? = nil) {

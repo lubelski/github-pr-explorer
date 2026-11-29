@@ -15,8 +15,6 @@ enum ConfigurationReadme {
         - `settings.json`: the general settings.
           - `formatVersion`: always `1`. Required.
           - `appearance`: `"system"`, `"light"` or `"dark"`.
-          - `defaultLayout`: the id of the layout marked Default in Settings, Layouts, such as
-            `"decision-first"` or `"tabbed"`.
           - `updatesAutomatically`: `true` for a release build to check for, download and install
             updates on its own. `false` to check only with Check for Updates.
           - `experiments`: features being tried, by name, such as `{"someExperiment": true}`.
@@ -28,8 +26,8 @@ enum ConfigurationReadme {
           - `watchedRepositories`: repositories, as `"owner/name"`, whose every open pull
             request is fetched, besides the ones that involve you.
           A key left out takes its default. A key the app does not know makes the file invalid.
-          `hidesBotEventsInActivity` is no longer a setting: a file that still has it loads,
-          and the key is ignored.
+          `hidesBotEventsInActivity` and `defaultLayout` are no longer settings: a file that
+          still has either loads, and the key is ignored.
         - `shorthands.json`: short names drawn in place of repositories, people and
           organizations, so lists are quicker to scan. `formatVersion` (`1`) and `shorthands`,
           a list such as `{"kind": "repository", "for": "acme/web", "shorthand": "Web"}`,
@@ -60,22 +58,10 @@ enum ConfigurationReadme {
           is synced: `watchedRepositories` does. A star on a saved filter that is gone is kept.
           Missing means none. `github-pr-explorer-ctl stars`, its MCP tools, the star on a row
           of Saved Filters or Repositories, and Settings, Saved Filters write it.
-        - `layouts/<id>.json`: the layouts, one per file, named after the layout's id.
-          A layout has `formatVersion` (`1`), `id` (lowercase letters, digits and hyphens),
-          `name`, and `tabs`. A tab has `name` and `columns`. A column has `width` (a number
-          above zero, relative to the other columns) and `blocks`. A block has `kind`
-          (`description`, `checks`, `reviewers`, `ownersTouched`, `files`, `threads`, `activity`,
-          `commits`, `labelsAndMetadata`, `titleAndStatus`, `actions`) and `size` (`small` or
-          `large`). `titleAndStatus` and `actions` are the page's header: a layout that places
-          neither has the header fixed above its tabs, and one that places either has the
-          header only where it puts them.
-          The folder starts with the layouts that ship with the app, `decision-first` and
-          `tabbed`. They are ordinary layouts: change, rename or delete them as you like.
-          `layouts/.default-layouts-written` records that they were written, so one you delete
-          stays deleted. Restore Default Layouts in Settings, Layouts, or
-          `github-pr-explorer-ctl layouts restore-defaults`, adds them back without
-          overwriting anything: a changed one is kept under a new id and name. To start a new
-          layout from one, run `github-pr-explorer-ctl layouts duplicate tabbed my-layout`.
+
+        A folder made by an earlier version may also hold `layouts/`, with layout files that
+        once drew the pull request page. The app no longer reads them, so they do nothing and
+        are never reported as a problem. Keep them or delete them as you like.
 
         The JSON Schemas for each are in the app's repository, under `schemas/`.
 

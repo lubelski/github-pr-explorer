@@ -32,15 +32,6 @@ cp "$BIN_DIR/github-pr-explorer" "$APP/Contents/MacOS/github-pr-explorer"
 ditto "$BIN_DIR/Sparkle.framework" "$APP/Contents/Frameworks/Sparkle.framework"
 install_name_tool -add_rpath @executable_path/../Frameworks "$APP/Contents/MacOS/github-pr-explorer"
 
-# The core library's resources: the built-in layout files. SwiftPM puts them in a bundle next
-# to the binary. Inside an app, its generated accessor looks in Contents/Resources first.
-RESOURCES_BUNDLE="github-pr-explorer_GitHubPRExplorerCore.bundle"
-if [[ ! -d "$BIN_DIR/$RESOURCES_BUNDLE" ]]; then
-  echo "error: $BIN_DIR/$RESOURCES_BUNDLE is missing, so the app would have no built-in layouts" >&2
-  exit 1
-fi
-ditto "$BIN_DIR/$RESOURCES_BUNDLE" "$APP/Contents/Resources/$RESOURCES_BUNDLE"
-
 # SwiftPM writes the deployment target into the binary's SDK field. macOS reads that field
 # to decide whether to run the app in a compatibility mode for older apps, so stamp the
 # SDK the app was really built with.

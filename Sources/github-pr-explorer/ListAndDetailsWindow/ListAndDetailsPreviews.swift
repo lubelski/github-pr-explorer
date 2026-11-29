@@ -65,7 +65,7 @@ enum ListAndDetailsPreviews {
             pullRequests[index] = pullRequest
         }
         let index = InMemoryPullRequestIndex(pullRequests: pullRequests, viewer: world.viewer)
-        let model = AppModel(index: index, now: world.now, library: .builtIn(), selection: pullRequest?.reference, build: .preview)
+        let model = AppModel(index: index, now: world.now, selection: pullRequest?.reference, build: .preview)
         let navigator = PaneStackNavigator(model: model)
         let chain = navigation?(model)
             ?? .opening(savedFilter: SavedFilter.everythingID, selection: pullRequest?.id, stars: model.stars)

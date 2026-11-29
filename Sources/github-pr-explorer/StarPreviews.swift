@@ -21,7 +21,7 @@ enum StarPreviews {
         let store = starStore()
         let configuration = SettingsPreviews.model(store)
         let world = MockWorld.standard
-        let app = AppModel(index: world.index, now: world.now, library: .builtIn(), selection: MockWorld.workedExample, build: .preview)
+        let app = AppModel(index: world.index, now: world.now, selection: MockWorld.workedExample, build: .preview)
         app.savedFilterStore = configuration
         app.starStore = configuration
         configuration.onApply = { [weak app] snapshot, previous in app?.apply(snapshot, previous: previous) }

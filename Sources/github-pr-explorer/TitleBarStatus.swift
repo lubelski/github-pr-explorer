@@ -3,8 +3,7 @@ import SwiftUI
 
 /// Quiet status at the right end of the title bar, right-aligned, in this order: in GitHub
 /// mode, the sync's state when it is syncing, has a problem, or no pull request is open; how
-/// fresh the selected pull request is; a warning when a layout file could not be read; the
-/// version and commit; an update indicator when an update waits; and the window's menu last,
+/// fresh the selected pull request is; the version and commit; an update indicator when an update waits; and the window's menu last,
 /// a cog that holds Sync Now, Settings and Check for Updates.
 ///
 /// It is hosted in the title bar by `standardTitleBar(leading:trailing:)`, outside the window's own
@@ -29,14 +28,6 @@ struct TitleBarStatus: View {
                 let freshness = Freshness(provenance: pr.provenance, now: model.now)
                 Text(freshness.summary)
                     .help(freshness.details.joined(separator: "\n"))
-                separator
-            }
-            if !model.library.problems.isEmpty {
-                let count = model.library.problems.count
-                Label(count == 1 ? "A layout file could not be read" : "\(count) layout files could not be read",
-                      systemImage: "exclamationmark.triangle")
-                    .foregroundStyle(.orange)
-                    .help(model.library.problems.map(\.description).joined(separator: "\n"))
                 separator
             }
             Text(model.build.summary)

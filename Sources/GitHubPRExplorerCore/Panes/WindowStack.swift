@@ -25,7 +25,7 @@ public enum WindowPane: Sendable, Hashable {
     /// the navigation list's Settings row.
     case settings
     /// One section of Settings, the pane over that list. The id is the section's name, such as
-    /// `general` or `layouts`; the app knows which names there are.
+    /// `general` or `history`; the app knows which names there are.
     case settingsSection(id: String)
 
     /// Reads a path entry, such as `filter:needs-my-review`. Nil for anything else, among them

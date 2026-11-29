@@ -8,7 +8,6 @@ import SwiftUI
 /// Experiments, with its view in `SettingsSectionView`.
 enum SettingsSection: String, CaseIterable, Identifiable {
     case general
-    case layouts
     case history
     case github
     case shorthands
@@ -21,7 +20,6 @@ enum SettingsSection: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .general: "General"
-        case .layouts: "Layouts"
         case .history: "History"
         case .github: "GitHub"
         case .shorthands: "Shorthands"
@@ -34,7 +32,6 @@ enum SettingsSection: String, CaseIterable, Identifiable {
     var symbolName: String {
         switch self {
         case .general: "gearshape"
-        case .layouts: "rectangle.split.3x1"
         case .history: "clock.arrow.circlepath"
         case .github: "arrow.triangle.pull"
         case .shorthands: "character.textbox"
@@ -71,7 +68,6 @@ struct SettingsSectionView: View {
     var body: some View {
         switch section {
         case .general: GeneralSettingsView(configuration: configuration, context: context)
-        case .layouts: LayoutsSettingsView(configuration: configuration)
         case .history: HistorySettingsView(configuration: configuration)
         case .github: GitHubSettingsView(configuration: configuration, sync: context.sync)
         case .shorthands: ShorthandsSettingsView(configuration: configuration,

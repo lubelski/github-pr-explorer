@@ -51,9 +51,10 @@ The owner's earlier words for this were "UI shouldn't change just because a pane
 **Hooked and unhooked.** How a pane is drawn says whether it lies on another. The owner, on 2026-11-28: "in the more unfurled version I'd like the pane to be fully pushed up and aligned to the top in a fairly classic configuration. it does not have a round rect upper left corner in this case. if space is limited or I drag a divider, then the pane will 'unhook' from that position and move down to let a little content peek over the top. it will also develop a round rect in that corner."
 
 - A pane is **hooked** when the pane under it shows whole. It sits flush at the top with square corners, beside its neighbor, as in a classic window of columns. Nothing is dimmed.
-- A pane is **unhooked** the moment it covers any part of the pane under it, by a drag or for lack of room. Four things change together, since they say one thing: it drops 10 points, its top leading corner rounds, it casts its shadow, and the pane under it dims.
+- A pane is **unhooked** the moment it covers any part of the pane under it, by a drag or for lack of room. Four things change together, since they say one thing: it drops one step, its top leading corner rounds, it casts its shadow, and the pane under it dims.
 - Dragged back to within a few points of flush, it snaps and hooks again.
-- The steps count only the overlaps. An unhooked pane sits 10 points below the pane it covers, and a hooked pane takes the height of the pane it is hooked to.
+- The steps count only the overlaps. An unhooked pane sits one step below the pane it covers, and a hooked pane takes the height of the pane it is hooked to.
+- A step is as tall as it takes to show most of the title of the pane under it. The owner, on 2026-11-28: "in the 'unhooked' mode, we should make the default height to be whatever reveals about 80% of the height of the title text." It was 10 points before, which showed a sliver of the bar and none of its title.
 - Nothing inside the pane moves when it hooks or unhooks. Only its frame changes.
 - The navigation list is the table the sheets lie on, and is never unhooked.
 
@@ -116,7 +117,7 @@ Every pane that slides has a title bar. The base does not, since it does not sli
 
 - **Muted.** It names the pane and stays out of the way of the content under it.
 - **Title at the leading end.** A covered pane shows its leading edge, so that is where its name goes.
-- **A very faint grab handle** at the leading end, before the title. It is the handle of the fourth and seventh principles: a drag that starts on it moves that sheet's leading edge, whether the sheet is on top or covered. It is always the same six dots. Leaving out the corner dot under a round corner was tried and the owner called it "too cute by half".
+- **A very faint grab handle** at the leading end, before the title, where sheets can lie on one another. Where they cannot, there is no handle and the title sits at the leading end by itself. The owner: "in non-experimental mode we can just get rid of the grab handle and let the title be left aligned." It is the handle of the fourth and seventh principles: a drag that starts on it moves that sheet's leading edge, whether the sheet is on top or covered. It is always the same six dots. Leaving out the corner dot under a round corner was tried and the owner called it "too cute by half".
 - **As wide as its sheet.** The bar is part of the sheet and ends where the sheet ends.
 - **Nothing in it closes the pane.** The owner first asked for "a subtle [x] for closing", then the same day: "I don't think we need the close [x] at all. but let's put a very faint grab handle visual there instead." A pane closes when its selection is released, by the first principle: a second click on the selected row, a click on empty space in its list, or Escape.
 
@@ -134,7 +135,7 @@ Starting values, not rules. Each one lives in one named place in the code.
 | Settings section width | 560 to 720 points |
 | Thread width | 420 points |
 | Diff width | at least 720 points of code, and no greatest |
-| Drop of an unhooked pane | 10 points |
+| Drop of an unhooked pane | whatever shows 80% of the height of the title text under it, about 18 points |
 | Snap back to hooked | within 8 points of flush |
 
 ## What these replaced

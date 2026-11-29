@@ -13,16 +13,18 @@ import SwiftUI
 ///
 /// - A covered pane is dimmed a little and shows less of itself (`WindowStackLayout`), and is
 ///   otherwise exactly as it was: same layout, scroll position and selection, and every part
-///   of it that shows takes clicks.
+///   of it that shows takes clicks. A pane that shows whole is not dimmed.
 /// - Going deeper or shallower slides a pane; selecting a sibling swaps it in place
 ///   (`StackMotion`).
-/// - One edge drives: the top pane's leading edge. Dragging it resizes a pane that fills and
-///   moves a pane with a width of its own, and the panes under it keep their proportions
+/// - Every view has a width range, and each pane is a sheet as wide as its view
+///   (`StackSheet`). A sheet beside the one under it is hooked: flush, square, no shadow. A
+///   sheet that covers part of the one under it is unhooked: 10 points lower, round at its top
+///   leading corner, with a shadow. Every sheet owns one hairline on its trailing edge.
+/// - One edge drives: the top pane's leading edge. Dragging it resizes the top pane within its
+///   range and then moves it, and the panes under it keep their proportions
 ///   (`WindowStackLayout.drive`). A top list's trailing edge sets its width.
-/// - Every pane above the navigation list has a title bar (`PaneTitleBar`) whose close mark
-///   releases the selection that opened it.
-/// - Beside a top pane with a width of its own is dead space: the window's background, with one
-///   quiet line while the top pane has nothing selected.
+/// - Every pane above the navigation list has a title bar (`PaneTitleBar`).
+/// - Beside the sheets is dead space: the window's background, with nothing drawn.
 struct PaneStackWindowView: View {
     @Bindable var model: AppModel
     @Bindable var navigator: PaneStackNavigator
@@ -139,16 +141,18 @@ struct PaneStackWindowView: View {
         let placement = navigator.geometry.place(kinds, windowWidth: size.width, mode: model.diffMode,
                                                  settled: navigator.settledGeometry)
         let tops = topEdges(placement, fileList: fileList)
+        let hooked = placement.hooked
+        let covered = placement.isCovered
+        let roundLeading = placement.roundedLeadingCorners
+        let roundTrailing = placement.roundedTrailingCorners
         let topDepth = levels.count - 1
         let current = navigator.stack
         let motion = WindowStackMotion.between(drawnStack, current)
         return ZStack(alignment: .topLeading) {
-            emptySpace(levels.last, kind: kinds.last, placement: placement, size: size)
             ForEach(levels) { level in
                 let depth = level.depth
                 let drawn = placement.drawnWidths[depth]
                 let height = max(0, size.height - tops[depth])
-                let kind = kinds[depth]
                 ZStack(alignment: .topLeading) {
                     VStack(spacing: 0) {
                         if depth > 0 {
@@ -168,13 +172,16 @@ struct PaneStackWindowView: View {
                 .frame(width: drawn, height: height, alignment: .topLeading)
                 .environment(\.paneStackActions, PaneStackActions(goBack: { navigator.release(at: depth - 1) }))
                 .environment(\.paneIsCovered, depth < topDepth)
-                // The title bar's close mark is the way back, so pane headers drop theirs.
+                // A pane closes when its selection is released, so pane headers drop their back buttons.
                 .environment(\.paneHeaderShowsBack, false)
-                .modifier(CoveredShade(isCovered: depth < topDepth))
-                .modifier(PaneCard(level: depth))
-                .overlay(alignment: .trailing) { if kind.isList { TrailingHairline() } }
+                // Only a pane that something lies on is in its shadow.
+                .modifier(CoveredShade(isCovered: covered[depth]))
+                .modifier(StackSheet(isLifted: depth > 0 && !hooked[depth], roundsLeading: roundLeading[depth],
+                                     roundsTrailing: roundTrailing[depth]))
                 .frame(width: drawn, height: height, alignment: .topLeading)
                 .offset(x: placement.leadingEdges[depth], y: tops[depth])
+                // Hooking and unhooking change only the frame, the corners and the shadow, together.
+                .animation(StackMotion.hookAnimation(reduceMotion: reduceMotion), value: hooked[depth])
                 .transition(StackMotion.slide(reduceMotion: reduceMotion, distance: size.width))
                 .zIndex(Double(depth))
             }
@@ -184,20 +191,6 @@ struct PaneStackWindowView: View {
         .frame(width: size.width, height: size.height, alignment: .topLeading)
         .clipped()
         .animation(StackMotion.animation(for: motion, reduceMotion: reduceMotion), value: current)
-    }
-
-    /// Beside a top list with nothing selected: one quiet line that says what would go there.
-    @ViewBuilder
-    private func emptySpace(_ top: Level?, kind: WindowStackLayout.Kind?, placement: WindowStackLayout.Placement,
-                            size: CGSize) -> some View {
-        let leading = placement.topTrailingEdge
-        // Dead space beside a top list: nothing but the quiet line, while nothing is selected.
-        if let top, kind?.isList == true, size.width - leading >= StackEmptySpace.leastWidth {
-            QuietEmptyState(text: StackEmptySpace.text(for: top.content, model: model))
-                .frame(width: size.width - leading, height: size.height)
-                .offset(x: leading)
-                .transition(.opacity)
-        }
     }
 
     // MARK: Title bars
@@ -303,15 +296,17 @@ struct PaneStackWindowView: View {
         }
     }
 
-    /// Where each pane's top edge sits. Every pane sits `drop` below the one under it, except
-    /// that a diff beside the file list starts below the page's title bar and fixed header,
-    /// which no pane covers, and a thread over it sits `drop` below that.
+    /// Where each pane's top edge sits: as the layout says, an unhooked pane `drop` below the
+    /// pane it covers and a hooked one level with it. A diff beside the file list starts below
+    /// the page's title bar and fixed header, which no pane covers, and a pane over it steps
+    /// from there in the same way.
     private func topEdges(_ placement: WindowStackLayout.Placement, fileList: Bool) -> [CGFloat] {
         var tops = placement.topEdges
-        guard fileList, model.layout.headerIsFixed, let page = navigator.pageDepth, page < tops.count else { return tops }
-        for depth in tops.indices where depth > page {
-            tops[depth] = tops[page] + PaneTitleBar<EmptyView, EmptyView>.height + navigator.pageHeaderHeight
-                + CGFloat(depth - page - 1) * WindowStackLayout.drop
+        guard fileList, model.layout.headerIsFixed, let page = navigator.pageDepth, page + 1 < tops.count else { return tops }
+        let hooked = placement.hooked
+        tops[page + 1] = tops[page] + PaneTitleBar<EmptyView, EmptyView>.height + navigator.pageHeaderHeight
+        for depth in tops.indices where depth > page + 1 {
+            tops[depth] = tops[depth - 1] + (hooked[depth] ? 0 : WindowStackLayout.drop)
         }
         return tops
     }
@@ -324,7 +319,7 @@ struct PaneStackWindowView: View {
                          tops: [CGFloat], size: CGSize) -> some View {
         let top = levels.count - 1
         return ZStack(alignment: .topLeading) {
-            if kinds[top].isList, placement.topTrailingEdge < size.width {
+            if kinds[top].isList, !WindowStackLayout.range(kinds[top]).isFixed, placement.topTrailingEdge < size.width {
                 let kind = kinds[top]
                 StackEdgeHandle(label: "\(StackEdgeHandle.name(kind)) width", value: placement.drawnWidths[top],
                                 set: { navigator.setWidth($0, for: kind) },
@@ -336,8 +331,7 @@ struct PaneStackWindowView: View {
             if top > 0 {
                 let kind = kinds[top]
                 StackDrivingEdge(
-                    label: kind.hasOwnWidth ? "Move the \(StackEdgeHandle.name(kind).lowercased())"
-                                            : "\(StackEdgeHandle.name(kind)) leading edge",
+                    label: "\(StackEdgeHandle.name(kind)) leading edge",
                     value: placement.leadingEdges[top],
                     drag: { translation in
                         navigator.driveEdge(kinds, placement: placement, windowWidth: size.width, by: translation)
@@ -396,6 +390,11 @@ enum StackMotion {
     /// With Reduce Motion, every change is this fade.
     static let fadeAnimation = Animation.easeInOut(duration: 0.2)
 
+    /// A pane hooking or unhooking: its drop, corners and shadow change together, briefly.
+    static func hookAnimation(reduceMotion: Bool) -> Animation {
+        reduceMotion ? fadeAnimation : .easeOut(duration: 0.16)
+    }
+
     static func animation(for motion: WindowStackMotion, reduceMotion: Bool) -> Animation? {
         switch motion {
         case .unchanged: nil
@@ -434,16 +433,65 @@ struct CoveredShade: ViewModifier {
     }
 }
 
-/// The line along a list's trailing edge, where the space beside it begins.
-struct TrailingHairline: View {
+/// A pane as a sheet of paper, as wide as its view (`planning/window-principles.md`, "Hooked
+/// and unhooked" and "Lines between panes"). The navigation list is one too, the table.
+///
+/// - Hooked, beside the sheet under it: square corners and no shadow.
+/// - Lifted (unhooked), lying on the sheet under it: a round top leading corner, a round top
+///   trailing corner when its trailing edge shows inside the window (`roundsTrailing`), and
+///   its shadow.
+/// - Every sheet owns one hairline, on its trailing edge, following the trailing corner, and
+///   none on its leading edge or its top. Two sheets side by side share the one line.
+struct StackSheet: ViewModifier {
+    static let cornerRadius: CGFloat = 12
+
+    let isLifted: Bool
+    let roundsLeading: Bool
+    let roundsTrailing: Bool
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.displayScale) private var displayScale
 
-    var body: some View {
-        Rectangle()
-            .fill(Color(nsColor: .separatorColor))
-            .frame(width: 1 / displayScale)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
+    func body(content: Content) -> some View {
+        let leading = roundsLeading ? Self.cornerRadius : 0
+        let trailing = roundsTrailing ? Self.cornerRadius : 0
+        let shape = UnevenRoundedRectangle(topLeadingRadius: leading, topTrailingRadius: trailing, style: .continuous)
+        content
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(Style.surface)
+            .clipShape(shape)
+            .overlay {
+                SheetTrailingEdge(radius: trailing, inset: 0.5 / displayScale)
+                    .stroke(Color(nsColor: .separatorColor), lineWidth: 1 / displayScale)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+            .shadow(color: .black.opacity(isLifted ? (colorScheme == .dark ? 0.4 : 0.12) : 0), radius: 10, x: -4, y: 0)
+    }
+}
+
+/// The hairline down a sheet's trailing edge, round at the top when its corner is.
+struct SheetTrailingEdge: Shape {
+    var radius: CGFloat
+    /// Half a pixel, so the line sits inside the sheet on its edge.
+    var inset: CGFloat
+
+    var animatableData: CGFloat {
+        get { radius }
+        set { radius = newValue }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        let x = rect.maxX - inset
+        path.move(to: CGPoint(x: x, y: rect.maxY))
+        if radius > 0.01 {
+            path.addLine(to: CGPoint(x: x, y: rect.minY + radius))
+            path.addArc(tangent1End: CGPoint(x: x, y: rect.minY + inset),
+                        tangent2End: CGPoint(x: x - radius, y: rect.minY + inset), radius: radius)
+        } else {
+            path.addLine(to: CGPoint(x: x, y: rect.minY))
+        }
+        return path
     }
 }
 
@@ -577,24 +625,6 @@ enum StackTitles {
     }
 }
 
-/// The quiet line beside a top list with nothing selected.
-@MainActor
-enum StackEmptySpace {
-    /// Narrower than this, the line is left out.
-    static let leastWidth: CGFloat = 160
-
-    static func text(for content: PaneStackWindowView.Level.Content, model: AppModel) -> String {
-        switch content {
-        case .navigation: "Choose a list"
-        case .pane(.collection(.savedFilters)): "Choose a saved filter"
-        case .pane(.collection(.repositories)): "Choose a repository"
-        case .pane(.collection(.people)): "Choose someone"
-        case .pane(.settings): "Choose a section"
-        default: "Choose a pull request"
-        }
-    }
-}
-
 /// A pull request's page in the stack: its header and its blocks. Its diff and thread are
 /// panes of the window's stack, over it.
 struct StackPullRequestPage: View {
@@ -611,7 +641,8 @@ struct StackPullRequestPage: View {
                 } else {
                     // A layout that places the header as blocks draws it among them.
                     if model.layout.headerIsFixed {
-                        PageHeader(model: model, pullRequest: pr)
+                        // The pane's title bar names the pull request, so the header does not again.
+                        PageHeader(model: model, pullRequest: pr, showsReference: false)
                             // A diff beside the file list starts below it.
                             .onGeometryChange(for: CGFloat.self, of: \.size.height) { navigator.pageHeaderHeight = $0 }
                     }

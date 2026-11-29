@@ -29,16 +29,12 @@ struct PaneTitleBar<Background: View, Trailing: View>: View {
     var drive: StackDrive?
     /// Releases the selection that opened the pane, for VoiceOver's Close action.
     let close: () -> Void
-    /// The pane draws a rounded top-leading corner, as every sliding pane does today. The grip
-    /// then leaves out its top-leading dot (`PaneTitleBarMetrics.gripFollowsRoundedCorner`).
-    var hasRoundedCorner = true
     @ViewBuilder let background: Background
     @ViewBuilder let trailing: Trailing
 
     var body: some View {
         HStack(spacing: 0) {
-            PaneGrip(drive: drive,
-                     leavesOutCornerDot: hasRoundedCorner && PaneTitleBarMetrics.gripFollowsRoundedCorner)
+            PaneGrip(drive: drive)
                 .padding(.leading, PaneTitleBarMetrics.gripLeading)
             Text(title)
                 .font(.system(size: PaneTitleBarMetrics.fontSize))
@@ -75,10 +71,6 @@ enum PaneTitleBarMetrics {
     static let titleGap: CGFloat = 2
     /// How strongly the grip is drawn: faint enough to read as texture until looked for.
     static let gripOpacity: Double = 0.28
-    /// Whether the grip of a pane with a rounded top-leading corner leaves out its top-leading
-    /// dot, so the dots echo the corner. The owner, 2026-11-28: "that might be too cute, but
-    /// maybe it works." False draws six dots everywhere.
-    static let gripFollowsRoundedCorner = true
 }
 
 /// What a drag on the driving edge does, for the grip that starts one.
@@ -88,16 +80,13 @@ struct StackDrive {
     let reset: () -> Void
 }
 
-/// A very faint grip: two columns of three dots. On the top pane it is a second place to grab
-/// the driving edge; on a covered pane it is only drawn. With `leavesOutCornerDot`, for a pane
-/// with a rounded top-leading corner, the top-leading dot is left out and the other five stay
-/// exactly where they are: the frame, and so the title after it, does not move.
+/// A very faint grip: two columns of three dots, always all six. On the top pane it is a second
+/// place to grab the driving edge; on a covered pane it is only drawn. Leaving out the corner
+/// dot under a round corner was tried, and the owner called it "too cute by half" (2026-11-28).
 struct PaneGrip: View {
     var drive: StackDrive?
-    var leavesOutCornerDot = false
 
     var body: some View {
-        let leavesOut = leavesOutCornerDot
         let dots = Canvas { context, size in
             let dot: CGFloat = 2, gap: CGFloat = 2
             let columns = 2, rows = 3
@@ -105,7 +94,7 @@ struct PaneGrip: View {
             let height = CGFloat(rows) * dot + CGFloat(rows - 1) * gap
             let origin = CGPoint(x: (size.width - width) / 2, y: (size.height - height) / 2)
             for column in 0..<columns {
-                for row in 0..<rows where !(leavesOut && column == 0 && row == 0) {
+                for row in 0..<rows {
                     let rect = CGRect(x: origin.x + CGFloat(column) * (dot + gap),
                                       y: origin.y + CGFloat(row) * (dot + gap), width: dot, height: dot)
                     context.fill(Path(ellipseIn: rect), with: .foreground)

@@ -48,7 +48,7 @@ extension ControlCommand {
                                                 Copy a layout to layouts/<new-id>.json.
           layouts delete <id>                   Delete a layout. History keeps it. When it was the
                                                 default, the first layout left becomes the default.
-          layouts set-default <id>              Pull request pages open with this layout.
+          layouts set-default <id>              Mark this layout as the default.
           layouts restore-defaults [--dry-run]  Add back the layouts that ship with the app,
                                                 decision-first and tabbed. Nothing is overwritten:
                                                 a changed one is kept under a new id and name.

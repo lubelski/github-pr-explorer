@@ -139,7 +139,7 @@ final class AppModel {
 
     // MARK: Where the index comes from
 
-    /// Shows the mock world, as the app did before there was a sync. A page opens only when
+    /// Shows the mock world, as the app did before there was a sync. A pull request shows only when
     /// one is chosen.
     func showMock() {
         replaceIndex(MockWorld.standard.index, now: MockWorld.now)

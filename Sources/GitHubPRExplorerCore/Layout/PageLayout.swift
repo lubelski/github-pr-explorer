@@ -4,8 +4,8 @@ import Foundation
 ///
 /// A layout is data, not code. It is stored as JSON with sorted keys, and the layouts that ship
 /// are JSON files read through the same decoding a person's own file goes through
-/// (`PageLayout.decode(_:fileName:)`). Edit Layout changes it through the pure operations in
-/// `LayoutEditing.swift`. Rules that pick a layout come later and build on this shape.
+/// (`PageLayout.decode(_:fileName:)`). The window that drew pages from layouts is gone;
+/// Settings, Layouts and `ctl layouts` still list and change the files.
 public struct PageLayout: Codable, Sendable, Hashable, Identifiable {
     /// The format this code reads and writes. A file with another version is refused, so an
     /// older app never half-reads a newer file.

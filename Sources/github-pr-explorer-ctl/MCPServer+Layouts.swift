@@ -29,7 +29,7 @@ extension MCPServer {
                  description: "Delete a layout. The configuration's history keeps it. When it was the default, the first layout left by name becomes the default.",
                  inputSchema: ["type": "object", "required": ["id"], "properties": ["id": id]], readOnly: false),
             Tool(name: "layout_set_default",
-                 description: "Make a layout the one every pull request page opens with.",
+                 description: "Make a layout the default one, marked Default in Settings, Layouts.",
                  inputSchema: ["type": "object", "required": ["id"], "properties": ["id": id]], readOnly: false),
             Tool(name: "layouts_restore_defaults",
                  description: "Add back the layouts that ship with the app. Nothing is overwritten: a missing one is added, an unchanged one is left alone, and a changed one is kept under a new id and name while the default is added under its own. One version in history.",

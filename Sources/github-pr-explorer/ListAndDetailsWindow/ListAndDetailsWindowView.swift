@@ -3,7 +3,7 @@ import SwiftUI
 
 // The main window: a navigation list, a list of pull requests and a details pane, with no diff
 // (Figma row D.7, first drawing). It began as the `listAndDetailsWindow` experiment, adopted on
-// 2026-11-29 in place of `MainWindowView`; see `planning/experiments/listAndDetailsWindow.md`.
+// 2026-11-29 in place of the window of stacked panes; see `planning/experiments/listAndDetailsWindow.md`.
 //
 // It draws the navigation list (`NavigationPane`), the lists of saved filters, repositories and
 // people (`CollectionPane`), Settings' panes (`SettingsListPane`, `SettingsSectionPane`), the

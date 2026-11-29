@@ -4,9 +4,9 @@
 # permission, so an agent can run it without asking the owner. See `PreviewRenderer`.
 #
 #   scripts/render-previews.sh                              every state, light and dark
-#   scripts/render-previews.sh page-4826-decision-first     only the states named
+#   scripts/render-previews.sh list-and-details-selected     only the states named
 #   scripts/render-previews.sh --list                       lists the states
-#   scripts/render-previews.sh --pr 3 page-4826-decision-first
+#   scripts/render-previews.sh --pr 3 list-and-details-selected
 #                                                           renders, then attaches the PNGs to
 #                                                           pull request 3 in a comment
 #

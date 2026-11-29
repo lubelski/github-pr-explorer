@@ -15,9 +15,8 @@ enum ConfigurationReadme {
         - `settings.json`: the general settings.
           - `formatVersion`: always `1`. Required.
           - `appearance`: `"system"`, `"light"` or `"dark"`.
-          - `defaultLayout`: the id of the layout pull request pages open with, such as
+          - `defaultLayout`: the id of the layout marked Default in Settings, Layouts, such as
             `"decision-first"` or `"tabbed"`.
-          - `hidesBotEventsInActivity`: `true` to start Activity with bot events folded into one row.
           - `updatesAutomatically`: `true` for a release build to check for, download and install
             updates on its own. `false` to check only with Check for Updates.
           - `experiments`: features being tried, by name, such as `{"someExperiment": true}`.
@@ -29,24 +28,22 @@ enum ConfigurationReadme {
           - `watchedRepositories`: repositories, as `"owner/name"`, whose every open pull
             request is fetched, besides the ones that involve you.
           A key left out takes its default. A key the app does not know makes the file invalid.
+          `hidesBotEventsInActivity` is no longer a setting: a file that still has it loads,
+          and the key is ignored.
         - `shorthands.json`: short names drawn in place of repositories, people and
           organizations, so lists are quicker to scan. `formatVersion` (`1`) and `shorthands`,
           a list such as `{"kind": "repository", "for": "acme/web", "shorthand": "Web"}`,
           `{"kind": "person", "for": "ada-park", "shorthand": "Ada"}` or
           `{"kind": "organization", "for": "acme", "shorthand": "Acme"}`. Display only: titles,
           comments, links and anything sent to GitHub are unchanged. Missing means none.
-          `github-pr-explorer-ctl shorthands set`, its MCP tools, Settings, Shorthands and Set
-          Shorthand on a row of the pull request list write it.
+          `github-pr-explorer-ctl shorthands set`, its MCP tools and Settings, Shorthands write
+          it.
         - `saved-filters.json`: the saved filters, in the order Saved Filters lists them. "Everything" is
           always first and is not among them. Each saved filter has `id` (lowercase letters,
-          digits and hyphens), `name`, `filter`, and optionally `groupBy` (one or two
-          groupings, outer first, such as `["organization", "repository"]`), `showsAsTab`
-          (kept from when the window had tabs; nothing reads it now), `starredOnTop` (`true` puts starred repositories,
-          or pull requests from them, first) and `groupOrder` (the order title rows were
-          dragged into, one list per kind of group, such as
-          `{"repository": ["acme/web", "acme/api"]}`). Everything's own `groupBy`,
-          `starredOnTop` and `groupOrder` go under `everything`, and nothing else about it can
-          be set. A filter is `sets` of `conditions`: a pull request
+          digits and hyphens), `name`, `filter`, and optionally `showsAsTab` (kept from when
+          the window had tabs; nothing reads it now). `groupBy`, `starredOnTop` and
+          `groupOrder` on a saved filter, and `everything`, are no longer read: a file that
+          still has them loads, and they are ignored. A filter is `sets` of `conditions`: a pull request
           matches when any set matches, and a set matches when all its conditions do. A
           condition is `field` (`status`, `organization`, `repository`, `author`,
           `reviewState`, `draft`, `repositoryStarred`), `operator` (`is` or `isNot`, default `is`) and `values`,
@@ -61,9 +58,9 @@ enum ConfigurationReadme {
           `{"kind": "savedFilter", "for": "needs-my-review"}` (`everything` for Everything).
           A star is the same everywhere in the app. Starring a repository does not change what
           is synced: `watchedRepositories` does. A star on a saved filter that is gone is kept.
-          Missing means none. `github-pr-explorer-ctl stars`, its MCP tools, the star on a title
-          row of the list and Settings, Saved Filters write it.
-        - `layouts/<id>.json`: the page layouts, one per file, named after the layout's id.
+          Missing means none. `github-pr-explorer-ctl stars`, its MCP tools, the star on a row
+          of Saved Filters or Repositories, and Settings, Saved Filters write it.
+        - `layouts/<id>.json`: the layouts, one per file, named after the layout's id.
           A layout has `formatVersion` (`1`), `id` (lowercase letters, digits and hyphens),
           `name`, and `tabs`. A tab has `name` and `columns`. A column has `width` (a number
           above zero, relative to the other columns) and `blocks`. A block has `kind`
@@ -71,9 +68,7 @@ enum ConfigurationReadme {
           `commits`, `labelsAndMetadata`, `titleAndStatus`, `actions`) and `size` (`small` or
           `large`). `titleAndStatus` and `actions` are the page's header: a layout that places
           neither has the header fixed above its tabs, and one that places either has the
-          header only where it puts them. Edit This Layout… in the app's View menu, or under
-          the cog, changes a layout by moving its blocks on a pull request's page, and writes
-          this same file when you save.
+          header only where it puts them.
           The folder starts with the layouts that ship with the app, `decision-first` and
           `tabbed`. They are ordinary layouts: change, rename or delete them as you like.
           `layouts/.default-layouts-written` records that they were written, so one you delete

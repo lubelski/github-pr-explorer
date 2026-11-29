@@ -17,7 +17,7 @@ The questions:
 ## What turns on
 
 - A pull request can be opened in its own window from the list: double-click, Return, and a menu command. Several can be open at once.
-- The window is an ordinary macOS window. Its title bar shows the pull request's title and number, with Comment and Approve.
+- The window is an ordinary macOS window. Its title bar shows the pull request's title and number, with Comment and Approve. They are disabled, as the main window's action buttons are, and their tooltip says this version reads pull requests and does not write to GitHub yet.
 - Left: the diff, two-up or inline, grouped by folder with tabs for kind of file, and a "Files" popover. Right: the whole description. Each side scrolls by itself, and nothing appears or hides on scroll.
 - The main window does not change.
 

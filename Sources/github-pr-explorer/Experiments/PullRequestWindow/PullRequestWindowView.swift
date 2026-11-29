@@ -48,13 +48,17 @@ struct PullRequestWindowView: View {
         .background(Style.surface)
         .environment(\.shorthands, model.shorthands)
         .pullRequestWindowTitleBar(title: PullRequestWindowTitle.text(for: pullRequest)) {
-            // What the main window's Comment and Approve do today, which is nothing yet. What the
-            // window does after Approve is not decided, so it stays open.
+            // Disabled, as the main window's action buttons are: the app reads pull requests and
+            // does not write to GitHub yet, so the tooltip says so. The title bar has no room for
+            // the main window's "Read-only for now" line. What the window does after Approve is
+            // not decided.
             HStack(spacing: 8) {
                 Button("Comment") {}
                 Button("Approve") {}.buttonStyle(.borderedProminent)
             }
             .controlSize(.small)
+            .disabled(true)
+            .help(ReadOnlyNote.help)
         }
         .task(id: pullRequest.files) { await diffs.load(pullRequest) }
     }

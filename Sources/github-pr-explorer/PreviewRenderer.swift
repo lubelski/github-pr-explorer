@@ -139,6 +139,8 @@ enum PreviewRenderer {
             + PaneStackPreviews.states()
             // The `pullRequestWindow` experiment's own window.
             + PullRequestWindowPreviews.states()
+            // The `listAndDetailsWindow` experiment's main window.
+            + ListAndDetailsPreviews.states()
     }
 
     // MARK: States

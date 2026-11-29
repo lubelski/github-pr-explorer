@@ -25,7 +25,7 @@ The questions:
 
 ## Seams
 
-Expected before the build. The build corrects this list in its own pull request.
+Corrected by the build.
 
 ```
 # The switch itself, and what lists every switch.
@@ -37,7 +37,6 @@ Sources/github-pr-explorer/GitHubPRExplorerApp.swift
 Sources/github-pr-explorer/PreviewRenderer.swift
 # Words about it.
 README.md
-planning/experiments/README.md
 ```
 
 With the switch off, the main window's root is the view it is today, built the same way. With it on, the root is the experiment's own view, and none of the old window's views are edited to serve it.
@@ -53,6 +52,20 @@ It calls two things it does not own, and edits neither:
 - **A line a person writes about the filter.** If saved filters have nowhere to keep such a line today, the header shows the filter's name, and the written line waits for the same reason.
 
 Both are the session's choices, 2026-11-29, to keep the first build inside the seams above.
+
+## What the build learned
+
+- The root seam is one `if` in `GitHubPRExplorerApp.mainWindow` and one choice of least width. With the switch off it builds `MainWindowView` with the same arguments, and every modifier after it is the one it had, in the same order.
+- The window moves through the default window's chain of selections, `PaneStackNavigator`, and draws it as three columns. So the navigation list, the lists of saved filters, repositories and people, Settings, and its sections are the default window's own views, called and not changed. Settings… and Command-comma work as they do now: Settings is a row of the navigation list, its sections take the middle column, and a section takes the details pane. What was open carries over between the two windows when the switch is turned. An overview the default window had open counts as nothing selected here.
+- A list chosen from Saved Filters, Repositories or People takes the middle column in place of that list, with a back button in its header, as the default window's flush columns do.
+- "Filter…" opens the default window's Filter popover on the list's saved filter. A repository's or a person's list has no Filter…, since the popover edits a saved filter. The default window's search does not narrow this list, since this window has no search field.
+- The index keeps no history of statuses, so the badge's time in status is worked out from the facts that make the status: the failed check's finish, the oldest pending review request, the latest approval, and so on. Merge conflicts, behind the base and checking for conflicts have no such fact, so they count from the last push, and the popover says so. Hovering the badge shows the status now, how long, and what it counts from, not a history.
+- The badge uses short names ("Ready", "Checks failed", "Waiting") so it fits beside a one-line title. The popover and the Status card use the full names.
+- The pill takes the fullest form that fits the column: lines in full, then numbers of a thousand or more in thousands ("+1.4k"), then each label cut to its first letter. In the renders the full form always fitted at 420 points; the shorter forms are not seen in them.
+- Images in the description are listed on the rail as small placeholders named by their alt text. A view never calls the network, so they show no picture yet. They are taken out of the description's text, which shows them on the rail instead.
+- Approve does what the main window's Approve does today, which is nothing: the app does not write to GitHub yet.
+- Kinds of file are the `pullRequestWindow` experiment's four: App, Tests, Docs and Other. The drawing's Snapshots, Generated and Config fall under Tests and Other.
+- The mock world has no pull request with a file of every kind, nor the worked example with a long description and images. The renders put those together in their own index, so the mock world and the default window's pinned renders do not change.
 
 ## How it is judged
 

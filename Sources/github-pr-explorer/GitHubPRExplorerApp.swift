@@ -58,10 +58,19 @@ struct GitHubPRExplorerApp: App {
 
     /// The one window, with the experiment off or on: flush columns, or sheets that lie on one
     /// another.
-    private var mainWindow: some View {
-        MainWindowView(model: model, navigator: navigator, updater: updater,
-                       settings: SettingsPaneContext(configuration: configuration, context: settingsContext))
+    @ViewBuilder private var mainWindow: some View {
+        if listAndDetailsIsOn {
+            // The `listAndDetailsWindow` experiment's own root, while its switch is on.
+            ListAndDetailsWindowView(model: model, navigator: navigator, updater: updater,
+                                     settings: SettingsPaneContext(configuration: configuration, context: settingsContext))
+        } else {
+            MainWindowView(model: model, navigator: navigator, updater: updater,
+                           settings: SettingsPaneContext(configuration: configuration, context: settingsContext))
+        }
     }
+
+    /// The `listAndDetailsWindow` experiment's switch.
+    private var listAndDetailsIsOn: Bool { configuration.snapshot.settings.isOn(.listAndDetailsWindow) }
 
     /// What Settings needs besides the configuration, in its panes.
     private var settingsContext: SettingsContext {
@@ -82,7 +91,9 @@ struct GitHubPRExplorerApp: App {
                     }
                 })
                 // No narrower than the columns shown need, with the flush columns.
-                .frame(minWidth: navigator.minimumWindowWidth, minHeight: 560)
+                .frame(minWidth: listAndDetailsIsOn
+                       ? ListAndDetailsWindowView.minimumWidth(showsNavigationList: navigator.showsNavigationList)
+                       : navigator.minimumWindowWidth, minHeight: 560)
                 // NSApp does not exist yet when the app is made, so the appearance is applied
                 // again once the window is up.
                 .onAppear { AppAppearance.apply(configuration.snapshot.settings.appearance) }

@@ -74,22 +74,32 @@ struct ListAndDetailsRail: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
-            HStack(spacing: 8) {
-                Spacer(minLength: 0)
-                if let opener {
-                    Button {
-                        opener.open(pullRequest.id)
-                    } label: {
-                        Label("Open in Window", systemImage: "arrow.up.forward.app")
+            VStack(alignment: .trailing, spacing: 6) {
+                HStack(spacing: 8) {
+                    Spacer(minLength: 0)
+                    if let opener {
+                        Button {
+                            opener.open(pullRequest.id)
+                        } label: {
+                            Label("Open in Window", systemImage: "arrow.up.forward.app")
+                        }
+                        .help("Open this pull request in a window of its own, with its diff")
                     }
-                    .help("Open this pull request in a window of its own, with its diff")
+                    // Disabled, as the main window's action buttons are: the app reads pull
+                    // requests and does not write to GitHub yet. The line below says so, and so
+                    // does the tooltip.
+                    Button("Approve") {}
+                        .buttonStyle(.borderedProminent)
+                        .disabled(true)
+                        .help(ReadOnlyNote.help)
                 }
-                // What the main window's Approve does today, which is nothing yet.
-                Button("Approve") {}
-                    .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+                Text(ReadOnlyNote.short)
+                    .font(Style.secondary)
+                    .foregroundStyle(.secondary)
                     .help(ReadOnlyNote.help)
             }
-            .controlSize(.small)
+            .frame(maxWidth: .infinity, alignment: .trailing)
             codeChange
             status
             if !images.isEmpty { imagesCard }

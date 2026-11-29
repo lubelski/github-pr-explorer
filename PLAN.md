@@ -2,7 +2,18 @@
 
 The current plan for github-pr-explorer. It changes as we learn. [VISION.md](VISION.md) holds what does not change, and [planning/decided.md](planning/decided.md) holds what is settled.
 
-Last updated 2026-11-28, when saved filters reached the window as tabs, the Filter popover and Settings, Saved Filters (MAC-113), after rows of the list got a right-click menu and organizations got shorthands (MAC-115) and a selected title row got a real overview (MAC-114).
+Last updated 2026-11-29, when the owner tried the one window built on 2026-11-28, found the default window worse for it, and chose to try a different shape as two experiments.
+
+## Now: two experiments, built so they cannot change the default
+
+The owner's use at work is two jobs: go down a narrowed list and approve the routine pull requests fast, and read one pull request closely. Rows D.1 to D.7 on page D of the Figma file work through one window that does both, and end at two kinds of window (row D.7).
+
+- **`pullRequestWindow`** comes first: a pull request opens in a macOS window of its own, diff on the left and description on the right.
+- **`listAndDetailsWindow`** follows: the main window becomes a navigation list, the list, and a details pane, and never shows a diff.
+
+Each has a record in [planning/experiments/](planning/experiments/README.md). The rules that keep an experiment from changing the default are in `AGENTS.md` under "Experiments". A path check script and reference renders of the default window are being added to hold them.
+
+The sections below describe the window as it stood on 2026-11-28 and are not yet rewritten for this.
 
 ## Where we are
 

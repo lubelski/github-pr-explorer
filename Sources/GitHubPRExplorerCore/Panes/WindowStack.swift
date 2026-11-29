@@ -1,8 +1,9 @@
 import CoreGraphics
 import Foundation
 
-// The window as one stack of panes, behind the `paneStackWindow` experiment (Figma row 21),
-// judged against `planning/window-principles.md`.
+// The window as one stack of panes (Figma row 21), judged against
+// `planning/window-principles.md`. The `paneStackWindow` experiment decides only how the stack
+// is laid out (`WindowStackRule`).
 //
 // The base is a navigation list: favorites on top, then the built-in collections. Selecting a
 // row slides its list in as a pane, selecting a row of that list slides the next one in, and a
@@ -36,7 +37,7 @@ public enum WindowPane: Sendable, Hashable {
     /// A title row's overview, opened by selecting the title row. The id is the row's
     /// `ListGroup.id`, such as `repository:acme/api`.
     case groupOverview(id: String)
-    /// Settings: the list of its sections, in the order the Settings window has them. Opened by
+    /// Settings: the list of its sections, in the order of `SettingsSection`. Opened by
     /// the navigation list's Settings row.
     case settings
     /// One section of Settings, the pane over that list. The id is the section's name, such as
@@ -89,6 +90,11 @@ public enum WindowPane: Sendable, Hashable {
         case .savedFilter, .repository, .author: true
         case .collection, .pullRequest, .listOverview, .groupOverview, .settings, .settingsSection: false
         }
+    }
+
+    /// True for a saved filter's list.
+    public var isSavedFilter: Bool {
+        if case .savedFilter = self { true } else { false }
     }
 
     /// True for a list of rows, which has a width of its own that the person sets.
@@ -181,8 +187,7 @@ public enum NavigationRow: Sendable, Hashable, Identifiable {
 /// The page's own panes, a file's diff and a thread, are the same kind of chain over the page,
 /// kept in `AppModel.panePath` because they belong to the open pull request.
 ///
-/// It is window state, remembered across launches in `UserDefaults` apart from the keys the
-/// window uses with the experiment off.
+/// It is window state, remembered across launches in `UserDefaults`.
 public struct WindowNavigation: Sendable, Hashable, Codable {
     /// The selections, oldest first: each one the pane it opens.
     public private(set) var entries: [String]

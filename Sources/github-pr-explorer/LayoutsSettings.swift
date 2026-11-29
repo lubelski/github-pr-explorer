@@ -22,13 +22,6 @@ struct LayoutsSettingsView: View {
         _selection = State(initialValue: selection)
     }
 
-    /// Opens Settings on this section, as Manage Layouts… under the cog does.
-    @MainActor
-    static func open(_ openSettings: () -> Void) {
-        UserDefaults.standard.set(SettingsSection.layouts.rawValue, forKey: SettingsRootView.selectedSectionKey)
-        openSettings()
-    }
-
     private var layouts: [LayoutEntry] { configuration.snapshot.layouts }
     private var selected: LayoutEntry? { layouts.first { $0.id == selection } }
     private var defaultID: String { configuration.snapshot.settings.defaultLayout }

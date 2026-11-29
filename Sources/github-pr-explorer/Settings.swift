@@ -2,10 +2,10 @@ import AppKit
 import GitHubPRExplorerCore
 import SwiftUI
 
-/// The sections of the Settings window, in sidebar order.
+/// The sections of Settings, in the order its list of sections shows them.
 ///
 /// Experiments is second to last and Debugging is always last. A new section goes above
-/// Experiments, with its view in `SettingsRootView.detail`.
+/// Experiments, with its view in `SettingsSectionView`.
 enum SettingsSection: String, CaseIterable, Identifiable {
     case general
     case layouts
@@ -45,8 +45,8 @@ enum SettingsSection: String, CaseIterable, Identifiable {
     }
 }
 
-/// What the Settings window needs besides the configuration: what Debugging reports, the
-/// updater for General's Updates group, and the sync for the GitHub section.
+/// What Settings needs besides the configuration: what Debugging reports, the updater for
+/// General's Updates group, and the sync for the GitHub section.
 struct SettingsContext {
     var build: BuildInfo
     var world: MockWorld
@@ -57,75 +57,12 @@ struct SettingsContext {
     var index: (@MainActor () -> any PullRequestIndex)?
     /// The main window's clock, for the counts Saved Filters shows. Without one, the mock world's.
     var now: (@MainActor () -> Date)?
+    /// The saved filter Saved Filters starts with selected, for a render, which cannot select
+    /// through the list itself.
+    var savedFilterSelection: String?
 }
 
-/// The Settings window's content: a fixed-width sidebar of sections, and the section beside it.
-/// The selected section is window state, not configuration, so it is kept in the preferences
-/// as the owner's other apps keep it.
-struct SettingsRootView: View {
-    static let sidebarWidth: CGFloat = 200
-    static let size = CGSize(width: 900, height: 620)
-    static let minimumSize = CGSize(width: 760, height: 480)
-    static let selectedSectionKey = "SettingsSelectedSection"
-
-    let configuration: ConfigurationModel
-    let context: SettingsContext
-    @AppStorage(Self.selectedSectionKey) private var storedSection: SettingsSection = .general
-    /// Set by a render, which never reads or writes the preferences.
-    var renderedSection: SettingsSection?
-    @Environment(\.isRenderingPreview) private var rendering
-
-    private var section: SettingsSection { renderedSection ?? storedSection }
-
-    var body: some View {
-        // A plain row rather than a split view, so the sidebar keeps its width: it cannot be
-        // dragged or collapsed, and there is no sidebar button.
-        HStack(spacing: 0) {
-            List(selection: Binding<SettingsSection?>(
-                get: { rendering ? nil : section },
-                set: { if let new = $0 { storedSection = new } }
-            )) {
-                ForEach(SettingsSection.allCases) { item in
-                    // The sidebar draws the selected row's title heavier, which widens it. A
-                    // weight on the title's own Text keeps one weight across hover and selection.
-                    Label {
-                        Text(item.title).fontWeight(.regular)
-                    } icon: {
-                        Image(systemName: item.symbolName)
-                    }
-                    .tag(item)
-                    // Offscreen, a list's selection does not draw, so a render draws it.
-                    .listRowBackground(rendering && section == item
-                        ? RoundedRectangle(cornerRadius: 8)
-                            .fill(Color(nsColor: .unemphasizedSelectedContentBackgroundColor))
-                            .padding(.horizontal, 10)
-                        : nil)
-                }
-            }
-            .listStyle(.sidebar)
-            .frame(width: Self.sidebarWidth)
-            Divider()
-            detail
-                .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
-        }
-        .frame(minWidth: Self.minimumSize.width, idealWidth: Self.size.width, maxWidth: .infinity,
-               minHeight: Self.minimumSize.height, idealHeight: Self.size.height, maxHeight: .infinity)
-        .standardTitleBar()
-        // An edit on disk is normally seen by the folder watcher. Coming forward reads the
-        // folder again too, in case one was missed.
-        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in
-            if !rendering { configuration.reloadFromDisk() }
-        }
-    }
-
-    private var detail: some View {
-        SettingsSectionView(section: section, configuration: configuration, context: context)
-    }
-}
-
-/// One section of Settings: what the Settings window shows beside its sidebar, and, with the
-/// `paneStackWindow` experiment on, what a section's pane in the main window shows. One view,
-/// so the two never differ.
+/// One section of Settings, as its pane in the main window shows it.
 struct SettingsSectionView: View {
     let section: SettingsSection
     let configuration: ConfigurationModel
@@ -140,16 +77,15 @@ struct SettingsSectionView: View {
         case .shorthands: ShorthandsSettingsView(configuration: configuration,
                                                  candidates: ShorthandCandidates(index: context.index?() ?? context.world.index))
         case .savedFilters: SavedFiltersSettingsView(configuration: configuration, index: context.index?() ?? context.world.index,
-                                                     now: context.now?() ?? MockWorld.now)
+                                                     now: context.now?() ?? MockWorld.now, selection: context.savedFilterSelection)
         case .experiments: ExperimentsSettingsView(configuration: configuration)
         case .debugging: DebuggingSettingsView(configuration: configuration, context: context)
         }
     }
 }
 
-/// Opens Settings on a section, or on its list of sections when nil. Set in the main window's
-/// environment while the `paneStackWindow` experiment is on, where Settings is a pane of the
-/// window. Unset, the places that open Settings open the Settings window, as they always have.
+/// Opens Settings on a section, or on its list of sections when nil. Settings is panes of the
+/// main window, which sets this in its environment.
 struct OpenSettingsSectionAction {
     let open: @MainActor (SettingsSection?) -> Void
 
@@ -197,9 +133,9 @@ struct GeneralSettingsView: View {
                 } label: {
                     Text("Default layout")
                     Text("Every pull request page opens with it. The Layout menu under the cog in the title bar changes only the window you are in.")
-                    // Only with the pane stack experiment on and the default still Decision first.
+                    // Only with lifting on and the default still Decision first.
                     if configuration.snapshot.pageDefaultLayout.id != configuration.snapshot.defaultLayout.id {
-                        Text("While the experiment Panes over a navigation list is on, pages open with \(configuration.snapshot.pageDefaultLayout.name) instead, so the diff can use its Files tab as navigation. Choose another layout here to use that one.")
+                        Text("While the experiment \(Experiment.paneStackWindow.title) is on, pages open with \(configuration.snapshot.pageDefaultLayout.name) instead, so the diff can use its Files tab as navigation. Choose another layout here to use that one.")
                     }
                 }
                 Toggle(isOn: Binding(get: { settings.hidesBotEventsInActivity }, set: { configuration.setHidesBotEvents($0) })) {

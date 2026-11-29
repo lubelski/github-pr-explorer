@@ -87,60 +87,15 @@ public enum DiffMode: String, Codable, Sendable, Hashable, CaseIterable {
     }
 }
 
-/// How wide the parts of the diff stack are: the page's strip, the diff's strip under a thread,
-/// and whether the diff's file tree is full or a narrow rail.
-///
-/// The rule, in order:
-///
-/// 1. The page's strip is 300 points, so the page stays readable beside the diff.
-/// 2. It narrows to a 24-point sliver when the diff needs the room: in side by side mode, with
-///    a thread open over the diff, or when a full strip and a full tree would leave the diff
-///    less than 720 points.
-/// 3. Then the file tree narrows to a rail, in side by side mode or when the full tree would
-///    still leave the diff less than 720 points.
-/// 4. A thread pane is 420 points. The diff's strip is what is left of the diff beside it.
-/// 5. Whatever these ask, `PaneStackLayout` has the last word, so the top pane keeps at least
-///    its minimum in a very narrow window.
-///
-/// The page gives way before the tree, as the oldest strip gives way first in the stack.
+/// The diff's numbers: how much of the page shows beside it, its file tree and its rail, the
+/// least room for its code, and a thread's width. The window's rule places them
+/// (`WindowStackLayout`, `WindowModalLayout`).
 public enum DiffPaneLayout {
     public static let pageStripWidth: CGFloat = 300
-    public static let sliverWidth: CGFloat = PaneStackLayout.collapsedWidth
     public static let minimumDiffWidth: CGFloat = 720
     public static let treeWidth: CGFloat = 220
     public static let railWidth: CGFloat = 40
     public static let threadPaneWidth: CGFloat = 420
-
-    public struct Widths: Sendable, Equatable {
-        /// Each covered pane's strip, oldest (the page's) first. Empty at the base.
-        public var strips: [CGFloat]
-        /// The diff pane's file tree is a rail of marks instead of names.
-        public var treeIsRail: Bool
-
-        public init(strips: [CGFloat], treeIsRail: Bool) {
-            self.strips = strips
-            self.treeIsRail = treeIsRail
-        }
-    }
-
-    /// The widths for a stack `depth` panes deep (1 is the diff, 2 a thread over it), in a pane
-    /// area `available` points wide.
-    public static func widths(available: CGFloat, mode: DiffMode, depth: Int) -> Widths {
-        guard depth >= 1 else { return Widths(strips: [], treeIsRail: false) }
-        let wantsSliver = mode == .sideBySide || depth >= 2
-            || available - pageStripWidth - treeWidth < minimumDiffWidth
-        let page = wantsSliver ? sliverWidth : pageStripWidth
-        let diffPaneWidth = available - page
-        let treeIsRail = mode == .sideBySide || diffPaneWidth - treeWidth < minimumDiffWidth
-
-        var preferred = [page]
-        if depth >= 2 {
-            preferred.append(max(0, diffPaneWidth - threadPaneWidth))
-            // Deeper panes, if any are ever added, keep a sliver of each pane under them.
-            preferred.append(contentsOf: Array(repeating: sliverWidth, count: max(0, depth - 2)))
-        }
-        return Widths(strips: PaneStackLayout.stripWidths(preferred: preferred, available: available), treeIsRail: treeIsRail)
-    }
 }
 
 extension FileGroups {

@@ -754,6 +754,6 @@ struct DimmedWhileEditingLayout: ViewModifier {
 
 extension EnvironmentValues {
     /// Starts Edit Layout in the main window on the layout with this id. Set by the app on the
-    /// Settings window, for Settings, Layouts' Edit on a Pull Request…. Nil in renders.
+    /// Settings section, for Settings, Layouts' Edit on a Pull Request…. Nil in renders.
     @Entry var editLayoutOnPage: ((String) -> Void)?
 }

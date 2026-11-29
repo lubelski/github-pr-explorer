@@ -251,8 +251,6 @@ import Testing
         // What shows of the title above the pane over it, as a share of its line.
         let shown = (drop - Layout.titleTopInset) / Layout.titleLineHeight
         #expect(shown > 0.78 && shown < 0.82)
-        // The bar of the experiment-off diff stack keeps its own 10.
-        #expect(PaneStackLayout.drop == 10)
     }
 
     // MARK: Every sheet's own edge: the top pane

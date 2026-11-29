@@ -2,7 +2,7 @@ import Foundation
 import GitHubPRExplorerCore
 
 /// `config` and `layouts`: read and change the configuration folder, the same files the app's
-/// Settings window writes. Every change is recorded in the folder's history as made by "ctl".
+/// app's Settings writes. Every change is recorded in the folder's history as made by "ctl".
 extension ControlCommand {
     static let configHelp = """
         \(name) config <command> [--config <folder>]

@@ -13,58 +13,23 @@ protocol SavedFilterStore: AnyObject {
     @discardableResult func removeSavedFilter(id: String) -> Bool
 }
 
-/// The list's tabs: Everything and the saved filters, a filter applied on a tab and not saved,
-/// and the changes the window makes to saved filters.
+/// The saved filter a list shows, a filter applied on it and not saved, and the changes the
+/// window makes to saved filters.
 extension AppModel {
     /// The saved filter chosen, or Everything when its id is gone.
     var selectedFilter: SavedFilter {
         savedFilters.first { $0.id == selectedFilterID } ?? .everything
     }
 
-    /// The tabs in order: Everything, the saved filters shown as tabs, and last a saved filter
-    /// chosen from the » menu while it is chosen.
-    var tabFilters: [SavedFilter] {
-        var tabs = savedFilters.filter { $0.isEverything || $0.showsAsTab }
-        if let temporaryFilterID, let temporary = savedFilters.first(where: { $0.id == temporaryFilterID }),
-           !tabs.contains(where: { $0.id == temporary.id }) {
-            tabs.append(temporary)
-        }
-        return tabs
-    }
-
-    /// True when the tab is the » menu's saved filter, shown for as long as it is chosen.
-    func isTemporaryTab(_ id: String) -> Bool {
-        id == temporaryFilterID && savedFilters.first { $0.id == id }?.showsAsTab == false
-    }
-
-    /// The saved filters that are not tabs, for the » menu. The tabs that do not fit are added
-    /// to it by the tab bar.
-    var hiddenFilters: [SavedFilter] {
-        savedFilters.filter { !$0.isEverything && !$0.showsAsTab && $0.id != temporaryFilterID }
-    }
-
-    /// The filter the list shows: the one applied on the tab, or else the tab's own.
+    /// The filter the list shows: the one applied on it, or else its saved filter's own.
     var currentFilter: PullRequestFilter {
         appliedFilter ?? selectedFilter.filter
     }
 
-    /// True when a filter is applied on the chosen tab that its saved filter does not have, so
-    /// the tab shows a dot and the line under the tabs offers Save and Clear.
+    /// True when a filter is applied on the list that its saved filter does not have, so the
+    /// list's title bar shows a dot and the line under its search offers Save and Clear.
     var hasUnsavedFilter: Bool {
         appliedFilter.map { $0 != selectedFilter.filter } ?? false
-    }
-
-    /// How many open pull requests each tab holds within the search. The chosen tab counts
-    /// what the list shows, a filter applied on it included.
-    var countsByFilter: [String: Int] {
-        let found = searchedOpen
-        let context = filterContext
-        var counts: [String: Int] = [:]
-        for saved in savedFilters {
-            let filter = saved.id == selectedFilterID ? currentFilter : saved.filter
-            counts[saved.id] = filter.matchesEverything ? found.count : found.count { filter.matches($0, context: context) }
-        }
-        return counts
     }
 
     /// The open pull requests in the index, which a filter's count is out of.
@@ -90,21 +55,16 @@ extension AppModel {
 
     // MARK: Choosing
 
-    /// Chooses a saved filter. One that is not a tab shows as a temporary last tab.
+    /// Chooses the saved filter the list shows.
     func chooseFilter(_ id: String) {
-        if let saved = savedFilters.first(where: { $0.id == id }), !saved.isEverything, !saved.showsAsTab {
-            temporaryFilterID = id
-        }
         selectedFilterID = id
     }
 
-    /// Called when the chosen tab changes: a filter applied on the old tab is dropped, the
-    /// temporary tab goes when another is chosen, and a saved filter with a grouping groups
-    /// the list by it.
+    /// Called when the list's saved filter changes: a filter applied on the old one is dropped,
+    /// and a saved filter with a grouping groups the list by it.
     func didChooseFilter(from old: String) {
         appliedFilter = nil
         showsFilterPopover = false
-        if temporaryFilterID != selectedFilterID { temporaryFilterID = nil }
         if let grouping = selectedFilter.grouping { listGrouping = grouping }
     }
 
@@ -121,9 +81,6 @@ extension AppModel {
             // The chosen filter's grouping was changed, such as in its popover: the list follows.
             listGrouping = grouping
         }
-        if let temporaryFilterID, !filters.contains(where: { $0.id == temporaryFilterID }) {
-            self.temporaryFilterID = nil
-        }
         if let editingFilterID, !filters.contains(where: { $0.id == editingFilterID }) {
             self.editingFilterID = nil
         }
@@ -137,7 +94,7 @@ extension AppModel {
         appliedFilter = filter == selectedFilter.filter ? nil : filter
     }
 
-    /// Clear on the line under the tabs: back to the tab's own filter.
+    /// Clear on the line under the search: back to the saved filter's own.
     func clearAppliedFilter() {
         appliedFilter = nil
     }
@@ -147,8 +104,9 @@ extension AppModel {
     /// Whether the window can change saved filters at all.
     var canChangeSavedFilters: Bool { savedFilterStore != nil }
 
-    /// Saves a filter as a new saved filter, last among the tabs, and chooses it. With
-    /// `keepsGrouping`, the list's grouping goes with it.
+    /// Saves a filter as a new saved filter, last among them, and chooses it, so the window
+    /// opens its list in place of the one it was made on. With `keepsGrouping`, the list's
+    /// grouping goes with it.
     @discardableResult
     func saveNewFilter(_ filter: PullRequestFilter, name: String, keepsGrouping: Bool) -> Bool {
         guard let savedFilterStore else { return false }
@@ -162,7 +120,7 @@ extension AppModel {
         return true
     }
 
-    /// Update on a tab that is a saved filter: the filter applied on it becomes its own.
+    /// Update on a saved filter's list: the filter applied on it becomes its own.
     @discardableResult
     func updateSelectedFilter(with filter: PullRequestFilter, keepsGrouping: Bool) -> Bool {
         let saved = selectedFilter
@@ -173,19 +131,17 @@ extension AppModel {
         return true
     }
 
-    /// Save in a saved filter's popover.
+    /// Save in a saved filter's popover. `showsAsTab` in the file is left as it is: the window
+    /// has no tabs, and nothing in it reads that key now.
     @discardableResult
-    func saveEdits(to id: String, name: String, filter: PullRequestFilter, groupBy: [String], showsAsTab: Bool) -> Bool {
+    func saveEdits(to id: String, name: String, filter: PullRequestFilter, groupBy: [String]) -> Bool {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, let savedFilterStore else { return false }
         let done = savedFilterStore.changeSavedFilter(id: id) { saved in
             saved.name = trimmed
             saved.filter = filter
             saved.groupBy = groupBy
-            saved.showsAsTab = showsAsTab
         }
-        // A filter taken off the tab bar while chosen stays on screen as the temporary tab.
-        if done, !showsAsTab, selectedFilterID == id { temporaryFilterID = id }
         return done
     }
 
@@ -196,7 +152,7 @@ extension AppModel {
         return savedFilterStore.changeSavedFilter(id: id) { $0.name = trimmed }
     }
 
-    /// A copy just after the original, named "… copy", shown as a tab, and chosen.
+    /// A copy just after the original, named "… copy", and chosen.
     func duplicateFilter(_ id: String) {
         guard let savedFilterStore, let original = savedFilters.first(where: { $0.id == id }), !original.isEverything,
               let position = savedFilters.firstIndex(where: { $0.id == id }) else { return }
@@ -204,7 +160,6 @@ extension AppModel {
         var copy = original
         copy.id = SavedFilter.id(forName: name, taken: savedFilters.map(\.id))
         copy.name = name
-        copy.showsAsTab = true
         // `position` counts Everything, so it is the 1-based place just after the original.
         if savedFilterStore.addSavedFilter(copy, at: position + 1) { selectedFilterID = copy.id }
     }
@@ -217,19 +172,6 @@ extension AppModel {
             number += 1
         }
         return candidate
-    }
-
-    /// Remove from Tab Bar: the filter stays, in the » menu and Settings.
-    func removeFromTabBar(_ id: String) {
-        guard let savedFilterStore else { return }
-        if savedFilterStore.changeSavedFilter(id: id, { $0.showsAsTab = false }), selectedFilterID == id {
-            temporaryFilterID = id
-        }
-    }
-
-    /// Shows a saved filter as a tab again, last among the tabs.
-    func showInTabBar(_ id: String) {
-        savedFilterStore?.changeSavedFilter(id: id) { $0.showsAsTab = true }
     }
 
     /// Deletes a saved filter. It stays in History and can be restored from there.

@@ -7,19 +7,18 @@ import SwiftUI
 /// version and commit; an update indicator when an update waits; and the window's menu last,
 /// a cog that holds the layouts, Sync Now, Settings and Check for Updates.
 ///
-/// It is hosted in the title bar by `standardTitleBar(trailing:)`, outside the window's own
+/// It is hosted in the title bar by `standardTitleBar(leading:trailing:)`, outside the window's own
 /// SwiftUI tree, so it gets nothing from the window's environment. What it needs is passed in.
 struct TitleBarStatus: View {
     @Bindable var model: AppModel
     var updater: AppUpdater
     /// A narrow window: the update indicator shows its symbol only.
     var compact = false
-    /// Opens the Settings window. The title bar sits outside the window's SwiftUI tree, so it
-    /// cannot read `openSettings` itself and the window passes it in.
+    /// Opens Settings, which is panes of the window. The title bar sits outside the window's
+    /// SwiftUI tree, so it cannot read the window's environment and the window passes it in.
     var openSettings: () -> Void = {}
-    /// Opens Settings on a section in the window itself, while Settings is a pane of the window
-    /// (the `paneStackWindow` experiment). Nil opens the Settings window, as it always has.
-    var openSettingsSection: OpenSettingsSectionAction?
+    /// Opens Settings on a section.
+    let openSettingsSection: OpenSettingsSectionAction
 
     var body: some View {
         HStack(spacing: 6) {
@@ -123,7 +122,7 @@ struct TitleBarStatus: View {
                 LayoutEditMenuItems(model: model)
                 Divider()
                 Button("Manage Layouts\u{2026}") {
-                    if let openSettingsSection { openSettingsSection(.layouts) } else { LayoutsSettingsView.open(openSettings) }
+                    openSettingsSection(.layouts)
                 }
             } label: {
                 Label("Layout", systemImage: "rectangle.3.group")

@@ -48,7 +48,7 @@ enum PaneStackPreviews {
             configuration: configuration,
             context: SettingsContext(build: .preview, world: world, updater: .unavailable(), sync: SettingsPreviews.previewSync(),
                                      index: { [app] in app.index }, now: { [app] in app.now }))
-        return AnyView(PaneStackWindowView(model: app, navigator: navigator, updater: .unavailable(), settings: settings)
+        return AnyView(MainWindowView(model: app, navigator: navigator, updater: .unavailable(), settings: settings)
             .environment(\.hidesBotEventsInActivity, app.hidesBotEventsInActivity)
             .environment(\.historyNow, MockWorld.now))
     }

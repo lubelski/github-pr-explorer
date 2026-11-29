@@ -8,15 +8,12 @@ struct ThreadPane: View {
     let pullRequest: PullRequest
     let thread: ReviewThread
     let now: Date
-    /// Where the back button goes. Over the diff with its file tree that is "Files", the
-    /// diff's own title; the pane stack names the file whose diff it goes back to.
-    var backTitle = "Files"
 
     @Environment(\.shorthands) private var shorthands
 
     var body: some View {
         VStack(spacing: 0) {
-            PaneHeader(backTitle: backTitle, title: Text("Thread · line \(Text(verbatim: "\(thread.line)"))")) {
+            PaneHeader(title: Text("Thread · line \(Text(verbatim: "\(thread.line)"))")) {
                 EmptyView()
             }
             Divider()

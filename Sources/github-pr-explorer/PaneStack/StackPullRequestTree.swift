@@ -1,9 +1,7 @@
 import GitHubPRExplorerCore
 import SwiftUI
 
-/// What the pull request list needs to draw its rows as a list of the stack, behind the
-/// `paneStackWindow` experiment. With it, `PullRequestList` draws `StackPullRequestTree` in
-/// place of its `List`; without it, the list is exactly as it has always been.
+/// What the pull request list needs to draw its rows as a list of the window's stack.
 struct StackListContext {
     let navigator: PaneStackNavigator
     /// The depth of the list's pane in the stack.
@@ -13,7 +11,7 @@ struct StackListContext {
 
 /// A saved filter's tree of pull requests, drawn for the stack.
 ///
-/// The rows are the ones the list draws with the experiment off (the title rows with their
+/// The rows are the list's rows (the title rows with their
 /// triangles, stars, counts and drags, the pull request rows, the right-click menu and the Set
 /// Shorthand popover), with the stack's rules for selecting:
 ///

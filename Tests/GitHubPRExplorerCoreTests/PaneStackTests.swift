@@ -53,27 +53,6 @@ import Testing
         #expect(path.entries == ["file:auth/session.ts", "thread:t3"])
     }
 
-    @Test func aClickOnAStripOpensAnotherRowOrGoesBack() {
-        var path = PaneStackPath(["file:a.ts", "thread:t1"])
-        path.clickStrip(at: 0, on: nil)
-        #expect(path.isAtBase)
-
-        path = PaneStackPath(["file:a.ts", "thread:t1"])
-        // The open file's own row in the page's strip goes back to the page too.
-        path.clickStrip(at: 0, on: "file:a.ts")
-        #expect(path.isAtBase)
-
-        path = PaneStackPath(["file:a.ts", "thread:t1"])
-        path.clickStrip(at: 0, on: "file:b.ts")
-        #expect(path.entries == ["file:b.ts"])
-
-        path = PaneStackPath(["file:a.ts", "thread:t1"])
-        path.clickStrip(at: 1, on: "thread:t2")
-        #expect(path.entries == ["file:a.ts", "thread:t2"])
-        path.clickStrip(at: 1, on: nil)
-        #expect(path.entries == ["file:a.ts"])
-    }
-
     @Test func prefixDescriptionAndReplace() {
         var path = PaneStackPath(["file:a.ts", "thread:t1"])
         #expect(path.prefix(1).entries == ["file:a.ts"])
@@ -81,39 +60,6 @@ import Testing
         #expect(path.description == "file:a.ts/thread:t1")
         path.replace(with: ["file:b.ts"])
         #expect(path.entries == ["file:b.ts"])
-    }
-}
-
-@Suite struct PaneStackLayoutTests {
-    @Test func stripsKeepTheirWidthWhenTheTopPaneHasRoom() {
-        let widths = PaneStackLayout.stripWidths(preferred: [56, 170], available: 700)
-        #expect(widths == [56, 170])
-        #expect(PaneStackLayout.leadingEdges(stripWidths: widths) == [0, 56, 226])
-        #expect(PaneStackLayout.stripWidths(preferred: [], available: 100) == [])
-        #expect(PaneStackLayout.topEdges(stripWidths: widths) == [0, 10, 20])
-    }
-
-    @Test func olderStripsCollapseFirst() {
-        let collapsed = PaneStackLayout.collapsedWidth
-        let widths = PaneStackLayout.stripWidths(preferred: [56, 170, 170], available: 600)
-        #expect(widths == [collapsed, collapsed, 170])
-        #expect(widths.reduce(0, +) <= 600 - PaneStackLayout.minimumTopWidth)
-    }
-
-    @Test func sliversGoAwayOldestFirstAndTheNearestStripStaysLongest() {
-        let collapsed = PaneStackLayout.collapsedWidth
-        let preferred = [CGFloat](repeating: 56, count: 9) + [170]
-        let widths = PaneStackLayout.stripWidths(preferred: preferred, available: 560)
-        #expect(widths.last == 170)
-        #expect(widths.reduce(0, +) <= 240)
-        let kept = widths.dropLast().enumerated().filter { $0.element > 0 }.map(\.offset)
-        #expect(kept == Array((9 - kept.count)..<9))
-        #expect(widths.dropLast().allSatisfy { $0 == 0 || $0 == collapsed })
-
-        let tight = PaneStackLayout.stripWidths(preferred: [200, 200], available: 400)
-        #expect(tight == [0, 80])
-        #expect(PaneStackLayout.stripWidths(preferred: [200], available: 100) == [0])
-        #expect(PaneStackLayout.topEdges(stripWidths: [0, 0, 24, 170]) == [0, 0, 0, 10, 20])
     }
 }
 
@@ -166,60 +112,3 @@ import Testing
     }
 }
 
-@Suite struct DiffPaneLayoutTests {
-    typealias Layout = DiffPaneLayout
-
-    @Test func atTheBaseThereAreNoStrips() {
-        #expect(Layout.widths(available: 1200, mode: .inline, depth: 0) == .init(strips: [], treeIsRail: false))
-    }
-
-    @Test func inlineInAWideAreaKeepsThePageStripAndTheTree() {
-        // 1260 - 300 - 220 leaves 740 for the diff.
-        let widths = Layout.widths(available: 1260, mode: .inline, depth: 1)
-        #expect(widths.strips == [300])
-        #expect(!widths.treeIsRail)
-    }
-
-    @Test func thePageNarrowsFirstWhenTheDiffWouldBeUnder720() {
-        // 1180 - 300 - 220 is 660, too little. With a sliver, 1180 - 24 - 220 is 936.
-        let widths = Layout.widths(available: 1180, mode: .inline, depth: 1)
-        #expect(widths.strips == [24])
-        #expect(!widths.treeIsRail)
-        // Exactly 720 is enough.
-        #expect(Layout.widths(available: 1240, mode: .inline, depth: 1).strips == [300])
-        #expect(Layout.widths(available: 1239, mode: .inline, depth: 1).strips == [24])
-    }
-
-    @Test func thenTheTreeNarrowsToARail() {
-        // 900 - 24 - 220 is 656, so the tree goes to a rail too.
-        let widths = Layout.widths(available: 900, mode: .inline, depth: 1)
-        #expect(widths.strips == [24])
-        #expect(widths.treeIsRail)
-        #expect(!Layout.widths(available: 964, mode: .inline, depth: 1).treeIsRail)
-        #expect(Layout.widths(available: 963, mode: .inline, depth: 1).treeIsRail)
-    }
-
-    @Test func sideBySideAlwaysTakesTheRoom() {
-        let widths = Layout.widths(available: 2400, mode: .sideBySide, depth: 1)
-        #expect(widths.strips == [24])
-        #expect(widths.treeIsRail)
-    }
-
-    @Test func aThreadOverTheDiffNarrowsThePageAndLeavesTheDiffBesideIt() {
-        let widths = Layout.widths(available: 1260, mode: .inline, depth: 2)
-        // The page is a sliver, the thread pane is 420, and the diff shows in between.
-        #expect(widths.strips == [24, 1260 - 24 - 420])
-        #expect(PaneStackLayout.leadingEdges(stripWidths: widths.strips) == [0, 24, 840])
-        #expect(PaneStackLayout.topEdges(stripWidths: widths.strips) == [0, 10, 20])
-        // The diff under the thread keeps the tree it had at its own width.
-        #expect(!widths.treeIsRail)
-    }
-
-    @Test func aVeryNarrowAreaStillLeavesTheTopPaneItsMinimum() {
-        let widths = Layout.widths(available: 500, mode: .inline, depth: 2)
-        #expect(widths.strips.reduce(0, +) <= 500 - PaneStackLayout.minimumTopWidth)
-        #expect(widths.treeIsRail)
-        let one = Layout.widths(available: 330, mode: .sideBySide, depth: 1)
-        #expect(one.strips == [10])
-    }
-}

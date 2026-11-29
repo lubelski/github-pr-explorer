@@ -1,18 +1,16 @@
 import Foundation
 
-/// A tab whose Files block becomes the diff's navigation, behind the `paneStackWindow`
-/// experiment.
+/// A tab whose Files block is drawn as a file list at the page's edge.
 ///
 /// The rule needs nothing new in the layout format: when the first block of a tab's first
-/// column is a large Files block, the window with the experiment on draws that block as a file
-/// list at the tab's leading edge, its full height and `WindowStackLayout.fileListWidth` wide,
-/// and the rest of the tab beside it, as the tab would draw without the Files block. Choosing a
-/// file slides the diff in from the file list's trailing edge, and the file list under it is
-/// the diff's navigation. In "Tabbed" as it ships, the Files tab is Files then Commits in one
-/// column, so it matches, and Commits is drawn beside the file list. In "Decision first" Files
-/// is third in its column, so it does not match, and the diff keeps its own file tree.
-///
-/// With the experiment off nothing reads this, and every tab is drawn as it always was.
+/// column is a large Files block, the window draws that block as a file list at the tab's
+/// leading edge, its full height and `WindowStackLayout.fileListWidth` wide, and the rest of the
+/// tab beside it, as the tab would draw without the Files block. Choosing a file opens its diff:
+/// with lifting, as a sheet from the file list's trailing edge, with the file list under it as
+/// the diff's navigation; with the flush columns, as the modal. In "Tabbed" as it ships, the
+/// Files tab is Files then Commits in one column, so it matches, and Commits is drawn beside the
+/// file list. In "Decision first" Files is third in its column, so it does not match, and the
+/// diff keeps its own file tree.
 public struct FileListSplit: Sendable, Hashable {
     /// The tab without its Files block. A column left empty by taking it out is dropped, unless
     /// it was the only column, so the blocks beside the file list share the width as before.

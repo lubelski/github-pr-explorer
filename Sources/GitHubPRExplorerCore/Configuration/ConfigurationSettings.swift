@@ -177,8 +177,10 @@ public enum Appearance: String, Codable, Sendable, Hashable, CaseIterable {
 /// A case shows in Settings with its title and description, and
 /// `config set experiments.<key> true` turns it on.
 public enum Experiment: CaseIterable, Sendable, Hashable, Identifiable {
-    /// The whole window as one stack of panes over a navigation list of favorites and
-    /// collections (Figma row 21). Off, the window is the list beside the page, as before.
+    /// Lifting: the window's panes may lie on one another, as sheets of paper (Figma rows 21,
+    /// C.1 and C.2). Off, they are flush columns and the diff is a modal (row C.3). The window,
+    /// its navigation list, lists, page and Settings panes are the same either way. The key and
+    /// the title are the ones it had when it was the whole window.
     case paneStackWindow
 
     public var id: String { key }
@@ -201,7 +203,7 @@ public enum Experiment: CaseIterable, Sendable, Hashable, Identifiable {
     public var summary: String {
         switch self {
         case .paneStackWindow:
-            "The window becomes your favorites and the built-in lists, with each list, pull request and diff sliding in over the one before it. Off, the window is as it was."
+            "Panes can lie on one another, like sheets of paper: a pane slides over part of the one under it when room is short or when you drag it, and the diff and a thread slide in as panes. Off, the panes sit side by side as columns, and the diff opens over the window."
         }
     }
 

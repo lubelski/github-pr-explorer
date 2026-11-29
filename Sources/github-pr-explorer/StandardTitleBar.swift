@@ -149,20 +149,10 @@ private struct StandardTitleBar: NSViewRepresentable {
 }
 
 extension View {
-    /// A plain title bar that says the app's name, the same on every window.
-    func standardTitleBar() -> some View {
-        modifier(StandardTitleBarModifier(leading: nil, trailing: nil))
-    }
-
-    /// A plain title bar that says the app's name, with `trailing` at its right end.
-    func standardTitleBar(@ViewBuilder trailing: () -> some View) -> some View {
-        modifier(StandardTitleBarModifier(leading: nil, trailing: AnyView(trailing())))
-    }
-
-    /// A plain title bar that says the app's name, with `leading` just after the window
-    /// buttons and `trailing` at its right end.
-    func standardTitleBar(@ViewBuilder leading: () -> some View, @ViewBuilder trailing: () -> some View) -> some View {
-        modifier(StandardTitleBarModifier(leading: AnyView(leading()), trailing: AnyView(trailing())))
+    /// A plain title bar that says the app's name, with `leading`, when there is one, just after
+    /// the window buttons and `trailing` at its right end.
+    func standardTitleBar(leading: AnyView?, @ViewBuilder trailing: () -> some View) -> some View {
+        modifier(StandardTitleBarModifier(leading: leading, trailing: AnyView(trailing())))
     }
 }
 

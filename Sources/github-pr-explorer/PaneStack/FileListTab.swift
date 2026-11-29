@@ -1,15 +1,15 @@
 import GitHubPRExplorerCore
 import SwiftUI
 
-// The Files tab as the diff's navigation, behind the `paneStackWindow` experiment (Figma row
-// 19, "The Files tab" and "A file selected: the diff slides in beside the file list").
+// The Files tab as the diff's navigation (Figma row 19, "The Files tab" and "A file selected:
+// the diff slides in beside the file list").
 //
 // When the shown tab's first column starts with a large Files block (`LayoutTab.fileListSplit`),
 // the Files block is drawn as a file list at the tab's leading edge, its full height and
-// `WindowStackLayout.fileListWidth` wide, with the rest of the tab beside it. Choosing a file
-// slides the diff in from the file list's trailing edge, and the diff has no file tree of its
-// own: the file list under it is the navigation. These views are used only in that mode, so
-// the Files block, the page and the diff pane are as they were everywhere else.
+// `WindowStackLayout.fileListWidth` wide, with the rest of the tab beside it. With lifting,
+// choosing a file slides the diff in from the file list's trailing edge, and the diff has no
+// file tree of its own: the file list under it is the navigation (`FileListDiffPane`). With
+// the flush columns it opens the diff's modal, which has its own.
 
 /// The page's blocks in the pane stack: the tab strip and the shown tab, with the file list at
 /// the tab's leading edge when the tab has one, and otherwise exactly as `PageBlocks` draws them.
@@ -225,8 +225,7 @@ struct FileListDiffPane: View {
         let paths = FileGroups(files: pullRequest.files, codeOwners: pullRequest.codeOwners).groups.flatMap(\.files).map(\.path)
         let position = paths.firstIndex(of: path).map { $0 + 1 }
         VStack(spacing: 0) {
-            PaneHeader(backTitle: "Files",
-                       title: Text(position.map { "File \($0) of \(paths.count)" } ?? "Files · \(paths.count)")) {
+            PaneHeader(title: Text(position.map { "File \($0) of \(paths.count)" } ?? "Files · \(paths.count)")) {
                 Picker("Diff mode", selection: Binding(
                     get: { model.diffMode },
                     set: { mode in withAnimation(StackMotion.slideAnimation) { model.diffMode = mode } })) {

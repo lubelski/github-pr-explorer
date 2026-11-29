@@ -1,8 +1,8 @@
 import CoreGraphics
 import Foundation
 
-/// Where each pane of the window's stack sits and how much of it shows, behind the
-/// `paneStackWindow` experiment. It follows `planning/window-principles.md`: a pane is a sheet
+/// Where each pane of the window's stack sits and how much of it shows while sheets may lie on
+/// one another, with the `paneStackWindow` experiment on (`LiftedSheets`). It follows `planning/window-principles.md`: a pane is a sheet
 /// of paper with a size of its own, and a sheet laid over it only hides part of it.
 ///
 /// - Every view has a width range of its own (`range`), and is drawn at a width inside it. The
@@ -80,8 +80,8 @@ public enum WindowStackLayout {
     public static let settingsListLeastWidth: CGFloat = 180
     public static let settingsListWidth: CGFloat = 220
     public static let settingsListGreatestWidth: CGFloat = 320
-    /// A Settings section as a pane. The least is the room the Settings window gives a section
-    /// at its narrowest, 760 less its 200-point sidebar and the line beside it.
+    /// A Settings section as a pane. The least is the room the Settings window, before the one
+    /// window, gave a section at its narrowest, 760 less its 200-point sidebar and its line.
     public static let settingsSectionLeastWidth: CGFloat = 560
     public static let settingsSectionGreatestWidth: CGFloat = 720
     /// How much of a section shows if a pane ever covers one. None does today.

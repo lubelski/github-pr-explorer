@@ -2,25 +2,27 @@ import AppKit
 import GitHubPRExplorerCore
 import SwiftUI
 
-/// The diff, as a pane over the page: a header with the way back and the mode switch, the file
-/// tree on the left, and the open file's diff on the right.
+/// The diff: a header with the mode switch, the file tree on the left, and the open file's diff
+/// on the right. A sheet over the page while lifting, and the content of the modal with the
+/// flush columns, which adds a Done button.
 struct DiffPane: View {
     @Bindable var model: AppModel
     let pullRequest: PullRequest
     let path: String
     let treeIsRail: Bool
     let change: (_ body: @escaping () -> Void) -> Void
-    /// What a click on a thread in the diff does. Nil opens it, as it always has; the pane
-    /// stack passes its own, where a click on the open thread releases it.
+    /// What a click on a thread in the diff does. Nil opens it; the window passes its own, where
+    /// a click on the open thread releases it.
     var openThread: ((String) -> Void)?
-    /// What a click on a file in the tree does. Nil opens it, as it always has; the pane stack
-    /// passes its own, where a click on the open file releases the diff.
+    /// What a click on a file in the tree does. Nil opens it; the window passes its own, where a
+    /// click on the open file releases the diff.
     var selectFile: ((String) -> Void)?
+    /// Done, in the modal: closes the diff. Nil shows no button.
+    var done: (() -> Void)?
 
     var body: some View {
         VStack(spacing: 0) {
-            PaneHeader(backTitle: "Pull request",
-                       title: Text("Files · \(Text("\(pullRequest.files.count)"))")) {
+            PaneHeader(title: Text("Files · \(Text("\(pullRequest.files.count)"))")) {
                 Picker("Diff mode", selection: Binding(
                     get: { model.diffMode },
                     set: { mode in change { model.diffMode = mode } })) {
@@ -32,6 +34,10 @@ struct DiffPane: View {
                 .labelsHidden()
                 .fixedSize()
                 .help("Show the diff inline, or the old and new files side by side")
+                if let done {
+                    Button("Done", action: done)
+                        .help("Close the diff (Escape)")
+                }
             }
             Divider()
             HStack(spacing: 0) {

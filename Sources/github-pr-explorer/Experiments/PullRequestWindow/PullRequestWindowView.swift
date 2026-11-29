@@ -453,10 +453,6 @@ struct PullRequestWindowDescriptionSide: View {
                     Text(verbatim: PullRequestWindowTitle.reference(for: pullRequest))
                     Text(verbatim: " · ").foregroundStyle(.tertiary)
                     Text(model.index.viewer.isViewer(pullRequest.author) ? "you" : shorthands.name(for: pullRequest.author).text)
-                    if pullRequest.isDraft {
-                        Text(verbatim: " · ").foregroundStyle(.tertiary)
-                        Text("Draft")
-                    }
                 }
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)

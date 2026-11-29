@@ -20,7 +20,8 @@ let package = Package(
             name: "github-pr-explorer-ctl",
             dependencies: ["GitHubPRExplorerCore"]
         ),
-        // The app: one window, the pull request list and the page drawn from a layout. It also
+        // The app: the main window, a list of pull requests and their details, and a window for
+        // each pull request opened from it. It also
         // draws its views to PNG files with `--render-previews`, for pull request evidence.
         .executableTarget(
             name: "github-pr-explorer",

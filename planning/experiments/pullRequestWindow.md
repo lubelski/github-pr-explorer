@@ -1,6 +1,8 @@
 # pullRequestWindow: a pull request opens in a window of its own
 
-State: on trial, 2026-11-29. Released in 0.17.0, with its action buttons made read-only in 0.17.1. The switch is off by default.
+State: adopted, 2026-11-29. Released in 0.17.0, with its action buttons made read-only in 0.17.1, and decided by the owner on the first day of its trial (`planning/decided.md`, "The list and details window and the pull request window are the app"). The switch is gone, and the window is always on.
+
+Its code moved out of the `Experiments/` folders to `Sources/github-pr-explorer/PullRequestWindow/`, `Sources/GitHubPRExplorerCore/PullRequestWindow/` and `Tests/GitHubPRExplorerCoreTests/PullRequestWindow/`.
 
 Design: row D.7 in the Figma file, second and third drawings.
 

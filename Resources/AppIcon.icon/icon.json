@@ -9,12 +9,12 @@
     {
       "layers" : [
         {
-          "image-name" : "lens.png",
-          "name" : "lens"
+          "image-name" : "loupe.png",
+          "name" : "loupe"
         },
         {
-          "image-name" : "branch.png",
-          "name" : "branch"
+          "image-name" : "glasses.png",
+          "name" : "glasses"
         }
       ],
       "shadow" : {

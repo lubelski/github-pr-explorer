@@ -127,7 +127,7 @@ struct DiagnosticsReport {
     }
 
     var plainText: String {
-        var text = "github-pr-explorer diagnostics\n"
+        var text = "PR Inspector diagnostics\n"
         for group in groups {
             text += "\n\(group.title)\n"
             for row in group.rows { text += "  \(row.label): \(row.value)\n" }

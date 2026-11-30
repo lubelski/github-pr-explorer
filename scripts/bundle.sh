@@ -97,8 +97,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleName</key><string>github-pr-explorer</string>
-  <key>CFBundleDisplayName</key><string>GitHub PR Explorer</string>
+  <key>CFBundleName</key><string>PR Inspector</string>
+  <key>CFBundleDisplayName</key><string>PR Inspector</string>
   <key>CFBundleIdentifier</key><string>dev.lubelski.github-pr-explorer</string>
   <key>CFBundleExecutable</key><string>github-pr-explorer</string>
   <key>CFBundlePackageType</key><string>APPL</string>

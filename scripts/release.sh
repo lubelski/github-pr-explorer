@@ -278,5 +278,5 @@ fi
 
 git tag "$TAG"
 git push origin "$TAG"
-gh release create "$TAG" "$ZIP" "$OUT/appcast.xml" --repo "$REPO" --title "GitHub PR Explorer $VERSION" --generate-notes
+gh release create "$TAG" "$ZIP" "$OUT/appcast.xml" --repo "$REPO" --title "PR Inspector $VERSION" --generate-notes
 echo "Released $TAG. Installed copies pick it up at their next update check."

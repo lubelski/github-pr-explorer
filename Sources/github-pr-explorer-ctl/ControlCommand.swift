@@ -23,7 +23,7 @@ enum ControlCommand {
     static let name = "github-pr-explorer-ctl"
 
     static let help = """
-        \(name): inspect github-pr-explorer's pull request index, run a sync, and read and
+        \(name): inspect PR Inspector's pull request index, run a sync, and read and
         change its configuration, from the command line. The index is the built-in mock world,
         or the pull requests synced from GitHub. Only `sync run` and `sync check` use the network.
 

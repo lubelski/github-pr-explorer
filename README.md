@@ -1,8 +1,10 @@
-# github-pr-explorer
+# PR Inspector
 
-<img src="docs/icon.png" width="128" alt="The github-pr-explorer app icon: a white pull request branch whose head is a magnifier's lens, on a deep indigo background">
+<img src="docs/icon.png" width="128" alt="The PR Inspector app icon: a pair of white eyeglasses seen from the front, with a magnifying loupe flipped down on a hinged arm in front of the right lens, on a deep indigo background">
 
 A native macOS app for finding, reading, and deciding on GitHub pull requests without the web page.
+
+It was called GitHub PR Explorer until 2026-11-29. The names a person does not see still carry the old one: the repository, the bundle identifier `dev.lubelski.github-pr-explorer`, the app's file name `github-pr-explorer.app`, the executable, `github-pr-explorer-ctl`, the Swift package and its modules, the `GITHUB_PR_EXPLORER_*` variables, and the folders under `~/Library/Application Support/github-pr-explorer/`. That keeps an installed copy updating and keeps its settings.
 
 The core library, a large set of mock data, and two kinds of window are built. The main window is a navigation list of built-in lists with your favorites below them, then a list of pull requests, then the selected pull request's details, and it never shows a diff. Each row of the list shows the status with how long it has had it, and the lines changed by kind of file. A pull request opens in a window of its own, from Open in Window in its details or File, Open in New Window (Command-O): the diff on the left, grouped by folder, and the whole description on the right. Several can be open at once. Both work from the mock data with no network and no sign-in, or read real pull requests through the `gh` login. Settings opens as a sheet over the main window, from Settings… under the cog at the right of the title bar or Command-comma. Approve and Comment are shown and disabled: the app reads pull requests and does not write to GitHub yet. This repository also holds the vision, the plan, and the research.
 
@@ -72,7 +74,7 @@ scripts/tests/check-experiment-paths-test.sh                      # its test, wi
 
 ### The app icon
 
-The icon is `Resources/AppIcon.icon`, an Icon Composer file that `bundle.sh` compiles, which needs full Xcode. Its artwork is drawn by `Sources/GitHubPRExplorerCore/AppIconDrawing.swift`, which keeps four designs. After changing the drawing, redraw the artwork and `docs/icon.png`:
+The icon is `Resources/AppIcon.icon`, an Icon Composer file that `bundle.sh` compiles, which needs full Xcode. Its artwork is drawn by `Sources/GitHubPRExplorerCore/AppIconDrawing.swift`, which keeps four designs of inspection glasses, the eyeglass frames with a flip-down magnifying loupe that a quality control inspector wears. The shipped one, design 1, shows the glasses from the front with the loupe in front of the right lens. After changing the drawing, redraw the artwork and `docs/icon.png`:
 
 ```sh
 scripts/render-icon.sh                        # the shipped design

@@ -4,9 +4,9 @@ import Foundation
 enum ConfigurationReadme {
     /// `README.md`, for a person or an agent who opens the folder.
     static let text = """
-        # github-pr-explorer configuration
+        # PR Inspector configuration
 
-        Everything you can configure in github-pr-explorer is a file in this folder. The app's
+        Everything you can configure in PR Inspector is a file in this folder. The app's
         Settings writes these same files, so you, an editor, or a coding agent can change
         them directly. The app watches the folder and applies a change as soon as it is saved.
 

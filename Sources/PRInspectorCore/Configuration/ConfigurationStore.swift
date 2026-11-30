@@ -46,19 +46,23 @@ public struct ConfigurationSnapshot: Sendable, Hashable {
     public var shorthands: Shorthands
     /// The saved filters from `saved-filters.json`, in their order, without Everything.
     public var savedFilters: [SavedFilter]
+    /// Pull Requests' own sort and grouping, from `pullRequestsList` in `saved-filters.json`.
+    public var pullRequestsArrangement: ListArrangement
     public var problems: [ConfigurationProblem]
 
     public init(settings: ConfigurationSettings = .defaults, shorthands: Shorthands = .none,
                 savedFilters: [SavedFilter] = SavedFilterFile.defaults.savedFilters,
+                pullRequestsArrangement: ListArrangement = .standard,
                 problems: [ConfigurationProblem] = []) {
         self.settings = settings
         self.shorthands = shorthands
         self.savedFilters = savedFilters
+        self.pullRequestsArrangement = pullRequestsArrangement
         self.problems = problems
     }
 
-    /// Everything first, then the saved filters in their order.
-    public var filters: [SavedFilter] { [.everything] + savedFilters }
+    /// Everything first, with Pull Requests' arrangement, then the saved filters in their order.
+    public var filters: [SavedFilter] { [.everything(arranged: pullRequestsArrangement)] + savedFilters }
 
     /// A filter by id, Everything included.
     public func filter(id: String) -> SavedFilter? { filters.first { $0.id == id } }
@@ -207,6 +211,11 @@ public final class ConfigurationStore {
             do throws(ConfigurationFileError) {
                 savedFilters = try SavedFilterFile.decode(data)
                 lastGoodSavedFilters = savedFilters
+                // A sort or grouping value this app does not have is a problem with that list,
+                // not with the file: the file is used, without the value.
+                problems += SavedFilterFile.arrangementNotes(data).map {
+                    ConfigurationProblem(file: SavedFilterFile.fileName, path: $0.path, problem: $0.message, refusesFile: false)
+                }
             } catch {
                 if lastGoodSavedFilters == nil, let committed = committedContents(SavedFilterFile.fileName) {
                     lastGoodSavedFilters = try? SavedFilterFile.decode(committed)
@@ -224,6 +233,7 @@ public final class ConfigurationStore {
 
         snapshot = ConfigurationSnapshot(settings: settings, shorthands: shorthands,
                                          savedFilters: savedFilters.savedFilters,
+                                         pullRequestsArrangement: savedFilters.pullRequestsList,
                                          problems: problems)
 
         if let author, exists {

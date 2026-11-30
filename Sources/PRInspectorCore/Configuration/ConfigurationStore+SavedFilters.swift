@@ -73,6 +73,35 @@ extension ConfigurationStore {
         }
     }
 
+    /// Changes the sort and grouping of Pull Requests, which is built in and keeps them in
+    /// `pullRequestsList`, or of a saved filter, by id. Returns the list as it now is.
+    @discardableResult
+    public func changeListArrangement(id: String, author: ChangeAuthor,
+                                      _ change: (inout ListArrangement) throws(ConfigurationError) -> Void) throws(ConfigurationError) -> SavedFilter {
+        guard id == SavedFilter.everythingID else {
+            // The change is worked out before anything is written, so one it refuses writes
+            // nothing. An id that is not there is refused by `changeSavedFilter`, with the ids.
+            try prepare(author: author)
+            guard var arrangement = snapshot.savedFilters.first(where: { $0.id == id })?.arrangement else {
+                return try changeSavedFilter(id: id, author: author) { _ in }
+            }
+            try change(&arrangement)
+            return try changeSavedFilter(id: id, author: author) { [arrangement] saved in saved.arrangement = arrangement }
+        }
+        var before = ListArrangement.standard, after = ListArrangement.standard
+        try changeSavedFilterFile(author: author) { (file) throws(ConfigurationError) in
+            before = file.pullRequestsList
+            try change(&file.pullRequestsList)
+            if let problem = file.pullRequestsList.problem() {
+                throw ConfigurationError("\(problem.path): \(problem.message).")
+            }
+            after = file.pullRequestsList
+        } summarize: {
+            "Pull Requests: " + Self.describeArrangementChange(from: before, to: after).joined(separator: ", ")
+        }
+        return .everything(arranged: after)
+    }
+
     /// Replaces the whole list in one version, such as after a drag in Settings.
     public func replaceSavedFilters(_ savedFilters: [SavedFilter], author: ChangeAuthor, summary: String) throws(ConfigurationError) {
         try changeSavedFilters(author: author, summary: summary) { (filters) throws(ConfigurationError) in
@@ -106,7 +135,7 @@ extension ConfigurationStore {
         if let problem = snapshot.problems.first(where: { $0.file == SavedFilterFile.fileName && $0.refusesFile }) {
             throw ConfigurationError("\(SavedFilterFile.fileName) has a problem, so it was not changed: \(problem). Fix the file, or restore an earlier version from History.")
         }
-        var file = SavedFilterFile(savedFilters: snapshot.savedFilters)
+        var file = SavedFilterFile(savedFilters: snapshot.savedFilters, pullRequestsList: snapshot.pullRequestsArrangement)
         try change(&file)
         let data: Data
         do { data = try file.encoded() } catch { throw ConfigurationError("Could not encode the saved filters: \(error)") }
@@ -149,7 +178,29 @@ extension ConfigurationStore {
         if old.name != new.name { parts.append("renamed it \(new.name)") }
         if old.id != new.id { parts.append("gave it the id \(new.id)") }
         if old.filter != new.filter { parts.append("changed its conditions") }
+        let oldDescription = SavedFilter.cleanDescription(old.description), newDescription = SavedFilter.cleanDescription(new.description)
+        if oldDescription != newDescription {
+            parts.append(newDescription == nil ? "removed its description" : oldDescription == nil ? "gave it a description" : "changed its description")
+        }
+        if old.arrangement != new.arrangement {
+            parts += describeArrangementChange(from: old.arrangement, to: new.arrangement)
+        }
         let what = parts.isEmpty ? "changed nothing" : parts.joined(separator: ", ")
         return "List \(old.name): \(what)"
+    }
+
+    /// "sorted it by Status, most urgent first", "grouped it by Repository, in name order,
+    /// starting open", or "changed nothing".
+    static func describeArrangementChange(from old: ListArrangement, to new: ListArrangement) -> [String] {
+        var parts: [String] = []
+        if old.sortLevels != new.sortLevels {
+            parts.append(new.sortLevels.isEmpty ? "sorted it \(ListArrangement.fallbackWords) again"
+                         : "sorted it by " + new.sortLevels.map(\.words).joined(separator: ", then "))
+        }
+        if old.grouping != new.grouping {
+            parts.append(new.grouping.isGrouped ? "grouped it by \(new.grouping.by.title), \(new.grouping.order.words), starting \(new.grouping.startsOpen ? "open" : "closed")"
+                         : "stopped grouping it")
+        }
+        return parts.isEmpty ? ["changed nothing"] : parts
     }
 }

@@ -146,7 +146,7 @@ The app's name has a space in it, so quote the path in a shell, or link the tool
 ln -s "/Applications/PR Inspector.app/Contents/Helpers/pr-inspector-ctl" ~/bin/pr-inspector-ctl   # any folder on your PATH
 ```
 
-A copy in `~/Applications` has it at the same place under that folder. `--version` prints the version, build and commit of the app it ships in, the same ones the app shows, and an update to the app updates the tool with it. The commands below are written as if the tool is on your PATH.
+Settings, Command Line Tool shows the tool's path in the copy that is running, wherever it is installed, and an MCP server configuration that runs it, each with a button that copies it, to paste into a coding agent's configuration. A copy in `~/Applications` has it at the same place under that folder. `--version` prints the version, build and commit of the app it ships in, the same ones the app shows, and an update to the app updates the tool with it. The commands below are written as if the tool is on your PATH.
 
 Every command takes `--config <folder>` to use another folder, which is how the tests run.
 

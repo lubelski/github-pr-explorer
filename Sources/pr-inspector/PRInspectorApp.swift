@@ -69,7 +69,8 @@ struct PRInspectorApp: App {
     /// What Settings needs besides the configuration, in its sheet.
     private var settingsContext: SettingsContext {
         SettingsContext(build: .current, world: .standard, updater: updater, sync: sync,
-                        index: { [model] in model.index })
+                        index: { [model] in model.index },
+                        commandLineTool: .inApp(at: Bundle.main.bundleURL))
     }
 
     var body: some Scene {

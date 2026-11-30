@@ -25,18 +25,26 @@ final class AppModel {
     /// default, and then every label is as it was.
     var shorthands = Shorthands.none
 
-    /// Everything, then the saved filters from `saved-filters.json`, in their order. See
-    /// `AppModel+SavedFilters.swift`.
-    var savedFilters: [SavedFilter] = [.everything] + SavedFilterFile.defaults.savedFilters
+    /// The lists, the one chosen, and a filter applied on it and not saved (`ListFilterState`).
+    /// The lists are Everything, then the saved filters from `saved-filters.json`, in their
+    /// order. The filter applied is window state that is not remembered: it is dropped on Clear
+    /// and Revert, on choosing another list, and on quitting. See `AppModel+SavedFilters.swift`.
+    var lists = ListFilterState() {
+        didSet {
+            if lists.chosenID != oldValue.chosenID { didChooseFilter(from: oldValue.chosenID) }
+        }
+    }
+    /// Everything, then the saved filters, in their order.
+    var savedFilters: [SavedFilter] { lists.lists }
     /// A filter applied from the Filter popover and not saved. It takes the place of the list's
-    /// saved filter, and the list's header says "Filtered". Like the search it is window state
-    /// that is not remembered: it is dropped on Clear, on choosing another saved filter, and on
-    /// quitting.
-    var appliedFilter: PullRequestFilter?
+    /// saved filter, and the list's header says "Filtered" or "Edited".
+    var appliedFilter: PullRequestFilter? { lists.applied }
     /// The saved filter whose editing popover is open, from its row's right-click menu.
     var editingFilterID: String?
     /// Whether the Filter popover is open.
     var showsFilterPopover = false
+    /// Whether Save List…’s popover is open, from the header of a filtered Pull Requests.
+    var showsSaveListPopover = false
     /// Writes saved filters to the configuration folder. Set by the app, and by renders to a
     /// temporary folder. Without one, the window cannot change saved filters.
     @ObservationIgnored var savedFilterStore: SavedFilterStore?
@@ -50,12 +58,7 @@ final class AppModel {
 
     /// The saved filter the list shows, by id. Choosing one drops a filter applied on it before.
     /// The window's selection says which list is open, and sets this to match.
-    var selectedFilterID: String = SavedFilter.everythingID {
-        didSet {
-            guard selectedFilterID != oldValue else { return }
-            didChooseFilter(from: oldValue)
-        }
-    }
+    var selectedFilterID: String { lists.chosenID }
     /// The version, build and commit shown at the right end of the title bar.
     let build: BuildInfo
 

@@ -17,20 +17,14 @@ protocol SavedFilterStore: AnyObject {
 /// window makes to saved filters.
 extension AppModel {
     /// The saved filter chosen, or Everything when its id is gone.
-    var selectedFilter: SavedFilter {
-        savedFilters.first { $0.id == selectedFilterID } ?? .everything
-    }
+    var selectedFilter: SavedFilter { lists.chosen }
 
     /// The filter the list shows: the one applied on it, or else its saved filter's own.
-    var currentFilter: PullRequestFilter {
-        appliedFilter ?? selectedFilter.filter
-    }
+    var currentFilter: PullRequestFilter { lists.shown }
 
     /// True when a filter is applied on the list that its saved filter does not have, so the
-    /// list's title bar shows a dot and the line under its search offers Save and Clear.
-    var hasUnsavedFilter: Bool {
-        appliedFilter.map { $0 != selectedFilter.filter } ?? false
-    }
+    /// list's header says "Filtered" or "Edited" and offers to clear or save it.
+    var hasUnsavedFilter: Bool { lists.hasChange }
 
     /// The open pull requests in the index, which a filter's count is out of.
     var openPullRequests: [PullRequest] {
@@ -55,25 +49,23 @@ extension AppModel {
 
     // MARK: Choosing
 
-    /// Chooses the saved filter the list shows.
+    /// Chooses the saved filter the list shows. A filter applied on the one before is dropped.
     func chooseFilter(_ id: String) {
-        selectedFilterID = id
+        lists.choose(id)
     }
 
-    /// Called when the list's saved filter changes: a filter applied on the old one is dropped.
+    /// Called when the list's saved filter changes, after the filter applied on the old one is
+    /// dropped.
     func didChooseFilter(from old: String) {
-        appliedFilter = nil
         showsFilterPopover = false
+        showsSaveListPopover = false
     }
 
     /// Takes in the saved filters after a change from anywhere: the window, Settings, a hand
     /// edit, `ctl` or MCP. A chosen filter that is gone gives way to Everything.
     func applySavedFilters(_ filters: [SavedFilter]) {
         guard filters != savedFilters else { return }
-        savedFilters = filters
-        if !filters.contains(where: { $0.id == selectedFilterID }) {
-            selectedFilterID = SavedFilter.everythingID
-        }
+        lists.takeIn(filters)
         if let editingFilterID, !filters.contains(where: { $0.id == editingFilterID }) {
             self.editingFilterID = nil
         }
@@ -81,10 +73,25 @@ extension AppModel {
 
     // MARK: Applying
 
-    /// Apply in the Filter popover. A filter the tab already has is no change, so the dot
-    /// does not show.
+    /// Apply in the Filter popover. A filter the list already has is no change, so the header
+    /// stays plain.
     func applyFilter(_ filter: PullRequestFilter) {
-        appliedFilter = filter == selectedFilter.filter ? nil : filter
+        lists.apply(filter)
+    }
+
+    /// Clear on Pull Requests and Revert on a saved list: the list shows as it is saved.
+    func discardFilterChange() {
+        lists.discardChange()
+    }
+
+    /// The buttons before Filter… in the list's header.
+    var headerButtons: [ListHeaderButton] {
+        lists.headerButtons(canChangeLists: canChangeSavedFilters)
+    }
+
+    /// The name Save List… and the Filter popover's save form fill in for a new list.
+    func suggestedListName(for filter: PullRequestFilter) -> String {
+        lists.suggestedName(for: filter)
     }
 
     // MARK: Changing saved filters
@@ -93,26 +100,35 @@ extension AppModel {
     var canChangeSavedFilters: Bool { savedFilterStore != nil }
 
     /// Saves a filter as a new saved filter, last among them, and chooses it, so the window
-    /// opens its list in place of the one it was made on.
+    /// opens its list in place of the one it was made on, and the filter applied on that one is
+    /// gone. A write that is refused changes nothing.
     @discardableResult
     func saveNewFilter(_ filter: PullRequestFilter, name: String) -> Bool {
         guard let savedFilterStore else { return false }
-        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return false }
-        let id = SavedFilter.id(forName: trimmed, taken: savedFilters.map(\.id))
-        let saved = SavedFilter(id: id, name: trimmed, filter: filter)
-        guard savedFilterStore.addSavedFilter(saved, at: nil) else { return false }
-        selectedFilterID = id
+        let before = lists
+        var after = lists
+        guard let saved = after.saveAsNewList(filter, named: name) else { return false }
+        lists = after
+        guard savedFilterStore.addSavedFilter(saved, at: nil) else {
+            lists = before
+            return false
+        }
         return true
     }
 
-    /// Update on a saved filter's list: the filter applied on it becomes its own.
+    /// Save on an edited list: the filter applied on it becomes its own. A write that is
+    /// refused changes nothing.
     @discardableResult
-    func updateSelectedFilter(with filter: PullRequestFilter) -> Bool {
-        let saved = selectedFilter
-        guard !saved.isEverything, let savedFilterStore else { return false }
-        guard savedFilterStore.changeSavedFilter(id: saved.id, { $0.filter = filter }) else { return false }
-        appliedFilter = nil
+    func saveFilterChangeToSelectedList() -> Bool {
+        guard let savedFilterStore else { return false }
+        let before = lists
+        var after = lists
+        guard let saved = after.saveChangeToChosenList() else { return false }
+        lists = after
+        guard savedFilterStore.changeSavedFilter(id: saved.id, { $0.filter = saved.filter }) else {
+            lists = before
+            return false
+        }
         return true
     }
 
@@ -145,7 +161,7 @@ extension AppModel {
         copy.id = SavedFilter.id(forName: name, taken: savedFilters.map(\.id))
         copy.name = name
         // `position` counts Everything, so it is the 1-based place just after the original.
-        if savedFilterStore.addSavedFilter(copy, at: position + 1) { selectedFilterID = copy.id }
+        if savedFilterStore.addSavedFilter(copy, at: position + 1) { chooseFilter(copy.id) }
     }
 
     static func copyName(_ name: String, taken: Set<String>) -> String {

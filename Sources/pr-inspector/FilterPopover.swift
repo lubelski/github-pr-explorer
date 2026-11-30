@@ -49,9 +49,12 @@ struct FilterPopover: View {
                     .transition(.opacity.combined(with: .move(edge: .bottom)))
                 } else {
                     HStack {
-                        FilterLinkButton("Save as List\u{2026}") { withAnimation(.snappy(duration: 0.2)) { saving = true } }
-                            .disabled(!model.canChangeSavedFilters || draft.isEmpty)
-                            .help(model.canChangeSavedFilters ? "Keep this filter as a list in the navigation list" : "Lists cannot be changed here")
+                        FilterLinkButton(model.selectedFilter.isEverything ? "Save as List\u{2026}" : "Save as New List\u{2026}") {
+                            withAnimation(.snappy(duration: 0.2)) { saving = true }
+                        }
+                        .disabled(!model.canChangeSavedFilters || draft.isEmpty)
+                        .help(model.canChangeSavedFilters ? "Keep this filter as a new list in the navigation list"
+                                                          : ListHeaderButton.cannotChangeListsHelp)
                         Spacer()
                         Button("Cancel", action: close)
                             .keyboardShortcut(.cancelAction)
@@ -73,86 +76,107 @@ struct FilterPopover: View {
     }
 }
 
-/// Saving a filter: a name. On a saved filter's list it offers to update that one or to save a
-/// new one. Used in the Filter popover's footer.
+/// Saving a filter as a new list: a name, filled in from the filter and selected. Used in the
+/// Filter popover's footer. Writing an edited list's own filter is Save in the list's header.
 struct SaveFilterForm: View {
-    enum Choice: Hashable { case update, new }
-
     let model: AppModel
     let filter: PullRequestFilter
     let done: () -> Void
     let cancel: () -> Void
     var cancelTitle = "Back"
-    @State private var name = ""
-    @State private var choice: Choice
-    @FocusState private var nameFocused: Bool
+    @State private var name: String
 
-    init(model: AppModel, filter: PullRequestFilter, name: String = "", choice: Choice? = nil, cancelTitle: String = "Back",
+    init(model: AppModel, filter: PullRequestFilter, name: String? = nil, cancelTitle: String = "Back",
          done: @escaping () -> Void, cancel: @escaping () -> Void) {
         self.model = model
         self.cancelTitle = cancelTitle
         self.filter = filter
         self.done = done
         self.cancel = cancel
-        _name = State(initialValue: name)
-        _choice = State(initialValue: choice ?? (model.selectedFilter.isEverything ? .new : .update))
+        _name = State(initialValue: name ?? model.suggestedListName(for: filter))
     }
-
-    private var current: SavedFilter { model.selectedFilter }
-    private var canSave: Bool { choice == .update || !name.trimmingCharacters(in: .whitespaces).isEmpty }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            if !current.isEverything {
-                Picker("Save", selection: $choice) {
-                    Text("Update \u{201C}\(current.name)\u{201D}").tag(Choice.update)
-                    Text("Save as a new list").tag(Choice.new)
-                }
-                .pickerStyle(.radioGroup)
-                .labelsHidden()
-            }
-            if choice == .new {
-                HStack(spacing: 8) {
-                    Text("Name")
-                        .foregroundStyle(.secondary)
-                    TextField("Name", text: $name, prompt: Text(suggestedName))
-                        .labelsHidden()
-                        .textFieldStyle(.roundedBorder)
-                        .focused($nameFocused)
-                        .onSubmit(save)
-                }
-            }
+            ListNameRow(name: $name, submit: save)
             HStack {
-                Text(choice == .new ? "It becomes the last list in the navigation list."
-                                    : "\u{201C}\(current.name)\u{201D} changes for good, in saved-filters.json.")
+                Text("It becomes the last list in the navigation list.")
                     .font(.system(size: 11))
                     .foregroundStyle(.tertiary)
                     .lineLimit(2)
                 Spacer()
                 Button(cancelTitle, action: cancel)
                     .keyboardShortcut(.cancelAction)
-                Button(choice == .update ? "Update" : "Save", action: save)
+                Button("Save", action: save)
                     .keyboardShortcut(.defaultAction)
                     .buttonStyle(.borderedProminent)
-                    .disabled(!canSave)
+                    .disabled(!ListFilterState.canSave(name: name))
             }
         }
-        .onAppear { nameFocused = choice == .new }
-        .onChange(of: choice) { _, new in nameFocused = new == .new }
-    }
-
-    /// A name drawn from the filter, offered as the field's placeholder: its plain words, short.
-    private var suggestedName: String {
-        let words = filter.summary.trimmingCharacters(in: CharacterSet(charactersIn: "."))
-        return words.count > 40 ? String(words.prefix(39)) + "\u{2026}" : words
     }
 
     private func save() {
-        guard canSave else { return }
-        let made = switch choice {
-        case .update: model.updateSelectedFilter(with: filter)
-        case .new: model.saveNewFilter(filter, name: name)
+        guard ListFilterState.canSave(name: name), model.saveNewFilter(filter, name: name) else { return }
+        done()
+    }
+}
+
+/// Save List…'s popover, from the header of a filtered Pull Requests: a name, filled in from the
+/// filter and selected, then Cancel and Save. Return saves and Escape cancels. The new list is
+/// added last to the navigation list and chosen, and Pull Requests is left with no filter.
+struct SaveListPopover: View {
+    let model: AppModel
+    let filter: PullRequestFilter
+    var close: () -> Void = {}
+    @State private var name: String
+
+    init(model: AppModel, filter: PullRequestFilter, close: @escaping () -> Void = {}) {
+        self.model = model
+        self.filter = filter
+        self.close = close
+        _name = State(initialValue: model.suggestedListName(for: filter))
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ListNameRow(name: $name, submit: save)
+            HStack {
+                Spacer()
+                Button("Cancel", action: close)
+                    .keyboardShortcut(.cancelAction)
+                Button("Save", action: save)
+                    .keyboardShortcut(.defaultAction)
+                    .buttonStyle(.borderedProminent)
+                    .disabled(!ListFilterState.canSave(name: name))
+            }
         }
-        if made { done() }
+        .padding(16)
+        .frame(width: 320)
+    }
+
+    private func save() {
+        guard ListFilterState.canSave(name: name), model.saveNewFilter(filter, name: name) else { return }
+        close()
+    }
+}
+
+/// "Name" and its field, which takes the focus when it appears. A field that takes the focus
+/// has all of its text selected, as a Mac field does, so typing replaces the name filled in.
+struct ListNameRow: View {
+    @Binding var name: String
+    let submit: () -> Void
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text("Name")
+                .foregroundStyle(.secondary)
+            TextField("Name", text: $name)
+                .labelsHidden()
+                .textFieldStyle(.roundedBorder)
+                .focused($focused)
+                .onSubmit(submit)
+        }
+        .onAppear { focused = true }
     }
 }

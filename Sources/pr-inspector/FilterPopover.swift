@@ -1,4 +1,4 @@
-import GitHubPRExplorerCore
+import PRInspectorCore
 import SwiftUI
 
 /// The Filter popover, after Figma row 11: a filter made on the spot. It starts from what the

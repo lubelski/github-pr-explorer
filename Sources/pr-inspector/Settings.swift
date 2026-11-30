@@ -1,5 +1,5 @@
 import AppKit
-import GitHubPRExplorerCore
+import PRInspectorCore
 import SwiftUI
 
 /// The sections of Settings, in the order its sheet lists them.
@@ -123,7 +123,7 @@ struct GeneralSettingsView: View {
                 }
                 .pickerStyle(.segmented)
             } footer: {
-                FileFootnote(text: "Saved in settings.json in the configuration folder. Editing that file, or `github-pr-explorer-ctl config set`, changes these too.")
+                FileFootnote(text: "Saved in settings.json in the configuration folder. Editing that file, or `pr-inspector-ctl config set`, changes these too.")
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.top, 6)
             }

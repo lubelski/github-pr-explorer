@@ -1,7 +1,7 @@
 import Foundation
 import Testing
-@testable import github_pr_explorer_ctl
-@testable import GitHubPRExplorerCore
+@testable import pr_inspector_ctl
+@testable import PRInspectorCore
 
 /// Stars: the file, its schema, the store, the filter field, `ctl stars` and the MCP tools.
 /// The row menus' Star and Unstar are in `ListRowMenuTests`.

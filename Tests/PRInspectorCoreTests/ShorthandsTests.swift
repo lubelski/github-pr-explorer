@@ -1,7 +1,7 @@
 import Foundation
 import Testing
-@testable import github_pr_explorer_ctl
-@testable import GitHubPRExplorerCore
+@testable import pr_inspector_ctl
+@testable import PRInspectorCore
 
 /// Shorthands (MAC-73): the file, the labels, the search, clashes, the store, and `ctl`.
 @Suite struct ShorthandsTests {

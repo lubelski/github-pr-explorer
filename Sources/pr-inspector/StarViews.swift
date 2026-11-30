@@ -1,5 +1,5 @@
 import AppKit
-import GitHubPRExplorerCore
+import PRInspectorCore
 import SwiftUI
 
 extension Style {

@@ -1,5 +1,5 @@
 import Foundation
-import GitHubPRExplorerCore
+import PRInspectorCore
 
 /// `shorthands`: read and change `shorthands.json`, the short names the app draws in place of
 /// repositories, people and organizations. The same file Settings, Shorthands writes. Every change is recorded

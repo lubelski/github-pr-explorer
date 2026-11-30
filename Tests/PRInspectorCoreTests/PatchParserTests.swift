@@ -1,5 +1,5 @@
 import Testing
-@testable import GitHubPRExplorerCore
+@testable import PRInspectorCore
 
 @Suite struct PatchParserTests {
     @Test func addedLines() throws {

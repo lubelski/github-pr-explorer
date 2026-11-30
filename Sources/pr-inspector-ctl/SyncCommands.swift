@@ -1,5 +1,5 @@
 import Foundation
-import GitHubPRExplorerCore
+import PRInspectorCore
 
 /// `sync`: run one sync from GitHub, check the gh login, and report how the sync stands. And
 /// the index list and show read: the mock world, or the one the sync wrote.
@@ -10,7 +10,7 @@ extension ControlCommand {
         The sync reads open pull requests from GitHub through the gh login on this Mac: the
         ones that involve you, and every open one in the repositories in watchedRepositories.
         It is read-only. The index it writes is a cache next to the configuration folder, in
-        ~/Library/Application Support/github-pr-explorer/index, and is safe to delete.
+        ~/Library/Application Support/pr-inspector/index, and is safe to delete.
 
         Commands:
           sync run      Run one sync now, the same one the app runs on its timer, and print

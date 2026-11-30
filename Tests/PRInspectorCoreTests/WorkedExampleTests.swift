@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import GitHubPRExplorerCore
+@testable import PRInspectorCore
 
 /// `acme/api #4826` must match the Figma designs exactly.
 @Suite struct WorkedExampleTests {

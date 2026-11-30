@@ -1,5 +1,5 @@
 import Foundation
-import GitHubPRExplorerCore
+import PRInspectorCore
 import Observation
 import Sparkle
 

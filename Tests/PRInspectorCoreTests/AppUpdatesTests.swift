@@ -1,5 +1,5 @@
 import Foundation
-import GitHubPRExplorerCore
+import PRInspectorCore
 import Testing
 
 @Suite struct AppUpdatesTests {

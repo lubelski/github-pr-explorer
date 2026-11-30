@@ -1,7 +1,7 @@
 import Foundation
-import GitHubPRExplorerCore
+import PRInspectorCore
 
-/// `github-pr-explorer-ctl mcp`: a Model Context Protocol server over standard input and
+/// `pr-inspector-ctl mcp`: a Model Context Protocol server over standard input and
 /// output, so an agent in a chat can do what `ctl` does without a shell.
 ///
 /// It speaks JSON-RPC 2.0, one message per line, and offers tools. Today the tools are the
@@ -19,7 +19,7 @@ extension ControlCommand {
         Tools: \(MCPServer.tools.map(\.name).joined(separator: ", ")).
 
         Example client configuration:
-          {"mcpServers": {"github-pr-explorer": {"command": "\(name)", "args": ["mcp"]}}}
+          {"mcpServers": {"pr-inspector": {"command": "\(name)", "args": ["mcp"]}}}
         """
 
     /// Runs the server when the command is `mcp`, reading lines from `input` until it returns
@@ -101,7 +101,7 @@ final class MCPServer {
             result = [
                 "protocolVersion": version,
                 "capabilities": ["tools": ["listChanged": false]],
-                "serverInfo": ["name": "github-pr-explorer", "version": "1"],
+                "serverInfo": ["name": "pr-inspector", "version": "1"],
                 "instructions": "Saved filters, shorthands and stars for PR Inspector. The saved filter Everything is built in and always first. Try a filter with filter_evaluate before saving it. Filters use one language: sets joined by OR, each holding conditions joined by AND.",
             ]
         case "ping":
@@ -262,7 +262,7 @@ final class MCPServer {
 
     private func json(_ value: some Encodable) -> Result<String, Failure> {
         do {
-            return .success(String(decoding: try GitHubPRExplorerJSON.encoder().encode(value), as: UTF8.self))
+            return .success(String(decoding: try PRInspectorJSON.encoder().encode(value), as: UTF8.self))
         } catch {
             return .failure(.init("Could not encode the result: \(error)"))
         }

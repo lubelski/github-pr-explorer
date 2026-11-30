@@ -1,5 +1,5 @@
 import Foundation
-@testable import GitHubPRExplorerCore
+@testable import PRInspectorCore
 import Testing
 
 /// The Description as one text: what each block becomes, and what Copy gives.

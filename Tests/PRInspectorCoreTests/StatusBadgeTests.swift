@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import GitHubPRExplorerCore
+@testable import PRInspectorCore
 
 /// The badge, which names the status, and the detail line a list row shows beside it.
 @Suite struct StatusBadgeTests {

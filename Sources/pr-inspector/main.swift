@@ -8,4 +8,4 @@ if arguments.contains(PreviewRenderer.argument) {
     exit(status)
 }
 
-GitHubPRExplorerApp.main()
+PRInspectorApp.main()

@@ -9,9 +9,9 @@ public enum ChangeAuthor: String, Sendable, Hashable, CaseIterable {
     case mainWindow = "main window"
     /// A person, an editor, or an agent changed a file, and the app or `ctl` noticed it.
     case editedOnDisk = "edited on disk"
-    /// `github-pr-explorer-ctl`.
+    /// `pr-inspector-ctl`.
     case commandLine = "ctl"
-    /// An agent, through `github-pr-explorer-ctl mcp`.
+    /// An agent, through `pr-inspector-ctl mcp`.
     case mcp = "MCP"
     /// The app itself, such as creating the folder on first run.
     case app = "app"
@@ -57,8 +57,8 @@ public struct ConfigurationHistoryError: Error, Sendable, Hashable, CustomString
 public final class ConfigurationHistory {
     public static let defaultGitPath = "/usr/bin/git"
     /// The name and email on every version. They are placeholders, not a person.
-    public static let identityName = "github-pr-explorer"
-    public static let identityEmail = "github-pr-explorer@localhost"
+    public static let identityName = "pr-inspector"
+    public static let identityEmail = "pr-inspector@localhost"
     static let authorTrailer = "Changed-By"
 
     public let folder: URL
@@ -289,7 +289,7 @@ public final class ConfigurationHistory {
         if FileManager.default.fileExists(atPath: folder.path) { process.currentDirectoryURL = folder }
         // Errors go to a temporary file and the output to a pipe read here, so a large diff
         // cannot fill a pipe and stall git, and nothing waits on another thread.
-        let errorFile = FileManager.default.temporaryDirectory.appending(path: "github-pr-explorer-git-\(UUID().uuidString).txt")
+        let errorFile = FileManager.default.temporaryDirectory.appending(path: "pr-inspector-git-\(UUID().uuidString).txt")
         FileManager.default.createFile(atPath: errorFile.path, contents: nil)
         defer { try? FileManager.default.removeItem(at: errorFile) }
         let errorHandle = try FileHandle(forWritingTo: errorFile)

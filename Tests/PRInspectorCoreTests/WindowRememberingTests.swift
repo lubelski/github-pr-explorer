@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import GitHubPRExplorerCore
+@testable import PRInspectorCore
 
 /// What the windows before this one remembered, carried over once.
 @Suite struct CarriedWindowStateTests {

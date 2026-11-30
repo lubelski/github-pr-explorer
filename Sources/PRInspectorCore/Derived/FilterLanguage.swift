@@ -332,7 +332,7 @@ public struct PullRequestFilter: Codable, Sendable, Hashable {
         try JSONKeyCheck.check(data, fileName: fileName, allowed: shape, allowsSchemaKey: false)
         let filter: PullRequestFilter
         do {
-            filter = try GitHubPRExplorerJSON.decoder().decode(PullRequestFilter.self, from: data)
+            filter = try PRInspectorJSON.decoder().decode(PullRequestFilter.self, from: data)
         } catch let error as DecodingError {
             throw LayoutFileError.describe(error, fileName: fileName)
         } catch {
@@ -346,7 +346,7 @@ public struct PullRequestFilter: Codable, Sendable, Hashable {
 
     /// Sorted keys and pretty printed.
     public func encoded() throws -> Data {
-        try GitHubPRExplorerJSON.encoder().encode(self)
+        try PRInspectorJSON.encoder().encode(self)
     }
 }
 

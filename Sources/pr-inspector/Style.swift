@@ -1,5 +1,5 @@
 import AppKit
-import GitHubPRExplorerCore
+import PRInspectorCore
 import SwiftUI
 
 /// Sizes and colors the windows share. Colors are the system's, so light and dark both

@@ -63,7 +63,7 @@ enum RESTAnswer: Sendable {
 struct GitHubAPIClient: Sendable {
     static let graphQLURL = URL(string: "https://api.github.com/graphql")!
     static let restBase = URL(string: "https://api.github.com")!
-    static let userAgent = "github-pr-explorer"
+    static let userAgent = "pr-inspector"
 
     let transport: any GitHubTransport
     let now: @Sendable () -> Date

@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import GitHubPRExplorerCore
+@testable import PRInspectorCore
 
 /// The sync against a fake GitHub built from hand-written fixtures. Nothing here touches the
 /// network, the real `gh`, or the real Application Support folder.
@@ -297,7 +297,7 @@ import Testing
         guard case .failed(let message)? = status.problem else { Issue.record("expected a failure"); return }
         #expect(!message.contains(FakeGitHub.token))
         let snapshot = try #require(try storage.load())
-        let text = String(decoding: try GitHubPRExplorerJSON.encoder().encode(snapshot), as: UTF8.self)
+        let text = String(decoding: try PRInspectorJSON.encoder().encode(snapshot), as: UTF8.self)
         #expect(!text.contains(FakeGitHub.token))
         #expect(!text.contains("bearer"))
         #expect(GitHubCLITokenProvider.redacted("bad token gho_abc123XYZ here") == "bad token [token removed] here")
@@ -306,7 +306,7 @@ import Testing
     // MARK: The saved snapshot
 
     @Test func theSnapshotIsSavedAndOpensBeforeTheFirstFetch() async throws {
-        let folder = FileManager.default.temporaryDirectory.appending(path: "github-pr-explorer-index-\(UUID().uuidString)")
+        let folder = FileManager.default.temporaryDirectory.appending(path: "pr-inspector-index-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: folder) }
         let storage = JSONFileIndexStorage(folder: folder)
         #expect(try storage.load() == nil)
@@ -337,7 +337,7 @@ import Testing
     }
 
     @Test func anUnreadableSnapshotIsReportedAndBuiltAgain() async throws {
-        let folder = FileManager.default.temporaryDirectory.appending(path: "github-pr-explorer-index-\(UUID().uuidString)")
+        let folder = FileManager.default.temporaryDirectory.appending(path: "pr-inspector-index-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: folder) }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try Data("not json".utf8).write(to: folder.appending(path: "github.json"))

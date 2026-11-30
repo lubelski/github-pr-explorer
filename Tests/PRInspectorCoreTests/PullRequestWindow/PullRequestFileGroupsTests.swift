@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import GitHubPRExplorerCore
+@testable import PRInspectorCore
 
 /// The pull request window's diff: what kind of file each path is, files grouped by
 /// folder, totals by kind, and the window's title.

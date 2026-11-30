@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import GitHubPRExplorerCore
+@testable import PRInspectorCore
 
 /// A configuration folder in the temporary directory, removed afterwards. No test reads or
 /// writes the real folder under ~/Library.
@@ -11,7 +11,7 @@ final class TemporaryConfiguration {
 
     init(gitPath: String = ConfigurationHistory.defaultGitPath) {
         folder = FileManager.default.temporaryDirectory
-            .appending(path: "github-pr-explorer-config-test-\(UUID().uuidString)", directoryHint: .isDirectory)
+            .appending(path: "pr-inspector-config-test-\(UUID().uuidString)", directoryHint: .isDirectory)
         // Each version a minute after the one before, so history reads in a fixed order.
         var dates = clock
         store = ConfigurationStore(folder: folder, gitPath: gitPath, commitDate: {
@@ -53,7 +53,7 @@ let myStars = """
         #expect(!config.exists("layouts"), "a new folder has no layout files")
         #expect(try ConfigurationSettings.decode(Data(config.read("settings.json").utf8)) == .defaults)
         #expect(snapshot.problems.isEmpty, "\(snapshot.problems)")
-        #expect(try config.read("README.md").contains("github-pr-explorer-ctl config validate"))
+        #expect(try config.read("README.md").contains("pr-inspector-ctl config validate"))
 
         let versions = try config.versions()
         #expect(versions.count == 1)
@@ -285,7 +285,7 @@ let myStars = """
         try config.store.prepare(author: .app)
         let author = try config.store.history.git(["log", "-1", "--format=%an <%ae>|%cn <%ce>"])
         #expect(author.trimmingCharacters(in: .newlines)
-                == "github-pr-explorer <github-pr-explorer@localhost>|github-pr-explorer <github-pr-explorer@localhost>")
+                == "pr-inspector <pr-inspector@localhost>|pr-inspector <pr-inspector@localhost>")
         let local = try config.read(".git/config")
         #expect(!local.contains("[user]"), "the identity is passed per command, not written to any config")
     }

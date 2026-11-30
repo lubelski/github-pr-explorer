@@ -1,5 +1,5 @@
 import AppKit
-import GitHubPRExplorerCore
+import PRInspectorCore
 import Observation
 
 /// The configuration folder as the app sees it: the store, what it last read, its history, and

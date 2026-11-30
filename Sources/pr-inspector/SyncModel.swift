@@ -1,5 +1,5 @@
 import Foundation
-import GitHubPRExplorerCore
+import PRInspectorCore
 import Observation
 
 /// Where the window's pull requests come from, and the sync when that is GitHub.
@@ -50,7 +50,7 @@ final class SyncModel {
         self.storage = nil
         // Shown with ~ for the home folder, so a render never shows whose Mac drew it.
         self.indexLocation = FileManager.default.homeDirectoryForCurrentUser
-            .appending(path: "Library/Application Support/github-pr-explorer/index/github.json")
+            .appending(path: "Library/Application Support/pr-inspector/index/github.json")
         self.status = previewStatus
         self.ghPath = ghPath
         self.source = source

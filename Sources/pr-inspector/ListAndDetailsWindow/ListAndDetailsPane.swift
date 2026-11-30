@@ -1,4 +1,4 @@
-import GitHubPRExplorerCore
+import PRInspectorCore
 import SwiftUI
 
 // The main window's details pane: the selected pull request's title and the opening of its

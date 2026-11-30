@@ -305,7 +305,7 @@ public struct ShorthandsFile: Codable, Sendable, Hashable {
 
     /// Sorted keys and pretty printed, the same bytes on every run.
     public func encoded() throws -> Data {
-        var data = try GitHubPRExplorerJSON.encoder().encode(self)
+        var data = try PRInspectorJSON.encoder().encode(self)
         data.append(0x0A)
         return data
     }
@@ -315,7 +315,7 @@ public struct ShorthandsFile: Codable, Sendable, Hashable {
         try JSONKeyCheck.check(data, fileName: fileName, allowed: JSONKeyCheck.shorthandsShape)
         let file: ShorthandsFile
         do {
-            file = try GitHubPRExplorerJSON.decoder().decode(ShorthandsFile.self, from: data)
+            file = try PRInspectorJSON.decoder().decode(ShorthandsFile.self, from: data)
         } catch let error as DecodingError {
             throw LayoutFileError.describe(error, fileName: fileName)
         } catch {

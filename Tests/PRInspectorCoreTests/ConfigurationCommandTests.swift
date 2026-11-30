@@ -1,7 +1,7 @@
 import Foundation
 import Testing
-@testable import github_pr_explorer_ctl
-@testable import GitHubPRExplorerCore
+@testable import pr_inspector_ctl
+@testable import PRInspectorCore
 
 /// `config`, always with `--config` and a temporary folder.
 @Suite struct ConfigurationCommandTests {
@@ -17,7 +17,7 @@ import Testing
         #expect(result.output == config.folder.standardizedFileURL.path + "\n")
         #expect(!config.store.exists)
         // The default, with no --config, is the app's folder. Only printed, never touched.
-        #expect(ControlCommand.run(["config", "path"]).output.hasSuffix("/Library/Application Support/github-pr-explorer/config\n"))
+        #expect(ControlCommand.run(["config", "path"]).output.hasSuffix("/Library/Application Support/pr-inspector/config\n"))
     }
 
     @Test func validateBeforeAndAfter() throws {
@@ -78,7 +78,7 @@ import Testing
         #expect(!result.output.contains("ayout"))
 
         result = run("config", "show", "--json")
-        let report = try GitHubPRExplorerJSON.decoder().decode(ControlCommand.ConfigurationReport.self, from: Data(result.output.utf8))
+        let report = try PRInspectorJSON.decoder().decode(ControlCommand.ConfigurationReport.self, from: Data(result.output.utf8))
         #expect(report.settings.syncIntervalSeconds == 600)
         #expect(!result.output.contains("ayout"))
 
@@ -90,7 +90,7 @@ import Testing
         #expect(lines.allSatisfy { $0[0].count == 7 && $0[1].hasSuffix(" UTC") })
         #expect(run("config", "history", "--limit", "1").output.split(separator: "\n").count == 1)
         #expect(run("config", "history", "--limit", "zero").exitCode == 2)
-        let versions = try GitHubPRExplorerJSON.decoder().decode([ConfigurationVersion].self, from: Data(run("config", "history", "--json").output.utf8))
+        let versions = try PRInspectorJSON.decoder().decode([ConfigurationVersion].self, from: Data(run("config", "history", "--json").output.utf8))
         #expect(versions.count == 3)
     }
 

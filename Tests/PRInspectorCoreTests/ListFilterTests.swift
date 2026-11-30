@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import GitHubPRExplorerCore
+@testable import PRInspectorCore
 
 @Suite struct ListFilterTests {
     let world = MockWorld.standard

@@ -1,4 +1,4 @@
-import GitHubPRExplorerCore
+import PRInspectorCore
 import SwiftUI
 
 // The main window: a navigation list, a list of pull requests and a details pane, with no diff

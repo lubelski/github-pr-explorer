@@ -39,18 +39,19 @@
 #      so on a Mac that releases AI Meter or Claude FM this is the same key.
 #
 # Environment, all optional:
-#   GITHUB_PR_EXPLORER_RELEASE_REPO     The GitHub repository that hosts releases. Defaults to
-#                                 lubelski/github-pr-explorer. Installed copies download the feed
-#                                 and the zip without signing in, so it must be public.
+#   PR_INSPECTOR_RELEASE_REPO     The GitHub repository that hosts releases. Defaults to
+#                                 lubelski/github-pr-explorer, the repository's name from before
+#                                 the app was renamed. Installed copies download the feed and the
+#                                 zip without signing in, so it must be public.
 #   NOTARY_KEY_FILE               The API key's .p8 file, its key ID, and its issuer ID.
 #   NOTARY_KEY_ID                 Used only when all three are set, ahead of the conf file.
 #   NOTARY_ISSUER_ID
 #   NOTARY_CONF                   The file with the API key lines. Defaults to
 #                                 ~/.appstoreconnect/notary.conf.
-#   GITHUB_PR_EXPLORER_NOTARY_PROFILE   The notarytool profile name, used when there is no API key.
+#   PR_INSPECTOR_NOTARY_PROFILE   The notarytool profile name, used when there is no API key.
 #                                 Defaults to AIMeter.
-#   GITHUB_PR_EXPLORER_SPARKLE_KEY_FILE A file with the private signing key, instead of the Keychain.
-#   GITHUB_PR_EXPLORER_PUBLIC_KEY       The public signing key, instead of scripts/sparkle-public-key.txt.
+#   PR_INSPECTOR_SPARKLE_KEY_FILE A file with the private signing key, instead of the Keychain.
+#   PR_INSPECTOR_PUBLIC_KEY       The public signing key, instead of scripts/sparkle-public-key.txt.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -71,12 +72,12 @@ else
   [[ "$VERSION" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || usage
 fi
 
-REPO="${GITHUB_PR_EXPLORER_RELEASE_REPO:-lubelski/github-pr-explorer}"
-NOTARY_PROFILE="${GITHUB_PR_EXPLORER_NOTARY_PROFILE:-AIMeter}"
+REPO="${PR_INSPECTOR_RELEASE_REPO:-lubelski/github-pr-explorer}"
+NOTARY_PROFILE="${PR_INSPECTOR_NOTARY_PROFILE:-AIMeter}"
 TAG="v$VERSION"
 SPARKLE_BIN=.build/artifacts/sparkle/Sparkle/bin
 OUT=build/release
-ZIP="$OUT/github-pr-explorer-$VERSION.zip"
+ZIP="$OUT/pr-inspector-$VERSION.zip"
 
 fail() { echo "error: $*" >&2; exit 1; }
 
@@ -169,7 +170,7 @@ notary_works() { xcrun notarytool history "${NOTARY_ARGS[@]}" >/dev/null 2>&1; }
 
 # --- Checks, before anything is built ---
 
-PUBLIC_KEY="${GITHUB_PR_EXPLORER_PUBLIC_KEY:-$(cat scripts/sparkle-public-key.txt 2>/dev/null || true)}"
+PUBLIC_KEY="${PR_INSPECTOR_PUBLIC_KEY:-$(cat scripts/sparkle-public-key.txt 2>/dev/null || true)}"
 
 if $CHECK_ONLY; then
   ready=true
@@ -235,9 +236,9 @@ fi
 
 # --- Build ---
 
-GITHUB_PR_EXPLORER_VERSION="$VERSION" \
-GITHUB_PR_EXPLORER_FEED_URL="https://github.com/$REPO/releases/latest/download/appcast.xml" \
-GITHUB_PR_EXPLORER_PUBLIC_KEY="$PUBLIC_KEY" \
+PR_INSPECTOR_VERSION="$VERSION" \
+PR_INSPECTOR_FEED_URL="https://github.com/$REPO/releases/latest/download/appcast.xml" \
+PR_INSPECTOR_PUBLIC_KEY="$PUBLIC_KEY" \
   ./scripts/bundle.sh
 
 APP="build/PR Inspector.app"
@@ -262,7 +263,7 @@ fi
 
 ditto -c -k --keepParent "$APP" "$ZIP"
 KEY_ARGS=()
-[[ -n "${GITHUB_PR_EXPLORER_SPARKLE_KEY_FILE:-}" ]] && KEY_ARGS=(--ed-key-file "$GITHUB_PR_EXPLORER_SPARKLE_KEY_FILE")
+[[ -n "${PR_INSPECTOR_SPARKLE_KEY_FILE:-}" ]] && KEY_ARGS=(--ed-key-file "$PR_INSPECTOR_SPARKLE_KEY_FILE")
 "$SPARKLE_BIN/generate_appcast" ${KEY_ARGS[@]+"${KEY_ARGS[@]}"} \
   --download-url-prefix "https://github.com/$REPO/releases/download/$TAG/" \
   --link "https://github.com/$REPO" \

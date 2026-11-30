@@ -1,5 +1,5 @@
 import AppKit
-import GitHubPRExplorerCore
+import PRInspectorCore
 import SwiftUI
 
 // The pull request window: how the rest of the app opens a pull request's window. It began as

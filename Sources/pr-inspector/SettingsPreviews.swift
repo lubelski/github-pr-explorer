@@ -1,5 +1,5 @@
 import AppKit
-import GitHubPRExplorerCore
+import PRInspectorCore
 import SwiftUI
 
 /// Settings' render states, for `--render-previews`: each section in the Settings sheet, drawn
@@ -38,7 +38,7 @@ enum SettingsPreviews {
     /// A store in a new temporary folder, with each version a few minutes after the last.
     static func store(gitPath: String = ConfigurationHistory.defaultGitPath) -> ConfigurationStore {
         let folder = FileManager.default.temporaryDirectory
-            .appending(path: "github-pr-explorer-render-\(UUID().uuidString)", directoryHint: .isDirectory)
+            .appending(path: "pr-inspector-render-\(UUID().uuidString)", directoryHint: .isDirectory)
         folders.append(folder)
         var date = MockWorld.now.addingTimeInterval(-26 * 3600)
         let steps: [TimeInterval] = [0, 3 * 3600, 7 * 3600, 40 * 60, 9 * 60, 4 * 3600, 2 * 3600, 25 * 60]
@@ -88,7 +88,7 @@ enum SettingsPreviews {
     static func model(_ store: ConfigurationStore, configure: (ConfigurationModel) -> Void = { _ in }) -> ConfigurationModel {
         let model = ConfigurationModel(store: store, clock: { MockWorld.now.addingTimeInterval(-12 * 60) })
         model.start(watching: false)
-        model.displayPath = "~/Library/Application Support/github-pr-explorer/config"
+        model.displayPath = "~/Library/Application Support/pr-inspector/config"
         configure(model)
         return model
     }

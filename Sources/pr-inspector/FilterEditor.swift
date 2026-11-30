@@ -1,5 +1,5 @@
 import AppKit
-import GitHubPRExplorerCore
+import PRInspectorCore
 import SwiftUI
 
 // The parts the two filter popovers share, after Figma rows 11 and 13: the Filter popover for

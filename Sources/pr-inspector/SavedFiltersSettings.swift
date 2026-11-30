@@ -1,4 +1,4 @@
-import GitHubPRExplorerCore
+import PRInspectorCore
 import SwiftUI
 
 /// Settings, Saved Filters, after Figma row 13: the list of saved filters, managed as a list
@@ -80,7 +80,7 @@ struct SavedFiltersSettingsView: View {
                     .disabled(selected == nil)
                 Spacer()
             }
-            FileFootnote(text: "Saved in saved-filters.json in the configuration folder, which `github-pr-explorer-ctl filters` and MCP change too. Stars are in stars.json. To change what a filter shows, right-click it in Saved Filters in the window and choose Edit Filter\u{2026}")
+            FileFootnote(text: "Saved in saved-filters.json in the configuration folder, which `pr-inspector-ctl filters` and MCP change too. Stars are in stars.json. To change what a filter shows, right-click it in Saved Filters in the window and choose Edit Filter\u{2026}")
         }
         .padding(20)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

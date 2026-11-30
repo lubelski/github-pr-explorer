@@ -1,5 +1,5 @@
 import AppKit
-import GitHubPRExplorerCore
+import PRInspectorCore
 import SwiftUI
 
 // A hover readout: a few styled lines shown while the pointer rests on a view, like a system

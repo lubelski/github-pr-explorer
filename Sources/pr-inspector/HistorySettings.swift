@@ -1,4 +1,4 @@
-import GitHubPRExplorerCore
+import PRInspectorCore
 import SwiftUI
 
 /// Settings, History: every version of the configuration folder, newest first, what each one
@@ -9,7 +9,7 @@ struct HistorySettingsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Every change to the configuration is kept as a version, whoever made it: this window, an agent or editor changing a file, or github-pr-explorer-ctl.")
+                Text("Every change to the configuration is kept as a version, whoever made it: this window, an agent or editor changing a file, or pr-inspector-ctl.")
                 Text("Restoring a version adds a new version with the files as they were then. Nothing is lost: the versions after it stay here and can be restored too.")
                     .foregroundStyle(.secondary)
             }
@@ -71,7 +71,7 @@ extension ConfigurationVersion {
         switch author {
         case "": "Unknown"
         case ChangeAuthor.editedOnDisk.rawValue: "Edited on disk"
-        case ChangeAuthor.commandLine.rawValue: "github-pr-explorer-ctl"
+        case ChangeAuthor.commandLine.rawValue: "pr-inspector-ctl"
         case ChangeAuthor.app.rawValue: "The app"
         case ChangeAuthor.mainWindow.rawValue: "The main window"
         default: author

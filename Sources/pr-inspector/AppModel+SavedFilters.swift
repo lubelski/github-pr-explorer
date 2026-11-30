@@ -1,5 +1,5 @@
 import Foundation
-import GitHubPRExplorerCore
+import PRInspectorCore
 
 /// Where the main window writes saved filters. `ConfigurationModel` is the one the app uses, so
 /// every change lands in `saved-filters.json` through `ConfigurationStore`, is kept in History,

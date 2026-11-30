@@ -1,4 +1,4 @@
-import GitHubPRExplorerCore
+import PRInspectorCore
 import SwiftUI
 
 /// Quiet status at the right end of the title bar, right-aligned, in this order: in GitHub

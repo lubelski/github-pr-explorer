@@ -1,5 +1,5 @@
 import Foundation
-import GitHubPRExplorerCore
+import PRInspectorCore
 
 /// The shorthand tools of `ctl mcp`: the same as `ctl shorthands list`, `set` and `remove`,
 /// through the same store, with changes recorded as made by "MCP".
@@ -36,7 +36,7 @@ extension MCPServer {
         case "shorthands_list":
             let snapshot = store.exists ? store.reload() : .builtIn
             do {
-                let data = try GitHubPRExplorerJSON.encoder().encode(ControlCommand.ShorthandsReport(snapshot.shorthands))
+                let data = try PRInspectorJSON.encoder().encode(ControlCommand.ShorthandsReport(snapshot.shorthands))
                 return .success(String(decoding: data, as: UTF8.self))
             } catch {
                 return .failure(.init("Could not encode the result: \(error)"))

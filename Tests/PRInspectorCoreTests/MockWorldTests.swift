@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import GitHubPRExplorerCore
+@testable import PRInspectorCore
 
 @Suite struct MockWorldTests {
     let world = MockWorld.standard
@@ -100,7 +100,7 @@ import Testing
     // MARK: Determinism and placeholders
 
     @Test func twoBuildsEncodeToIdenticalJSON() throws {
-        let encoder = GitHubPRExplorerJSON.encoder()
+        let encoder = PRInspectorJSON.encoder()
         let first = try encoder.encode(MockWorld.build())
         let second = try encoder.encode(MockWorld.build())
         #expect(first == second)
@@ -108,8 +108,8 @@ import Testing
     }
 
     @Test func jsonRoundTrips() throws {
-        let data = try GitHubPRExplorerJSON.encoder().encode(world)
-        let decoded = try GitHubPRExplorerJSON.decoder().decode(MockWorld.self, from: data)
+        let data = try PRInspectorJSON.encoder().encode(world)
+        let decoded = try PRInspectorJSON.decoder().decode(MockWorld.self, from: data)
         #expect(decoded.pullRequests == world.pullRequests)
     }
 

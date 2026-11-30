@@ -1,5 +1,5 @@
 import AppKit
-import GitHubPRExplorerCore
+import PRInspectorCore
 import SwiftUI
 
 /// The render states for saved filters' lists, the Filter popover, a filter applied and not

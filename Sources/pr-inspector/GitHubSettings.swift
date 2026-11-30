@@ -1,4 +1,4 @@
-import GitHubPRExplorerCore
+import PRInspectorCore
 import SwiftUI
 
 /// Settings, GitHub: where pull requests come from, the gh login, how often to sync, and the
@@ -122,7 +122,7 @@ struct GitHubSettingsView: View {
             }
 
             Section {
-                FileFootnote(text: "Saved in settings.json as pullRequestSource, syncIntervalSeconds and watchedRepositories. github-pr-explorer-ctl config set changes them too, and github-pr-explorer-ctl sync status reports the sync. Synced data is a cache in \(displayIndexFolder), never in the configuration folder.")
+                FileFootnote(text: "Saved in settings.json as pullRequestSource, syncIntervalSeconds and watchedRepositories. pr-inspector-ctl config set changes them too, and pr-inspector-ctl sync status reports the sync. Synced data is a cache in \(displayIndexFolder), never in the configuration folder.")
             }
             if let problem = configuration.snapshot.problems.first(where: { $0.file == ConfigurationSettings.fileName }) {
                 Section {

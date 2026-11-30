@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import GitHubPRExplorerCore
+@testable import PRInspectorCore
 
 /// The filter being edited in the window's popovers, the values they offer, and the ids a
 /// saved filter gets from its name.

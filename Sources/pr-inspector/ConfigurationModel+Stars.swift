@@ -1,4 +1,4 @@
-import GitHubPRExplorerCore
+import PRInspectorCore
 
 /// Stars, changed from the main window or from Settings, Saved Filters. Each change is one
 /// write of `stars.json` and one version in History, through the store.

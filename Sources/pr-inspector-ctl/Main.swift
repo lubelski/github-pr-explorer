@@ -1,7 +1,7 @@
 import Foundation
 
 @main
-struct GitHubPRExplorerControl {
+struct PRInspectorControl {
     static func main() async {
         let arguments = Array(CommandLine.arguments.dropFirst())
         // `mcp` serves until standard input closes, answering each line as it arrives.

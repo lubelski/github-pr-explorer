@@ -1,5 +1,5 @@
 import Foundation
-import GitHubPRExplorerCore
+import PRInspectorCore
 
 /// `config`: read and change the configuration folder, the same files the app's Settings
 /// writes. Every change is recorded in the folder's history as made by "ctl".
@@ -26,7 +26,7 @@ extension ControlCommand {
 
         Options:
           --config <folder>   Use this folder instead of the app's, which is
-                              ~/Library/Application Support/github-pr-explorer/config.
+                              ~/Library/Application Support/pr-inspector/config.
 
         Examples:
           \(name) config set appearance dark
@@ -237,7 +237,7 @@ extension ControlCommand {
 
     static func encodeJSON(_ value: some Encodable) -> ControlCommandResult {
         do {
-            let data = try GitHubPRExplorerJSON.encoder().encode(value)
+            let data = try PRInspectorJSON.encoder().encode(value)
             return .success(String(decoding: data, as: UTF8.self) + "\n")
         } catch {
             return .failure("Could not encode JSON: \(error)\n")

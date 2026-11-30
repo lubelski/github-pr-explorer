@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import GitHubPRExplorerCore
+@testable import PRInspectorCore
 
 /// The main window's list and details: what a row shows, the badge and the time in status,
 /// the pill's segments and its shorter forms, the folders that change, the description without

@@ -1,4 +1,4 @@
-import GitHubPRExplorerCore
+import PRInspectorCore
 import SwiftUI
 
 // The main window's lists: the navigation list and the lists of things (saved filters,

@@ -1,5 +1,5 @@
 import Foundation
-import GitHubPRExplorerCore
+import PRInspectorCore
 import Observation
 
 /// What the main window shows: which pull request, which saved filter, and the filter applied.

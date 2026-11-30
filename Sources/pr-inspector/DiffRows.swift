@@ -1,5 +1,5 @@
 import AppKit
-import GitHubPRExplorerCore
+import PRInspectorCore
 import SwiftUI
 
 // A diff's rows, inline or side by side, as the pull request window draws them, and their

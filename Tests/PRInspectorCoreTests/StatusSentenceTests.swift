@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import GitHubPRExplorerCore
+@testable import PRInspectorCore
 
 /// One case per state of the precedence documented on `StatusSentence`.
 @Suite struct StatusSentenceTests {

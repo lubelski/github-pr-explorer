@@ -1,5 +1,5 @@
 import Foundation
-@testable import GitHubPRExplorerCore
+@testable import PRInspectorCore
 
 /// A GitHub that answers from the hand-written fixtures in `Fixtures/GitHub`, in GitHub's own
 /// response shapes, with placeholder people and repositories. It never touches the network.

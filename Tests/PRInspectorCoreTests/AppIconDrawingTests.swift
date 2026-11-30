@@ -1,7 +1,7 @@
 import CoreGraphics
 import Foundation
 import Testing
-@testable import GitHubPRExplorerCore
+@testable import PRInspectorCore
 
 @Suite struct AppIconDrawingTests {
     /// The box, in canvas pixels, of every pixel a layer draws, or nil when it draws nothing.

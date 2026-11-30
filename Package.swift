@@ -2,7 +2,7 @@
 import PackageDescription
 
 let package = Package(
-    name: "github-pr-explorer",
+    name: "pr-inspector",
     platforms: [.macOS(.v27)],
     dependencies: [
         // The updater. Only the app links it, and only `AppUpdater.swift` imports it.
@@ -11,23 +11,23 @@ let package = Package(
     targets: [
         // Models, derived logic, the index protocol, and the mock world. Foundation only.
         .target(
-            name: "GitHubPRExplorerCore"
+            name: "PRInspectorCore"
         ),
         // The command line tool over the index: the mock world or the synced one, and one sync.
         .executableTarget(
-            name: "github-pr-explorer-ctl",
-            dependencies: ["GitHubPRExplorerCore"]
+            name: "pr-inspector-ctl",
+            dependencies: ["PRInspectorCore"]
         ),
         // The app: the main window, a list of pull requests and their details, and a window for
         // each pull request opened from it. It also
         // draws its views to PNG files with `--render-previews`, for pull request evidence.
         .executableTarget(
-            name: "github-pr-explorer",
-            dependencies: ["GitHubPRExplorerCore", .product(name: "Sparkle", package: "Sparkle")]
+            name: "pr-inspector",
+            dependencies: ["PRInspectorCore", .product(name: "Sparkle", package: "Sparkle")]
         ),
         .testTarget(
-            name: "GitHubPRExplorerCoreTests",
-            dependencies: ["GitHubPRExplorerCore", "github-pr-explorer-ctl"],
+            name: "PRInspectorCoreTests",
+            dependencies: ["PRInspectorCore", "pr-inspector-ctl"],
             // Hand-written GitHub answers, read from the source folder by `FakeGitHub`.
             exclude: ["Fixtures"]
         ),

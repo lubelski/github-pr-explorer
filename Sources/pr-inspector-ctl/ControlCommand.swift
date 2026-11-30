@@ -1,5 +1,5 @@
 import Foundation
-import GitHubPRExplorerCore
+import PRInspectorCore
 
 /// What a command printed and how it ended. Tests call `ControlCommand.run` and read this
 /// instead of starting a process.
@@ -17,10 +17,10 @@ struct ControlCommandResult: Equatable {
     }
 }
 
-/// `github-pr-explorer-ctl`: inspect the index from the command line, run a sync, and read and
+/// `pr-inspector-ctl`: inspect the index from the command line, run a sync, and read and
 /// change the configuration folder. The index is the mock world or the synced GitHub index.
 enum ControlCommand {
-    static let name = "github-pr-explorer-ctl"
+    static let name = "pr-inspector-ctl"
 
     static let help = """
         \(name): inspect PR Inspector's pull request index, run a sync, and read and
@@ -46,7 +46,7 @@ enum ControlCommand {
         Options:
           --config <folder>      Use this configuration folder instead of the app's.
           --index <folder>       Use this synced index folder instead of the app's, which is
-                                 ~/Library/Application Support/github-pr-explorer/index.
+                                 ~/Library/Application Support/pr-inspector/index.
           --source mock|github   For list, show, filters and mcp: which index to read. Default: the
                                  pullRequestSource setting.
 
@@ -232,7 +232,7 @@ enum ControlCommand {
         }
         if asJSON {
             do {
-                let data = try GitHubPRExplorerJSON.encoder().encode(pr)
+                let data = try PRInspectorJSON.encoder().encode(pr)
                 return .success(String(decoding: data, as: UTF8.self) + "\n")
             } catch {
                 return .failure("Could not encode \(reference): \(error)\n")
@@ -265,7 +265,7 @@ enum ControlCommand {
         }
         let directory = URL(fileURLWithPath: arguments[0], isDirectory: true)
         let pullRequestDirectory = directory.appendingPathComponent("pull-requests", isDirectory: true)
-        let encoder = GitHubPRExplorerJSON.encoder()
+        let encoder = PRInspectorJSON.encoder()
         do {
             try FileManager.default.createDirectory(at: pullRequestDirectory, withIntermediateDirectories: true)
             var names: [String] = []

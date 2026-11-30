@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import GitHubPRExplorerCore
+@testable import PRInspectorCore
 
 /// Freshness, ages, and the description's markdown, worked out without SwiftUI.
 @Suite struct FreshnessAndMarkdownTests {

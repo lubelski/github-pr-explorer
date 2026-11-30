@@ -77,15 +77,15 @@ public protocol GitHubIndexStorage: Sendable {
 }
 
 /// The synced index as one JSON file, `github.json`, in
-/// `~/Library/Application Support/github-pr-explorer/index/`. That folder is next to the
+/// `~/Library/Application Support/pr-inspector/index/`. That folder is next to the
 /// configuration folder and never inside it: the configuration folder is a git repository
 /// and must never hold fetched data. Tests pass a temporary folder.
 public struct JSONFileIndexStorage: GitHubIndexStorage {
     public static let fileName = "github.json"
 
-    /// `~/Library/Application Support/github-pr-explorer/index`. Only the app and `ctl` use it.
+    /// `~/Library/Application Support/pr-inspector/index`. Only the app and `ctl` use it.
     public static var defaultFolder: URL {
-        URL.applicationSupportDirectory.appending(path: "github-pr-explorer/index", directoryHint: .isDirectory)
+        URL.applicationSupportDirectory.appending(path: "pr-inspector/index", directoryHint: .isDirectory)
     }
 
     public let folder: URL
@@ -99,7 +99,7 @@ public struct JSONFileIndexStorage: GitHubIndexStorage {
     public func load() throws -> GitHubIndexSnapshot? {
         guard FileManager.default.fileExists(atPath: location.path) else { return nil }
         let data = try Data(contentsOf: location)
-        let snapshot = try GitHubPRExplorerJSON.decoder().decode(GitHubIndexSnapshot.self, from: data)
+        let snapshot = try PRInspectorJSON.decoder().decode(GitHubIndexSnapshot.self, from: data)
         guard snapshot.formatVersion == GitHubIndexSnapshot.currentFormatVersion else { return nil }
         return snapshot
     }

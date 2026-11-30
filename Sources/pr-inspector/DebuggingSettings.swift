@@ -1,5 +1,5 @@
 import AppKit
-import GitHubPRExplorerCore
+import PRInspectorCore
 import SwiftUI
 
 /// Settings, Debugging: read-only facts for finding out why something went wrong. It shows

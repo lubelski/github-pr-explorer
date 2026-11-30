@@ -1,5 +1,5 @@
 import Foundation
-import GitHubPRExplorerCore
+import PRInspectorCore
 
 /// The readable form of `pull-request show`: every section of one pull request.
 enum PullRequestReport {

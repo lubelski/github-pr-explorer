@@ -1,7 +1,7 @@
 import Foundation
 import Testing
-@testable import github_pr_explorer_ctl
-@testable import GitHubPRExplorerCore
+@testable import pr_inspector_ctl
+@testable import PRInspectorCore
 
 /// Written with "blocked", the status value from before each status named its reason, so these
 /// tests also show that `ctl` and MCP still take it, meaning merge conflicts or check failed.

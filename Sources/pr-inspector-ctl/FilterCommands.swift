@@ -1,5 +1,5 @@
 import Foundation
-import GitHubPRExplorerCore
+import PRInspectorCore
 
 /// `filters`: list, read, evaluate, add, change, move and remove saved filters, the same
 /// `saved-filters.json` the app's Settings writes. MCP's saved filter tools call the same

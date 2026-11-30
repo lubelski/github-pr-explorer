@@ -34,7 +34,7 @@ enum ConfigurationReadme {
           `{"kind": "person", "for": "ada-park", "shorthand": "Ada"}` or
           `{"kind": "organization", "for": "acme", "shorthand": "Acme"}`. Display only: titles,
           comments, links and anything sent to GitHub are unchanged. Missing means none.
-          `github-pr-explorer-ctl shorthands set`, its MCP tools and Settings, Shorthands write
+          `pr-inspector-ctl shorthands set`, its MCP tools and Settings, Shorthands write
           it.
         - `saved-filters.json`: the saved filters, in the order Saved Filters lists them. "Everything" is
           always first and is not among them. Each saved filter has `id` (lowercase letters,
@@ -50,13 +50,13 @@ enum ConfigurationReadme {
           `@me` as an author is you, and `waitingOnMe` as a review state is a review asked of
           you or your team. A folder with no file uses the defaults, "Needs my review" and
           "Mine". To check a filter before saving it, run
-          `github-pr-explorer-ctl filters evaluate --filter '<json>'`.
+          `pr-inspector-ctl filters evaluate --filter '<json>'`.
         - `stars.json`: what is starred, in the favorites' order. `formatVersion` (`1`) and
           `stars`, a list such as `{"kind": "repository", "for": "acme/api"}` or
           `{"kind": "savedFilter", "for": "needs-my-review"}` (`everything` for Everything).
           A star is the same everywhere in the app. Starring a repository does not change what
           is synced: `watchedRepositories` does. A star on a saved filter that is gone is kept.
-          Missing means none. `github-pr-explorer-ctl stars`, its MCP tools, the star on a row
+          Missing means none. `pr-inspector-ctl stars`, its MCP tools, the star on a row
           of Saved Filters or Repositories, and Settings, Saved Filters write it.
 
         A folder made by an earlier version may also hold `layouts/`, with layout files that
@@ -74,7 +74,7 @@ enum ConfigurationReadme {
         worked and shows the problem in Settings, with the file, where in it, and what is wrong.
         Check your work with:
 
-            github-pr-explorer-ctl config validate
+            pr-inspector-ctl config validate
 
         ## History
 
@@ -82,9 +82,9 @@ enum ConfigurationReadme {
         a message that says what changed and who made it: "Settings window", "edited on disk",
         or "ctl". To see and bring back versions:
 
-            github-pr-explorer-ctl config history
-            github-pr-explorer-ctl config diff <version>
-            github-pr-explorer-ctl config restore <version> [file]
+            pr-inspector-ctl config history
+            pr-inspector-ctl config diff <version>
+            pr-inspector-ctl config restore <version> [file]
 
         Restoring adds a new version, so nothing is lost. Settings, History does the same.
         """

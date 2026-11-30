@@ -1,5 +1,5 @@
 import Foundation
-import GitHubPRExplorerCore
+import PRInspectorCore
 
 /// Where the main window writes stars, and a repository to watch. `ConfigurationModel` is the
 /// one the app uses, so every change lands in the configuration folder through

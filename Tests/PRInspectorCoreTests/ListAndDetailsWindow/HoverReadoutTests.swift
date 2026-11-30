@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import GitHubPRExplorerCore
+@testable import PRInspectorCore
 
 /// The hover readout's rules: how long it waits before showing, and where it goes.
 @Suite struct HoverReadoutTests {

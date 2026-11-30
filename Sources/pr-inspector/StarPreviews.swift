@@ -1,4 +1,4 @@
-import GitHubPRExplorerCore
+import PRInspectorCore
 import SwiftUI
 
 /// Render states for stars: Repositories with starred repositories, the "starred, not watched"

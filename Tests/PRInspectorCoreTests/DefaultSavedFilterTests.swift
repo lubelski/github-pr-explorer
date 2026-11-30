@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import GitHubPRExplorerCore
+@testable import PRInspectorCore
 
 /// Everything and the default saved filters, "Needs my review" and "Mine". They took the place
 /// of the list's three fixed views, and keep exactly what those views kept.

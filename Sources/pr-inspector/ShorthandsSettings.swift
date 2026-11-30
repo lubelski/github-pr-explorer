@@ -1,4 +1,4 @@
-import GitHubPRExplorerCore
+import PRInspectorCore
 import SwiftUI
 
 /// Settings, Shorthands: short names the app draws in place of repositories, people and
@@ -39,7 +39,7 @@ struct ShorthandsSettingsView: View {
                 }
             }
             Section {
-                FileFootnote(text: "Saved in shorthands.json in the configuration folder. Editing that file, or `github-pr-explorer-ctl shorthands set`, changes these too.")
+                FileFootnote(text: "Saved in shorthands.json in the configuration folder. Editing that file, or `pr-inspector-ctl shorthands set`, changes these too.")
             }
         }
         .formStyle(.grouped)

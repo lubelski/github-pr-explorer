@@ -1,4 +1,4 @@
-import GitHubPRExplorerCore
+import PRInspectorCore
 import SwiftUI
 
 /// The popover that edits one saved filter, from Edit Filter… on its row, after Figma row 13. It

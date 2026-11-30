@@ -1,5 +1,5 @@
 import AppKit
-import GitHubPRExplorerCore
+import PRInspectorCore
 import SwiftUI
 
 /// `--render-previews <folder> [state ...]`: draws named states of the window to PNG files

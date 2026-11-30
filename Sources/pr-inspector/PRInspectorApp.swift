@@ -1,5 +1,5 @@
 import AppKit
-import GitHubPRExplorerCore
+import PRInspectorCore
 import SwiftUI
 
 /// The app's main window, a navigation list, a list of pull requests and a details pane, with
@@ -11,7 +11,7 @@ import SwiftUI
 /// `pullRequestSource` is `github`. Then `SyncModel` runs the sync and hands the window each
 /// new index. What can be configured comes from the configuration folder, through
 /// `ConfigurationModel`.
-struct GitHubPRExplorerApp: App {
+struct PRInspectorApp: App {
     @State private var model: AppModel
     @State private var configuration: ConfigurationModel
     @State private var updater: AppUpdater

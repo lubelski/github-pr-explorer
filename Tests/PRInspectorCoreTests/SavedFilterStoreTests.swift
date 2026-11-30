@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import GitHubPRExplorerCore
+@testable import PRInspectorCore
 
 /// `saved-filters.json` through `ConfigurationStore`, always in a temporary folder.
 @Suite struct SavedFilterStoreTests {

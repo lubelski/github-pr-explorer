@@ -1,4 +1,4 @@
-import GitHubPRExplorerCore
+import PRInspectorCore
 import SwiftUI
 
 /// What a saved filter's tab offered before the window had no tabs, now on its row: in Saved

@@ -1,5 +1,5 @@
 import Foundation
-import GitHubPRExplorerCore
+import PRInspectorCore
 
 /// The star tools of `ctl mcp`: the same as `ctl stars list`, `add`, `remove` and `move`,
 /// through the same store, with changes recorded as made by "MCP".
@@ -52,7 +52,7 @@ extension MCPServer {
         switch name {
         case "stars_list":
             do {
-                let data = try GitHubPRExplorerJSON.encoder().encode(ControlCommand.StarsReport(ControlCommand.currentSnapshot(store)))
+                let data = try PRInspectorJSON.encoder().encode(ControlCommand.StarsReport(ControlCommand.currentSnapshot(store)))
                 return .success(String(decoding: data, as: UTF8.self))
             } catch {
                 return .failure(.init("Could not encode the result: \(error)"))

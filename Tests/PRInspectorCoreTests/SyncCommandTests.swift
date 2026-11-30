@@ -1,13 +1,13 @@
 import Foundation
 import Testing
-@testable import github_pr_explorer_ctl
-@testable import GitHubPRExplorerCore
+@testable import pr_inspector_ctl
+@testable import PRInspectorCore
 
 /// `sync`, and list and show reading the synced index. Always with `--index` and `--config`
 /// pointing at temporary folders, and a fake GitHub.
 @Suite struct SyncCommandTests {
     let config = TemporaryConfiguration()
-    let indexFolder = FileManager.default.temporaryDirectory.appending(path: "github-pr-explorer-index-\(UUID().uuidString)", directoryHint: .isDirectory)
+    let indexFolder = FileManager.default.temporaryDirectory.appending(path: "pr-inspector-index-\(UUID().uuidString)", directoryHint: .isDirectory)
     let github = FakeGitHub()
 
     var folders: [String] { ["--config", config.folder.path, "--index", indexFolder.path] }
@@ -41,7 +41,7 @@ import Testing
         #expect(status.output.contains("Last sync      2026-11-25T18:00:00Z"))
 
         let json = ControlCommand.run(["sync", "status", "--json"] + folders)
-        let decoded = try GitHubPRExplorerJSON.decoder().decode(GitHubSyncStatus.self, from: Data(json.output.utf8))
+        let decoded = try PRInspectorJSON.decoder().decode(GitHubSyncStatus.self, from: Data(json.output.utf8))
         #expect(decoded.pullRequestCount == 2)
     }
 
@@ -72,7 +72,7 @@ import Testing
         defer { try? FileManager.default.removeItem(at: indexFolder) }
         let none = ControlCommand.run(["pull-requests", "list", "--source", "github"] + folders)
         #expect(none.exitCode == 1)
-        #expect(none.errorOutput.contains("Run `github-pr-explorer-ctl sync run` first"))
+        #expect(none.errorOutput.contains("Run `pr-inspector-ctl sync run` first"))
 
         _ = await runAsync(["sync", "run"])
         let list = ControlCommand.run(["pull-requests", "list", "--source", "github"] + folders)

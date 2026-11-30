@@ -1,5 +1,5 @@
 import Foundation
-import GitHubPRExplorerCore
+import PRInspectorCore
 
 /// `stars`: read and change `stars.json`, what is starred, in the favorites' order. The same
 /// file the star on a row of Saved Filters or Repositories and Settings, Saved Filters write. Every change is

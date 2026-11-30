@@ -1,4 +1,4 @@
-import GitHubPRExplorerCore
+import PRInspectorCore
 import SwiftUI
 
 /// The pull request's body, drawn natively from its markdown as one selectable text with

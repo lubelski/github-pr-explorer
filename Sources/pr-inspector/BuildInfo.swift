@@ -1,7 +1,7 @@
 import Foundation
 
 /// The version, build number and commit, as `scripts/bundle.sh` stamps them into `Info.plist`:
-/// `CFBundleShortVersionString`, `CFBundleVersion` and `GitHubPRExplorerGitCommit`.
+/// `CFBundleShortVersionString`, `CFBundleVersion` and `PRInspectorGitCommit`.
 struct BuildInfo: Sendable, Hashable {
     var version: String
     var build: String
@@ -14,7 +14,7 @@ struct BuildInfo: Sendable, Hashable {
         return BuildInfo(
             version: info["CFBundleShortVersionString"] as? String ?? "dev",
             build: info["CFBundleVersion"] as? String ?? "0",
-            commit: info["GitHubPRExplorerGitCommit"] as? String ?? "unbundled")
+            commit: info["PRInspectorGitCommit"] as? String ?? "unbundled")
     }
 
     /// A fixed value for renders, so a render reads the same at every commit.

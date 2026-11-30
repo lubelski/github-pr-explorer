@@ -1,7 +1,7 @@
 import Foundation
 import Testing
-@testable import github_pr_explorer_ctl
-@testable import GitHubPRExplorerCore
+@testable import pr_inspector_ctl
+@testable import PRInspectorCore
 
 @Suite struct ControlCommandTests {
     static let workedExampleLine = "acme/api#4826\t✕ e2e-chrome failed, 3 threads unresolved. Review requested from you.\tMove session refresh into the auth middleware"
@@ -64,7 +64,7 @@ import Testing
     @Test func showAsJSONDecodesToTheSamePullRequest() throws {
         let result = ControlCommand.run(["pull-request", "show", "acme/api#4826", "--json"])
         #expect(result.exitCode == 0)
-        let decoded = try GitHubPRExplorerJSON.decoder().decode(PullRequest.self, from: Data(result.output.utf8))
+        let decoded = try PRInspectorJSON.decoder().decode(PullRequest.self, from: Data(result.output.utf8))
         #expect(decoded == MockWorld.standard.index.pullRequest(MockWorld.workedExample))
         #expect(result.output.contains("\"createdAt\" : \"2026-11-23T15:12:00Z\""))
     }
@@ -88,11 +88,11 @@ import Testing
     func helpForEachCommand(arguments: [String]) {
         let result = ControlCommand.run(arguments)
         #expect(result.exitCode == 0)
-        #expect(result.output.contains("github-pr-explorer-ctl"))
+        #expect(result.output.contains("pr-inspector-ctl"))
     }
 
     @Test func exportWritesOneFilePerPullRequestAndAWorldFile() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("github-pr-explorer-export-\(UUID().uuidString)")
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("pr-inspector-export-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: directory) }
         let result = ControlCommand.run(["mock-data", "export", directory.path])
         #expect(result.exitCode == 0, "\(result.errorOutput)")
@@ -100,7 +100,7 @@ import Testing
         #expect(files.count == 298)
         #expect(files.contains("acme-api-4826.json"))
         let worldData = try Data(contentsOf: directory.appendingPathComponent("world.json"))
-        let world = try GitHubPRExplorerJSON.decoder().decode(ControlCommand.WorldFile.self, from: worldData)
+        let world = try PRInspectorJSON.decoder().decode(ControlCommand.WorldFile.self, from: worldData)
         #expect(world.pullRequestFiles.count == 298)
         #expect(world.viewer == MockCast.viewer)
 

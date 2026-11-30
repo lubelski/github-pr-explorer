@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import GitHubPRExplorerCore
+@testable import PRInspectorCore
 
 /// The main window as a chain of selections: what each navigation row opens, releasing, what
 /// is remembered, and the favorites' order.

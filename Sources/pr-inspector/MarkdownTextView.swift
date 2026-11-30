@@ -1,5 +1,5 @@
 import AppKit
-import GitHubPRExplorerCore
+import PRInspectorCore
 import SwiftUI
 
 /// A Markdown body drawn as one native text view, so a drag can select from any block into any
@@ -175,7 +175,7 @@ final class MarkdownMeasuring {
 struct MarkdownTextBuilder {
     /// Marks text drawn one way and copied another: a checkbox picture copies as `[x] `, the
     /// line break that ends a table cell copies as a tab.
-    static let copyTextKey = NSAttributedString.Key("githubPRExplorer.copyText")
+    static let copyTextKey = NSAttributedString.Key("prInspector.copyText")
 
     let width: CGFloat
     let body = NSFont.systemFont(ofSize: 13)

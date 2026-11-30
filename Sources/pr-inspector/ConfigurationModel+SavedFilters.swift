@@ -1,4 +1,4 @@
-import GitHubPRExplorerCore
+import PRInspectorCore
 
 /// Saved filters, changed from the main window or from Settings, Saved Filters. Each change is
 /// one write of `saved-filters.json` and one version in History, through the store.

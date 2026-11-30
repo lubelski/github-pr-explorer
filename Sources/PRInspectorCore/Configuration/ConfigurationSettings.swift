@@ -87,7 +87,7 @@ public struct ConfigurationSettings: Codable, Sendable, Hashable {
 
     /// Sorted keys and pretty printed, the same bytes on every run.
     public func encoded() throws -> Data {
-        var data = try GitHubPRExplorerJSON.encoder().encode(self)
+        var data = try PRInspectorJSON.encoder().encode(self)
         data.append(0x0A)
         return data
     }
@@ -97,7 +97,7 @@ public struct ConfigurationSettings: Codable, Sendable, Hashable {
         try JSONKeyCheck.check(data, fileName: fileName, allowed: JSONKeyCheck.settingsShape)
         var settings: ConfigurationSettings
         do {
-            settings = try GitHubPRExplorerJSON.decoder().decode(ConfigurationSettings.self, from: data)
+            settings = try PRInspectorJSON.decoder().decode(ConfigurationSettings.self, from: data)
         } catch let error as DecodingError {
             throw LayoutFileError.describe(error, fileName: fileName)
         } catch {

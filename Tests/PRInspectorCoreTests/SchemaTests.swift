@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import GitHubPRExplorerCore
+@testable import PRInspectorCore
 
 /// Keeps the hand-written schemas in `schemas/` in step with the Swift types.
 ///

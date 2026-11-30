@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import GitHubPRExplorerCore
+@testable import PRInspectorCore
 
 /// The one filter language: sets joined by OR, conditions joined by AND, alternatives inside a
 /// condition, is and is not. Checked against the mock world.

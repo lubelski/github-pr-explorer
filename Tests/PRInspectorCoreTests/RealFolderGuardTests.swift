@@ -42,8 +42,22 @@ import Testing
         #expect(!status.errorOutput.contains(SupportFolder.realDefaultFolder.path))
     }
 
-    @Test func onlyTheAppAndTheToolMayUseIt() {
-        #expect(SupportFolder.executablesThatUseTheRealFolder == ["pr-inspector", "pr-inspector-ctl"])
+    /// The choice, as a pure function: once opted in, the defaults are the real paths; without
+    /// it, the stand-in. Resolving a path does no I/O, and nothing here opts this process in.
+    @Test func optingInIsWhatMakesTheDefaultsReal() {
+        #expect(SupportFolder.applicationSupport(realFolderChosen: true) == SupportFolder.realApplicationSupport)
+        #expect(!Self.isReal(SupportFolder.applicationSupport(realFolderChosen: false).path))
+        #expect(SupportFolder.applicationSupport == SupportFolder.applicationSupport(realFolderChosen: false))
+    }
+
+    /// Opting in is for the app's and the tool's main only. Under a test runner it stops the
+    /// process and chooses nothing, so a test cannot opt in by accident. Run in a child process.
+    @Test func aTestCannotOptIn() async {
+        #expect(SupportFolder.isUnderTestRunner)
+        await #expect(processExitsWith: .failure) {
+            SupportFolder.useTheRealFolder()
+        }
+        #expect(!SupportFolder.usesTheRealFolder)
     }
 
     /// A test that names the real folder by hand stops, before anything is read or written. It runs

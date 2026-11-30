@@ -81,30 +81,47 @@ public enum SupportFolder {
 
     // MARK: Which Application Support this process may use
 
-    /// The executables that may use the real `~/Library/Application Support`: the app and the
-    /// tool. Any other process, a test runner above all, gets a stand-in (`applicationSupport`).
-    public static let executablesThatUseTheRealFolder: Set<String> = ["pr-inspector", "pr-inspector-ctl"]
-
-    /// True only in the app or `pr-inspector-ctl`, and never under a test runner, even one that
-    /// names its executable after them, nor in the app drawing renders. Decided once per process.
+    /// Chooses the real `~/Library/Application Support` for this process. Only the two real entry
+    /// points call it, once, before anything resolves a folder: the app's `main.swift`, after it
+    /// has ruled out `--render-previews`, and `pr-inspector-ctl`'s `Main.swift`, first thing. A
+    /// process that never calls it, which is every test and every render, uses a stand-in in the
+    /// temporary folder (`applicationSupport`), and stops if it names the real folder by hand
+    /// (`refuseTheRealFolderOutsideTheApp`).
     ///
-    /// This is the guard that keeps tests away from a person's real folders. It is a whitelist,
-    /// so a new way of running tests is kept out without anyone remembering to add it.
-    public static let usesTheRealFolder: Bool = {
-        let process = ProcessInfo.processInfo
-        let executable = Bundle.main.executableURL?.lastPathComponent
-            ?? URL(fileURLWithPath: CommandLine.arguments.first ?? "").lastPathComponent
-        guard executablesThatUseTheRealFolder.contains(executable) else { return false }
-        let underTests = ["XCTestConfigurationFilePath", "XCTestBundlePath", "XCTestSessionIdentifier"]
-            .contains { process.environment[$0] != nil }
-            || CommandLine.arguments.contains { $0.hasSuffix(".xctest") || $0.contains(".xctest/") }
-        // The app drawing windowless renders is the app's executable, and still gets the stand-in.
-        let rendering = CommandLine.arguments.contains(renderPreviewsArgument)
-        return !underTests && !rendering
-    }()
+    /// It stops the process, and chooses nothing, when it is called under a test runner, so a test
+    /// cannot opt in by accident. That check can only refuse the real folder to a test; it can
+    /// never take it away from the app or the tool. It also stops the process when a default
+    /// folder was already resolved before it, since that resolution would have been the stand-in.
+    public static func useTheRealFolder() {
+        if isUnderTestRunner {
+            preconditionFailure("SupportFolder.useTheRealFolder() is for the app's and pr-inspector-ctl's main only. Tests and renders use the stand-in and pass their own folders.")
+        }
+        choiceLock.withLock {
+            if standInWasResolved {
+                preconditionFailure("SupportFolder.useTheRealFolder() was called after a default folder had been resolved. Call it first.")
+            }
+            realFolderChosen = true
+        }
+    }
 
-    /// The app's argument for windowless renders, `PreviewRenderer.argument`. A process given it
-    /// never uses the real folder.
+    /// True once `useTheRealFolder()` has been called in this process.
+    public static var usesTheRealFolder: Bool { choiceLock.withLock { realFolderChosen } }
+
+    /// Its own lock, apart from `prepareForLaunch`'s, which resolves `applicationSupport` while it holds that one.
+    private static let choiceLock = NSLock()
+    nonisolated(unsafe) private static var realFolderChosen = false
+    nonisolated(unsafe) private static var standInWasResolved = false
+
+    /// Whether a test runner hosts this process: XCTest's environment, or an `.xctest` bundle in
+    /// the arguments, as `swift test`'s `swiftpm-testing-helper` has. Used only to refuse
+    /// `useTheRealFolder()`.
+    static var isUnderTestRunner: Bool {
+        let environment = ProcessInfo.processInfo.environment
+        return ["XCTestConfigurationFilePath", "XCTestBundlePath", "XCTestSessionIdentifier"].contains { environment[$0] != nil }
+            || CommandLine.arguments.contains { $0.hasSuffix(".xctest") || $0.contains(".xctest/") }
+    }
+
+    /// The app's argument for windowless renders, `PreviewRenderer.argument`.
     public static let renderPreviewsArgument = "--render-previews"
 
     /// `~/Library/Application Support` as the system names it. A path only: nothing here reads or
@@ -117,19 +134,27 @@ public enum SupportFolder {
         realApplicationSupport.appending(path: name, directoryHint: .isDirectory)
     }
 
-    /// The Application Support folder this process uses: the real one in the app and the tool,
-    /// and otherwise a stand-in in the temporary folder, one per process, named
+    /// The Application Support folder this process uses: the real one once `useTheRealFolder()`
+    /// has been called, and otherwise a stand-in in the temporary folder, one per process, named
     /// `pr-inspector-stand-in-<pid>/Application Support`. So a test that forgets `--config`, or
     /// any default, reads and writes the stand-in, never a person's folder.
     public static var applicationSupport: URL {
-        usesTheRealFolder ? realApplicationSupport : standIn
+        choiceLock.withLock {
+            if !realFolderChosen { standInWasResolved = true }
+            return applicationSupport(realFolderChosen: realFolderChosen)
+        }
+    }
+
+    /// The same, as a function of the choice, with no state: for tests of both answers.
+    static func applicationSupport(realFolderChosen: Bool) -> URL {
+        realFolderChosen ? realApplicationSupport : standIn
     }
 
     private static let standIn: URL = FileManager.default.temporaryDirectory
         .appending(path: "pr-inspector-stand-in-\(ProcessInfo.processInfo.processIdentifier)", directoryHint: .isDirectory)
         .appending(path: "Application Support", directoryHint: .isDirectory)
 
-    /// Stops the process when it is not the app or the tool and `url` is inside the real
+    /// Stops the process when it has not called `useTheRealFolder()` and `url` is inside the real
     /// `~/Library/Application Support/pr-inspector` or the folder's earlier name: a test that
     /// names the real folder by hand. `ConfigurationStore`, `JSONFileIndexStorage` and `migrate`
     /// call it before they touch a folder.

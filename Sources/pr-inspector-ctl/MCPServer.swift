@@ -4,11 +4,11 @@ import PRInspectorCore
 /// `pr-inspector-ctl mcp`: a Model Context Protocol server over standard input and
 /// output, so an agent in a chat can do what `ctl` does without a shell.
 ///
-/// It speaks JSON-RPC 2.0, one message per line, and offers tools. Today the tools are the
-/// saved filters, the first setting to come with MCP, shorthands
-/// (`MCPServer+Shorthands.swift`). They call the same functions as `ctl filters` and
-/// `ctl shorthands`, so the two always agree, and every change is recorded in the configuration's
-/// history as made by "MCP". The other settings join it as tools in later changes.
+/// It speaks JSON-RPC 2.0, one message per line, and offers tools: the configuration guide, the
+/// general settings and the history (`MCPServer+Configuration.swift`), the saved filters, and
+/// the shorthands (`MCPServer+Shorthands.swift`). They call the same functions as
+/// `ctl configuration-guide`, `ctl config`, `ctl filters` and `ctl shorthands`, so the two always
+/// agree, and every change is recorded in the configuration's history as made by "MCP".
 extension ControlCommand {
     static let mcpHelp = """
         \(name) mcp [--config <folder>] [--source mock|github] [--index <folder>]
@@ -102,7 +102,7 @@ final class MCPServer {
                 "protocolVersion": version,
                 "capabilities": ["tools": ["listChanged": false]],
                 "serverInfo": ["name": "pr-inspector", "version": "1"],
-                "instructions": "Saved filters and shorthands for PR Inspector. A saved filter is a list in the main window: a filter, a sort, a grouping and a one-line description. The saved filter Everything, the Pull Requests row, is built in and always first; only its sort and grouping can change. Try a filter with filter_evaluate before saving it. Filters use one language: sets joined by OR, each holding conditions joined by AND.",
+                "instructions": "Configure PR Inspector: its general settings, its saved filters, its shorthands and their history. Call configuration_guide first: it lists the files, every filter field and value, the sort and grouping keys, the settings and their values, and which tool changes each. A saved filter is a list in the main window: a filter, a sort, a grouping and a one-line description. The saved filter Everything, the Pull Requests row, is built in and always first; only its sort and grouping can change. Try a filter with filter_evaluate before saving it. Filters use one language: sets joined by OR, each holding conditions joined by AND.",
             ]
         case "ping":
             result = [:]
@@ -254,7 +254,8 @@ final class MCPServer {
             }
 
         default:
-            return callShorthandTool(name, arguments) ?? .failure(.init("There is no tool \(name)."))
+            return callShorthandTool(name, arguments) ?? callConfigurationTool(name, arguments)
+                ?? .failure(.init("There is no tool \(name)."))
         }
     }
 
@@ -365,7 +366,7 @@ final class MCPServer {
         ["type": "string", "description": "One line shown quietly under the list's name. An empty string removes it."]
     }
 
-    static var tools: [Tool] { [
+    static var tools: [Tool] { configurationTools + [
         Tool(name: "saved_filters_list",
              description: "List every filter in the navigation list's order, Everything first: id, name, description, the filter in plain words and as JSON, its sort levels and grouping as JSON and in plain words, and how many open pull requests match, by status.",
              inputSchema: ["type": "object", "properties": [String: Any]()], readOnly: true),

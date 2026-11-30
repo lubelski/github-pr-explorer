@@ -69,6 +69,19 @@ public enum FilterField: String, Codable, Sendable, Hashable, CaseIterable, Iden
         }
     }
 
+    /// For a field that takes names rather than fixed words: what a value is, and an example
+    /// that `FilterCondition.problem()` accepts. Nil for a field with fixed values, which
+    /// `FilterValues.fixed(for:)` lists. The configuration guide (`pr-inspector-ctl
+    /// configuration-guide`) prints it, and a test checks each example against `problem()`.
+    public var openValueForm: (form: String, example: String)? {
+        switch self {
+        case .organization: ("an organization's name", "acme")
+        case .repository: ("a repository written as owner/name", "acme/api")
+        case .author: ("a GitHub login, or \(FilterValues.me) for whoever is signed in. A bot's login ends in [bot]", "ada-park")
+        case .status, .reviewState, .draft: nil
+        }
+    }
+
     /// Whether values are compared ignoring case. GitHub's names of people, organizations and
     /// repositories ignore case. The other fields' values are fixed words.
     var ignoresCase: Bool {
@@ -141,6 +154,23 @@ public enum FilterValues {
         case .reviewState: ListFilter.ReviewState.allCases.map(\.rawValue) + [waitingOnMe]
         case .draft: ["true", "false"]
         case .organization, .repository, .author: nil
+        }
+    }
+
+    /// What one of a field's fixed values means, in words, or nil for a value the field does
+    /// not have and for a field that takes names. For the configuration guide.
+    public static func meaning(of value: String, for field: FilterField) -> String? {
+        guard fixed(for: field)?.contains(value) == true else { return nil }
+        switch field {
+        case .status:
+            return StatusSentence.Badge(rawValue: value).map { $0.meaning == $0.name ? $0.name : "\($0.name). \($0.meaning)" }
+        case .reviewState:
+            if value == waitingOnMe { return "\(waitingOnMeTitle). A review is requested from the signed-in person or one of their teams" }
+            return ListFilter.ReviewState(rawValue: value).map(\.name)
+        case .draft:
+            return value == "true" ? "a draft" : "not a draft"
+        case .organization, .repository, .author:
+            return nil
         }
     }
 }

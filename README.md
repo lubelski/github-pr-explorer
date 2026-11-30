@@ -135,7 +135,10 @@ The folder is a local git repository with no remote. Every valid change is commi
 
 Every command takes `--config <folder>` to use another folder, which is how the tests run.
 
+An agent setting the app up starts with `pr-inspector-ctl configuration-guide`. It prints where the folder is, each file and what it holds, every filter field with its operators and values (and for a repository, an organization or a person, what form a value takes), the sort and grouping keys, the general settings with their values and defaults, which command and MCP tool changes each thing, and a worked example of adding a list. `--json` prints the same as JSON. It is built from the definitions the app and the validator use, so it cannot fall behind them, and it reads and changes nothing. It says once what the rest of this section takes for granted: a saved filter is what the window calls a list.
+
 ```sh
+pr-inspector-ctl configuration-guide              # start here (--json for JSON)
 pr-inspector-ctl config path                      # where the folder is
 pr-inspector-ctl config validate                  # every file; exits 1 when any has a problem
 pr-inspector-ctl config show                      # settings, saved filters, shorthands, problems (--json for JSON)
@@ -162,7 +165,11 @@ pr-inspector-ctl filters remove blocked
 
 ### Over MCP
 
-`pr-inspector-ctl mcp` is an MCP server over standard input and output. Its tools do what `filters` and `shorthands` do, and `saved_filter_add` and `saved_filter_change` take `description`, `sortLevels`, `groupBy`, `groupOrder` and `groupsStartOpen`: `saved_filters_list`, `saved_filter_show`, `filter_evaluate`, `saved_filter_add`, `saved_filter_change`, `saved_filter_move`, `saved_filter_remove`, `shorthands_list`, `shorthand_set` and `shorthand_remove`. The general settings are not tools yet.
+`pr-inspector-ctl mcp` is an MCP server over standard input and output. Its instructions tell an agent to call `configuration_guide` first, which gives the same guide as `configuration-guide` (`json: true` for JSON). Its other tools do what `config`, `filters` and `shorthands` do, through the same code, and record a change in the history as made by `MCP`:
+
+- The general settings and the history: `configuration_show` (as `config show --json`), `setting_set` (`key` and `value`; the value may be a string, `true` or `false`, a number, or for `watchedRepositories` a list), `configuration_validate`, `configuration_versions_list` (`limit`), `configuration_version_diff` (`version`) and `configuration_version_restore` (`version`, and optionally one `file`).
+- The saved filters: `saved_filters_list`, `saved_filter_show`, `filter_evaluate`, `saved_filter_add`, `saved_filter_change`, `saved_filter_move` and `saved_filter_remove`. `saved_filter_add` and `saved_filter_change` take `description`, `sortLevels`, `groupBy`, `groupOrder` and `groupsStartOpen`.
+- The shorthands: `shorthands_list`, `shorthand_set` and `shorthand_remove`.
 
 ```json
 {"mcpServers": {"pr-inspector": {"command": "pr-inspector-ctl", "args": ["mcp"]}}}

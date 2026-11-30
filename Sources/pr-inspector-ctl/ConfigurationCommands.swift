@@ -10,7 +10,7 @@ extension ControlCommand {
         The configuration folder holds settings.json, shorthands.json and saved-filters.json.
         The app watches it and applies a change as soon as it is saved. Every valid change is
         kept as a version. `\(name) shorthands` changes shorthands.json, and `\(name) filters`
-        changes saved-filters.json.
+        changes saved-filters.json. `\(name) configuration-guide` lists every setting's values.
 
         Commands:
           config path                      Print where the folder is.
@@ -52,7 +52,9 @@ extension ControlCommand {
 
     // MARK: config
 
-    static func config(_ arguments: [String], folder: URL) -> ControlCommandResult {
+    /// `author` is who the history records for `set` and `restore`: "ctl" from the command
+    /// line, "MCP" when MCP's tools call this.
+    static func config(_ arguments: [String], folder: URL, author: ChangeAuthor = .commandLine) -> ControlCommandResult {
         guard let command = arguments.first, command != "--help", command != "-h" else {
             return arguments.isEmpty ? .failure(configHelp + "\n", exitCode: 2) : .success(configHelp + "\n")
         }
@@ -71,7 +73,7 @@ extension ControlCommand {
                 return .failure("config set needs a key and a value, such as `config set appearance dark`.\n", exitCode: 2)
             }
             do throws(ConfigurationError) {
-                let summary = try store.set(key: rest[0], value: rest[1], author: .commandLine)
+                let summary = try store.set(key: rest[0], value: rest[1], author: author)
                 return .success(summary + ".\n" + historyWarning(store))
             } catch {
                 return .failure(error.message + "\n")
@@ -92,7 +94,7 @@ extension ControlCommand {
             }
             guard store.exists else { return .failure(noFolder(store)) }
             do throws(ConfigurationError) {
-                let version = try store.restore(rest[0], file: rest.count == 2 ? rest[1] : nil, author: .commandLine)
+                let version = try store.restore(rest[0], file: rest.count == 2 ? rest[1] : nil, author: author)
                 let what = rest.count == 2 ? rest[1] : "The configuration"
                 guard let version else {
                     return .success("\(what) now matches version \(rest[0]). It matched the latest version, so no new version was needed.\n" + problemLines(store.problems))

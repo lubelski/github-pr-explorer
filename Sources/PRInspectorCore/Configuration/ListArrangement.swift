@@ -35,6 +35,16 @@ public enum ListSortKey: String, Codable, Sendable, Hashable, CaseIterable, Iden
         }
     }
 
+    /// What the key sorts by, in words, for help text and the configuration guide.
+    public var meaning: String {
+        switch self {
+        case .updated: "when it last changed"
+        case .created: "when it was opened"
+        case .size: "lines added plus lines removed"
+        case .status: "the order of urgency, \(StatusSentence.Badge.urgencyOrder.map(\.rawValue).joined(separator: ", "))"
+        }
+    }
+
     /// Every key puts the newest, the largest or the most urgent on top unless told otherwise.
     public static let defaultDirection = ListSortDirection.descending
 
@@ -477,13 +487,7 @@ extension ListArrangement {
     /// "updated (Updated), created (Created), size (Size of Change: lines added plus removed), status (Status: …)".
     public static var sortKeyExplanation: String {
         ListSortKey.allCases.map { key in
-            let meaning = switch key {
-            case .updated: "when it last changed"
-            case .created: "when it was opened"
-            case .size: "lines added plus lines removed"
-            case .status: "the order of urgency, \(StatusSentence.Badge.urgencyOrder.map(\.rawValue).joined(separator: ", "))"
-            }
-            return "\(key.rawValue) (\(meaning); descending is \(key.words(.descending)))"
+            "\(key.rawValue) (\(key.meaning); descending is \(key.words(.descending)))"
         }.joined(separator: "; ")
     }
 

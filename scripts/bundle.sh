@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 # Builds "PR Inspector.app" into ./build and signs it. It never installs or launches it.
 #
+# The app carries its command line tool, pr-inspector-ctl, in Contents/Helpers, so an installed
+# copy can be set up from a terminal or by a coding agent over MCP. The tool reads its version
+# from the app's Info.plist.
+#
 # Modeled on mac-os-agent's scripts/bundle.sh. It embeds Sparkle, the updater, and compiles the
 # app icon. scripts/release.sh runs it with the feed and the public key for a release.
 #
@@ -20,12 +24,25 @@ if [[ -z "${DEVELOPER_DIR:-}" && -d /Applications/Xcode.app ]]; then
 fi
 
 swift build -c release --arch arm64 --product pr-inspector
+swift build -c release --arch arm64 --product pr-inspector-ctl
 BIN_DIR="$(swift build -c release --arch arm64 --show-bin-path)"
 
 APP="build/PR Inspector.app"
+# The command line tool. Contents/Helpers, not Contents/MacOS, so it is never taken for the
+# app's own executable, and Foundation does not treat the app as the tool's main bundle.
+CTL="$APP/Contents/Helpers/pr-inspector-ctl"
 rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Frameworks"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Helpers" "$APP/Contents/Resources" "$APP/Contents/Frameworks"
 cp "$BIN_DIR/pr-inspector" "$APP/Contents/MacOS/pr-inspector"
+cp "$BIN_DIR/pr-inspector-ctl" "$CTL"
+
+# The tool links only the core library and the system. It gets no rpath to Contents/Frameworks,
+# so a link to Sparkle or any other framework there would fail when it runs. Stop here instead.
+if otool -L "$CTL" | tail -n +2 | grep -q '@rpath'; then
+  otool -L "$CTL" >&2
+  echo "error: pr-inspector-ctl links a library through @rpath, which it cannot find inside the app" >&2
+  exit 1
+fi
 
 # Sparkle, the updater. SwiftPM builds it next to the binary but does not know about app
 # bundles, so copy it in and tell the binary where to find it.
@@ -35,15 +52,17 @@ install_name_tool -add_rpath @executable_path/../Frameworks "$APP/Contents/MacOS
 # SwiftPM writes the deployment target into the binary's SDK field. macOS reads that field
 # to decide whether to run the app in a compatibility mode for older apps, so stamp the
 # SDK the app was really built with.
+# The tool is stamped the same way, so both binaries say the same.
 MIN_OS=27.0
 SDK_VERSION="$(xcrun --sdk macosx --show-sdk-version)"
-xcrun vtool -set-build-version macos "$MIN_OS" "$SDK_VERSION" -replace \
-  -output "$APP/Contents/MacOS/pr-inspector" "$APP/Contents/MacOS/pr-inspector"
-STAMPED="$(xcrun vtool -show-build "$APP/Contents/MacOS/pr-inspector" | awk '$1 == "sdk" { print $2 }')"
-if [[ "$STAMPED" != "$SDK_VERSION" ]]; then
-  echo "error: the binary is stamped with SDK '$STAMPED', expected '$SDK_VERSION'" >&2
-  exit 1
-fi
+for binary in "$APP/Contents/MacOS/pr-inspector" "$CTL"; do
+  xcrun vtool -set-build-version macos "$MIN_OS" "$SDK_VERSION" -replace -output "$binary" "$binary"
+  STAMPED="$(xcrun vtool -show-build "$binary" | awk '$1 == "sdk" { print $2 }')"
+  if [[ "$STAMPED" != "$SDK_VERSION" ]]; then
+    echo "error: $(basename "$binary") is stamped with SDK '$STAMPED', expected '$SDK_VERSION'" >&2
+    exit 1
+  fi
+done
 
 # The app icon. actool compiles the Icon Composer file into Assets.car, which macOS draws
 # with the system's glass, and AppIcon.icns, a flat copy for places that read only that.
@@ -143,12 +162,25 @@ SPARKLE="$APP/Contents/Frameworks/Sparkle.framework"
 "${SIGN[@]}" "$SPARKLE/Versions/B/Autoupdate"
 "${SIGN[@]}" "$SPARKLE/Versions/B/Updater.app"
 "${SIGN[@]}" "$SPARKLE"
+# The command line tool is nested code too, so it is signed before the app, with the same
+# identity and options. A bare executable has no Info.plist to take an identifier from, so it
+# gets one here. It needs no entitlements.
+"${SIGN[@]}" --identifier dev.lubelski.github-pr-explorer.pr-inspector-ctl "$CTL"
 # The app needs no entitlements, so it is signed without an entitlements file.
 "${SIGN[@]}" "$APP"
 codesign --verify --deep --strict "$APP"
+# Check the tool on its own as well, so a release never ships an app without it.
+if [[ ! -x "$CTL" ]]; then
+  echo "error: $CTL is missing from the bundle" >&2
+  exit 1
+fi
+if ! codesign --verify --strict "$CTL"; then
+  echo "error: the signature on $CTL does not verify" >&2
+  exit 1
+fi
 if [[ "$IDENTITY" == "-" ]]; then
   echo "Signed ad hoc."
 else
   echo "Signed with \"$IDENTITY\""
 fi
-echo "Built $APP, version $VERSION ($BUILD_NUMBER), commit $GIT_COMMIT"
+echo "Built $APP, version $VERSION ($BUILD_NUMBER), commit $GIT_COMMIT, with $CTL"

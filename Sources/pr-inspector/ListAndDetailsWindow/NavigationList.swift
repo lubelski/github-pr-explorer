@@ -11,15 +11,15 @@ import SwiftUI
 /// reorders the lists, and a right-click opens a list's menu. One row is always selected: the
 /// list's selection can be cleared only by the system, as by a click on empty space, and the
 /// binding refuses that.
-struct NavigationPane: View {
+struct NavigationList: View {
     @Bindable var model: AppModel
-    let navigator: PaneStackNavigator
+    let windowSelection: MainWindowSelectionModel
 
     var body: some View {
-        let counts = StackCounts(model: model)
+        let counts = NavigationListCounts(model: model)
         let lists = model.savedFilters.filter { !$0.isEverything }
-        List(selection: Binding(get: { Optional(navigator.selection.listID) },
-                                set: { id in if let id { navigator.selectList(id) } })) {
+        List(selection: Binding(get: { Optional(windowSelection.selection.listID) },
+                                set: { id in if let id { windowSelection.selectList(id) } })) {
             NavigationListRowView(icon: "square.stack", title: NavigationListRow.pullRequestsTitle, count: counts.open.count)
                 .help("Every open pull request")
                 .listRowSeparator(.hidden)
@@ -65,7 +65,7 @@ struct NavigationListRowView: View {
 
 /// What the navigation list's rows count: open pull requests by saved filter.
 @MainActor
-struct StackCounts {
+struct NavigationListCounts {
     let model: AppModel
 
     var open: [PullRequest] { model.openPullRequests }
@@ -82,7 +82,7 @@ struct StackCounts {
 
 /// One row of Settings' list of sections: an icon, a name, and things at the trailing edge.
 /// The selected row is filled.
-struct StackRow<Trailing: View>: View {
+struct SettingsSectionRow<Trailing: View>: View {
     var icon: String?
     let title: Text
     var isSelected = false

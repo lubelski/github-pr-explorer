@@ -48,7 +48,7 @@ final class AppModel {
     /// Writes saved filters to the configuration folder. Set by the app, and by renders to a
     /// temporary folder. Without one, the window cannot change saved filters.
     @ObservationIgnored var savedFilterStore: SavedFilterStore?
-    /// The pull request selected, or nil. The window's selection (`PaneStackNavigator`) sets
+    /// The pull request selected, or nil. The window's selection (`MainWindowSelectionModel`) sets
     /// it, and is what is remembered.
     var selection: PullRequest.ID? {
         didSet {

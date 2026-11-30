@@ -199,7 +199,7 @@ import Testing
         #expect {
             try PullRequestFilter.decode(Data(text.utf8))
         } throws: { error in
-            (error as? LayoutFileError)?.path == path
+            (error as? ConfigurationFileError)?.path == path
         }
     }
 }

@@ -135,22 +135,22 @@ public struct SavedFilterFile: Codable, Sendable, Hashable {
     }
 
     /// Reads the file. Problems name where in the file and what is wrong.
-    public static func decode(_ data: Data, fileName: String = fileName) throws(LayoutFileError) -> SavedFilterFile {
+    public static func decode(_ data: Data, fileName: String = fileName) throws(ConfigurationFileError) -> SavedFilterFile {
         try JSONKeyCheck.check(data, fileName: fileName, allowed: shape)
         let file: SavedFilterFile
         do {
             file = try PRInspectorJSON.decoder().decode(SavedFilterFile.self, from: data)
         } catch let error as DecodingError {
-            throw LayoutFileError.describe(error, fileName: fileName)
+            throw ConfigurationFileError.describe(error, fileName: fileName)
         } catch {
-            throw LayoutFileError(fileName: fileName, problem: error.localizedDescription)
+            throw ConfigurationFileError(fileName: fileName, problem: error.localizedDescription)
         }
         guard file.formatVersion == currentFormatVersion else {
-            throw LayoutFileError(fileName: fileName, path: "formatVersion",
+            throw ConfigurationFileError(fileName: fileName, path: "formatVersion",
                                   problem: "format version \(file.formatVersion) is not one this app reads. It reads version \(currentFormatVersion).")
         }
         if let problem = file.problem() {
-            throw LayoutFileError(fileName: fileName, path: problem.path, problem: problem.message)
+            throw ConfigurationFileError(fileName: fileName, path: problem.path, problem: problem.message)
         }
         return file
     }

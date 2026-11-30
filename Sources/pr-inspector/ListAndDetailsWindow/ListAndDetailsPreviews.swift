@@ -74,7 +74,7 @@ enum ListAndDetailsPreviews {
 
     /// The window over a model of the mock world, with `pullRequest` selected in Pull Requests. With `replacing`, the pull request takes the place of the one with its id.
     static func window(_ pullRequest: PullRequest?, replacing: Bool, opener: Bool,
-                       navigation: ((AppModel) -> MainWindowSelection)?, settings: SettingsPaneContext? = nil) -> AnyView {
+                       navigation: ((AppModel) -> MainWindowSelection)?, settings: SettingsSheetContext? = nil) -> AnyView {
         let world = MockWorld.standard
         var pullRequests = world.pullRequests
         if replacing, let pullRequest, let index = pullRequests.firstIndex(where: { $0.id == pullRequest.id }) {
@@ -82,10 +82,10 @@ enum ListAndDetailsPreviews {
         }
         let index = InMemoryPullRequestIndex(pullRequests: pullRequests, viewer: world.viewer)
         let model = AppModel(index: index, now: world.now, selection: pullRequest?.reference, build: .preview)
-        let navigator = PaneStackNavigator(model: model)
-        navigator.show(navigation?(model) ?? MainWindowSelection(pullRequestID: pullRequest?.id))
+        let windowSelection = MainWindowSelectionModel(model: model)
+        windowSelection.show(navigation?(model) ?? MainWindowSelection(pullRequestID: pullRequest?.id))
         let settings = settings ?? settingsContext(for: model)
-        return AnyView(ListAndDetailsWindowView(model: model, navigator: navigator, settingsPresenter: SettingsPresenter(),
+        return AnyView(ListAndDetailsWindowView(model: model, windowSelection: windowSelection, settingsPresenter: SettingsPresenter(),
                                                 updater: .unavailable(), settings: settings)
             .environment(\.pullRequestWindowOpener, opener ? PullRequestWindowOpener { _ in } : nil)
             .environment(\.historyNow, MockWorld.now))
@@ -95,10 +95,10 @@ enum ListAndDetailsPreviews {
     /// folder, showing `selection`, or else the model's saved filter and selected pull request.
     static func window(_ model: AppModel, selection: MainWindowSelection? = nil,
                        configuration: ConfigurationModel? = nil) -> AnyView {
-        let navigator = PaneStackNavigator(model: model)
-        navigator.show(selection ?? MainWindowSelection(listID: model.selectedFilterID, pullRequestID: model.selection))
+        let windowSelection = MainWindowSelectionModel(model: model)
+        windowSelection.show(selection ?? MainWindowSelection(listID: model.selectedFilterID, pullRequestID: model.selection))
         let settings = settingsContext(for: model, configuration: configuration)
-        return AnyView(ListAndDetailsWindowView(model: model, navigator: navigator, settingsPresenter: SettingsPresenter(),
+        return AnyView(ListAndDetailsWindowView(model: model, windowSelection: windowSelection, settingsPresenter: SettingsPresenter(),
                                                 updater: .unavailable(), settings: settings)
             .environment(\.pullRequestWindowOpener, PullRequestWindowOpener { _ in })
             .environment(\.historyNow, MockWorld.now))
@@ -106,8 +106,8 @@ enum ListAndDetailsPreviews {
 
     /// What Settings is given in a render: a temporary configuration folder of its own, and the
     /// window's index and clock, or the mock world's when there is no window model.
-    static func settingsContext(for model: AppModel?, configuration: ConfigurationModel? = nil) -> SettingsPaneContext {
-        SettingsPaneContext(
+    static func settingsContext(for model: AppModel?, configuration: ConfigurationModel? = nil) -> SettingsSheetContext {
+        SettingsSheetContext(
             configuration: configuration ?? SettingsPreviews.model(SettingsPreviews.store()),
             context: SettingsContext(build: .preview, world: .standard, updater: .unavailable(), sync: SettingsPreviews.previewSync(),
                                      index: index(of: model)))

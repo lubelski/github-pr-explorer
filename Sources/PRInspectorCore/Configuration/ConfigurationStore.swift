@@ -22,7 +22,7 @@ public struct ConfigurationProblem: Sendable, Hashable, CustomStringConvertible,
         self.lastGoodInUse = lastGoodInUse
     }
 
-    init(_ error: LayoutFileError, file: String, lastGoodInUse: Bool) {
+    init(_ error: ConfigurationFileError, file: String, lastGoodInUse: Bool) {
         self.init(file: file, path: error.path, problem: error.problem, refusesFile: true, lastGoodInUse: lastGoodInUse)
     }
 
@@ -169,7 +169,7 @@ public final class ConfigurationStore {
         // settings.json. Missing means the defaults.
         var settings = ConfigurationSettings.defaults
         if let data = try? Data(contentsOf: settingsURL) {
-            do throws(LayoutFileError) {
+            do throws(ConfigurationFileError) {
                 settings = try ConfigurationSettings.decode(data)
                 lastGoodSettings = settings
             } catch {
@@ -186,7 +186,7 @@ public final class ConfigurationStore {
         // shorthands.json. Missing means none.
         var shorthands = Shorthands.none
         if let data = try? Data(contentsOf: shorthandsURL) {
-            do throws(LayoutFileError) {
+            do throws(ConfigurationFileError) {
                 let file = try ShorthandsFile.decode(data)
                 lastGoodShorthands = file
                 shorthands = file.lookup
@@ -204,7 +204,7 @@ public final class ConfigurationStore {
         // saved-filters.json. Missing means the defaults.
         var savedFilters = SavedFilterFile.defaults
         if let data = try? Data(contentsOf: savedFiltersURL) {
-            do throws(LayoutFileError) {
+            do throws(ConfigurationFileError) {
                 savedFilters = try SavedFilterFile.decode(data)
                 lastGoodSavedFilters = savedFilters
             } catch {
@@ -264,7 +264,7 @@ public final class ConfigurationStore {
         change(&settings)
         let data: Data
         do { data = try settings.encoded() } catch { throw ConfigurationError("Could not encode the settings: \(error)") }
-        do throws(LayoutFileError) {
+        do throws(ConfigurationFileError) {
             _ = try ConfigurationSettings.decode(data)
         } catch {
             throw ConfigurationError(error.description)
@@ -400,7 +400,7 @@ public final class ConfigurationStore {
         let summary = try change(&file)
         let data: Data
         do { data = try file.encoded() } catch { throw ConfigurationError("Could not encode the shorthands: \(error)") }
-        do throws(LayoutFileError) {
+        do throws(ConfigurationFileError) {
             _ = try ShorthandsFile.decode(data)
         } catch {
             throw ConfigurationError(error.description)

@@ -7,7 +7,7 @@ import SwiftUI
 /// hides on scroll.
 ///
 /// It draws with the app's own views, called and not changed: the diff's rows
-/// (`InlineDiffRow`, `SideBySideDiffRow`), the description (`DescriptionBlock`), the status
+/// (`InlineDiffRow`, `SideBySideDiffRow`), the description (`PullRequestDescription`), the status
 /// badge, tags and counts, and the shared `Style`.
 struct PullRequestWindowView: View {
     let model: AppModel
@@ -467,7 +467,7 @@ struct PullRequestWindowDescriptionSide: View {
                     }
                     StatusBadge(badge: model.status(for: pullRequest).badge)
                 }
-                DescriptionBlock(pullRequest: pullRequest)
+                PullRequestDescription(pullRequest: pullRequest)
                     .font(Style.body)
                     .padding(.top, 4)
             }

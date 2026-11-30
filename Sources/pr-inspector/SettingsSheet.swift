@@ -13,7 +13,7 @@ import SwiftUI
 
 /// What Settings' sections need besides the window's model: the configuration and what each
 /// section is given with it.
-struct SettingsPaneContext {
+struct SettingsSheetContext {
     let configuration: ConfigurationModel
     let context: SettingsContext
 }
@@ -60,7 +60,7 @@ final class SettingsPresenter {
 /// `List`, which an offscreen render draws with its selection as a solid block. The sheet keeps one size whichever section shows, so it never jumps.
 struct SettingsSheet: View {
     @Bindable var presenter: SettingsPresenter
-    let settings: SettingsPaneContext
+    let settings: SettingsSheetContext
     /// The sheet's size. Renders of a tall section pass a taller one.
     var size = SettingsSheet.size
 
@@ -100,7 +100,7 @@ struct SettingsSheet: View {
         ScrollView(.vertical) {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(SettingsSection.allCases) { section in
-                    StackRow(icon: section.symbolName, title: Text(section.title), isSelected: presenter.section == section,
+                    SettingsSectionRow(icon: section.symbolName, title: Text(section.title), isSelected: presenter.section == section,
                              action: { presenter.section = section }) { _ in EmptyView() }
                 }
             }
@@ -130,7 +130,7 @@ struct SettingsSheet: View {
 /// in case an edit was missed.
 struct SettingsSectionPane: View {
     let section: SettingsSection
-    let settings: SettingsPaneContext
+    let settings: SettingsSheetContext
     @Environment(\.isRenderingPreview) private var rendering
 
     var body: some View {

@@ -106,12 +106,12 @@ enum SettingsPreviews {
         let world = MockWorld.standard
         let app = AppModel(index: world.index, now: world.now, build: .preview)
         app.apply(model.snapshot, previous: nil)
-        let navigator = PaneStackNavigator(model: app)
-        navigator.show(.pullRequests)
+        let windowSelection = MainWindowSelectionModel(model: app)
+        windowSelection.show(.pullRequests)
         let context = SettingsContext(build: .preview, world: world, updater: .unavailable(), sync: sync,
                                       index: { [app] in app.index })
-        let settings = SettingsPaneContext(configuration: model, context: context)
-        let window = ListAndDetailsWindowView(model: app, navigator: navigator, settingsPresenter: SettingsPresenter(),
+        let settings = SettingsSheetContext(configuration: model, context: context)
+        let window = ListAndDetailsWindowView(model: app, windowSelection: windowSelection, settingsPresenter: SettingsPresenter(),
                                               updater: .unavailable(), settings: settings)
         return withSheet(AnyView(window), section: section, settings: settings, height: sheetHeight ?? drawingSheetHeight)
     }
@@ -119,7 +119,7 @@ enum SettingsPreviews {
     /// A window with Settings drawn over it on `section`. A sheet is a window of its own, which
     /// an offscreen render cannot attach, so it is drawn in the window's content instead: at the
     /// top, centered, with rounded corners and a shadow, as a sheet sits.
-    static func withSheet(_ window: AnyView, section: SettingsSection, settings: SettingsPaneContext,
+    static func withSheet(_ window: AnyView, section: SettingsSection, settings: SettingsSheetContext,
                           height: CGFloat = SettingsSheet.size.height) -> AnyView {
         let presenter = SettingsPresenter(section: section)
         presenter.isPresented = true

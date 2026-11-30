@@ -367,18 +367,18 @@ public struct PullRequestFilter: Codable, Sendable, Hashable {
 
     /// Reads a filter written as JSON, such as `ctl filters evaluate --filter` takes. Problems
     /// name where in it and what is wrong, as a configuration file's do.
-    public static func decode(_ data: Data, fileName: String = "filter") throws(LayoutFileError) -> PullRequestFilter {
+    public static func decode(_ data: Data, fileName: String = "filter") throws(ConfigurationFileError) -> PullRequestFilter {
         try JSONKeyCheck.check(data, fileName: fileName, allowed: shape, allowsSchemaKey: false)
         let filter: PullRequestFilter
         do {
             filter = try PRInspectorJSON.decoder().decode(PullRequestFilter.self, from: data)
         } catch let error as DecodingError {
-            throw LayoutFileError.describe(error, fileName: fileName)
+            throw ConfigurationFileError.describe(error, fileName: fileName)
         } catch {
-            throw LayoutFileError(fileName: fileName, problem: error.localizedDescription)
+            throw ConfigurationFileError(fileName: fileName, problem: error.localizedDescription)
         }
         if let problem = filter.problem() {
-            throw LayoutFileError(fileName: fileName, path: problem.path, problem: problem.message)
+            throw ConfigurationFileError(fileName: fileName, path: problem.path, problem: problem.message)
         }
         return filter
     }

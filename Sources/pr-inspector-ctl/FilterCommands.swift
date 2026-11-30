@@ -124,7 +124,7 @@ extension ControlCommand {
 
     /// Reads a filter given as JSON text, with a problem that says where.
     static func parseFilter(_ text: String) -> Result<PullRequestFilter, ControlCommandResultError> {
-        do throws(LayoutFileError) {
+        do throws(ConfigurationFileError) {
             return .success(try PullRequestFilter.decode(Data(text.utf8), fileName: "the filter"))
         } catch {
             return .failure(.init(error.description))

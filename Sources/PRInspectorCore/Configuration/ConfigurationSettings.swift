@@ -93,33 +93,33 @@ public struct ConfigurationSettings: Codable, Sendable, Hashable {
     }
 
     /// Reads a settings file. Problems name where in the file and what is wrong.
-    public static func decode(_ data: Data, fileName: String = fileName) throws(LayoutFileError) -> ConfigurationSettings {
+    public static func decode(_ data: Data, fileName: String = fileName) throws(ConfigurationFileError) -> ConfigurationSettings {
         try JSONKeyCheck.check(data, fileName: fileName, allowed: JSONKeyCheck.settingsShape)
         var settings: ConfigurationSettings
         do {
             settings = try PRInspectorJSON.decoder().decode(ConfigurationSettings.self, from: data)
         } catch let error as DecodingError {
-            throw LayoutFileError.describe(error, fileName: fileName)
+            throw ConfigurationFileError.describe(error, fileName: fileName)
         } catch {
-            throw LayoutFileError(fileName: fileName, problem: error.localizedDescription)
+            throw ConfigurationFileError(fileName: fileName, problem: error.localizedDescription)
         }
         guard settings.formatVersion == currentFormatVersion else {
-            throw LayoutFileError(fileName: fileName, path: "formatVersion",
+            throw ConfigurationFileError(fileName: fileName, path: "formatVersion",
                                   problem: "format version \(settings.formatVersion) is not one this app reads. It reads version \(currentFormatVersion).")
         }
         if !syncIntervalRange.contains(settings.syncIntervalSeconds) {
-            throw LayoutFileError(fileName: fileName, path: "syncIntervalSeconds",
+            throw ConfigurationFileError(fileName: fileName, path: "syncIntervalSeconds",
                                   problem: "the sync interval is \(settings.syncIntervalSeconds) seconds. It must be from \(syncIntervalRange.lowerBound) to \(syncIntervalRange.upperBound).")
         }
         for (position, name) in settings.watchedRepositories.enumerated() where Repository(fullName: name) == nil || !Repository.isPlainName(name) {
-            throw LayoutFileError(fileName: fileName, path: "watchedRepositories[\(position)]",
+            throw ConfigurationFileError(fileName: fileName, path: "watchedRepositories[\(position)]",
                                   problem: "\"\(name)\" is not a repository written as owner/name, such as acme/api")
         }
         // An ended experiment's key is dropped, not refused, so a file from before still loads.
         settings.experiments = settings.experiments.filter { !Experiment.retiredKeys.contains($0.key) }
         for name in settings.experiments.keys.sorted() where Experiment(key: name) == nil {
             let known = Experiment.allCases.map(\.key)
-            throw LayoutFileError(fileName: fileName, path: "experiments.\(name)",
+            throw ConfigurationFileError(fileName: fileName, path: "experiments.\(name)",
                                   problem: "there is no experiment \"\(name)\". " + (known.isEmpty
                                     ? "There are no experiments right now, so this must be {}."
                                     : "Known experiments: \(known.joined(separator: ", "))."))

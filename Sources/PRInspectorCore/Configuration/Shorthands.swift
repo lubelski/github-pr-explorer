@@ -311,32 +311,32 @@ public struct ShorthandsFile: Codable, Sendable, Hashable {
     }
 
     /// Reads a shorthands file. Problems name where in the file and what is wrong.
-    public static func decode(_ data: Data, fileName: String = fileName) throws(LayoutFileError) -> ShorthandsFile {
+    public static func decode(_ data: Data, fileName: String = fileName) throws(ConfigurationFileError) -> ShorthandsFile {
         try JSONKeyCheck.check(data, fileName: fileName, allowed: JSONKeyCheck.shorthandsShape)
         let file: ShorthandsFile
         do {
             file = try PRInspectorJSON.decoder().decode(ShorthandsFile.self, from: data)
         } catch let error as DecodingError {
-            throw LayoutFileError.describe(error, fileName: fileName)
+            throw ConfigurationFileError.describe(error, fileName: fileName)
         } catch {
-            throw LayoutFileError(fileName: fileName, problem: error.localizedDescription)
+            throw ConfigurationFileError(fileName: fileName, problem: error.localizedDescription)
         }
         guard file.formatVersion == currentFormatVersion else {
-            throw LayoutFileError(fileName: fileName, path: "formatVersion",
+            throw ConfigurationFileError(fileName: fileName, path: "formatVersion",
                                   problem: "format version \(file.formatVersion) is not one this app reads. It reads version \(currentFormatVersion).")
         }
         var seen: [String: Int] = [:]
         for (position, entry) in file.shorthands.enumerated() {
             if !entry.kind.isValidIdentity(entry.target) {
-                throw LayoutFileError(fileName: fileName, path: "shorthands[\(position)].for",
+                throw ConfigurationFileError(fileName: fileName, path: "shorthands[\(position)].for",
                                       problem: "\"\(entry.target)\" is not \(entry.kind.identityDescription)")
             }
             if entry.shorthand.trimmingCharacters(in: .whitespaces).isEmpty {
-                throw LayoutFileError(fileName: fileName, path: "shorthands[\(position)].shorthand",
+                throw ConfigurationFileError(fileName: fileName, path: "shorthands[\(position)].shorthand",
                                       problem: "the shorthand for \(entry.target) is empty")
             }
             if let earlier = seen[entry.id] {
-                throw LayoutFileError(fileName: fileName, path: "shorthands[\(position)].for",
+                throw ConfigurationFileError(fileName: fileName, path: "shorthands[\(position)].for",
                                       problem: "\(entry.target) already has a shorthand, at shorthands[\(earlier)]. Keep one of them")
             }
             seen[entry.id] = position

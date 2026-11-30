@@ -110,7 +110,7 @@ extension ConfigurationStore {
         try change(&file)
         let data: Data
         do { data = try file.encoded() } catch { throw ConfigurationError("Could not encode the saved filters: \(error)") }
-        do throws(LayoutFileError) {
+        do throws(ConfigurationFileError) {
             _ = try SavedFilterFile.decode(data)
         } catch {
             throw ConfigurationError(error.description)

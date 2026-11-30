@@ -12,7 +12,7 @@ import SwiftUI
 /// `AppModel.selection`, is kept equal to this one's.
 @MainActor
 @Observable
-final class PaneStackNavigator {
+final class MainWindowSelectionModel {
     let model: AppModel
     private(set) var selection: MainWindowSelection
     /// Whether the navigation list shows. Window state.

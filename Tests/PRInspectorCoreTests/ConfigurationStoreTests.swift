@@ -332,12 +332,12 @@ let myStars = """
     }
 
     @Test func unknownExperimentsAreRefused() throws {
-        #expect(throws: LayoutFileError.self) {
+        #expect(throws: ConfigurationFileError.self) {
             try ConfigurationSettings.decode(Data(#"{"formatVersion": 1, "experiments": {"warpDrive": true}}"#.utf8))
         }
         #expect(try ConfigurationSettings.decode(Data(#"{"formatVersion": 1, "experiments": {}}"#.utf8)) == .defaults)
-        #expect(throws: LayoutFileError.self) { try ConfigurationSettings.decode(Data(#"{"appearance": "dark"}"#.utf8)) }
-        #expect(throws: LayoutFileError.self) { try ConfigurationSettings.decode(Data(#"{"formatVersion": 2}"#.utf8)) }
+        #expect(throws: ConfigurationFileError.self) { try ConfigurationSettings.decode(Data(#"{"appearance": "dark"}"#.utf8)) }
+        #expect(throws: ConfigurationFileError.self) { try ConfigurationSettings.decode(Data(#"{"formatVersion": 2}"#.utf8)) }
     }
 
     /// A settings file written while the three window experiments were switches still loads,
@@ -349,7 +349,7 @@ let myStars = """
         #expect(settings.experiments.isEmpty)
         #expect(Experiment.allCases.allSatisfy { !Experiment.retiredKeys.contains($0.key) })
         // A name that never was an experiment is still refused beside them.
-        #expect(throws: LayoutFileError.self) {
+        #expect(throws: ConfigurationFileError.self) {
             try ConfigurationSettings.decode(Data(#"{"formatVersion": 1, "experiments": {"pullRequestWindow": true, "warpDrive": true}}"#.utf8))
         }
 

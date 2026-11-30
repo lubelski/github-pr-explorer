@@ -100,6 +100,8 @@ enum SavedFilterPreviews {
     /// Where the Filter popover opens, under the filter button at the trailing end of the list's
     /// title bar.
     static let filterPopoverOrigin = CGPoint(x: 300, y: 30)
+    /// Where Save List…'s popover opens, under its button in the list's header.
+    static let saveListPopoverOrigin = CGPoint(x: 345, y: 40)
     /// Where a list's popover opens, beside its row in the navigation list.
     static func rowPopoverOrigin(_ y: CGFloat) -> CGPoint { CGPoint(x: 210, y: y) }
 
@@ -182,6 +184,30 @@ enum SavedFilterPreviews {
                     app.applyFilter(PullRequestFilter([FilterCondition(field: .organization, values: ["globex"]),
                                                        FilterCondition(field: .status, values: ["merging"])]))
                 })
+            },
+            // Pinned in docs/reference-renders/default-window. Pull Requests with a filter
+            // applied: "Filtered", the count out of every open pull request, and Clear, Save
+            // List… and Filter….
+            State(name: "list-and-details-filtered") {
+                window(app { $0.applyFilter(blockedInAPI.filter) })
+            },
+            // Save List…'s popover open under its button, the name filled in. Focus and the
+            // selected text cannot be drawn offscreen.
+            State(name: "list-and-details-save-list-popover") {
+                let app = app { $0.applyFilter(blockedInAPI.filter) }
+                return window(app, popover: SaveListPopover(model: app, filter: app.currentFilter), at: saveListPopoverOrigin)
+            },
+            // A saved list whose filter is changed and not saved: "Edited", Revert, Save and
+            // Filter….
+            State(name: "list-and-details-edited") {
+                window(app { app in
+                    app.chooseFilter(SavedFilter.mine.id)
+                    var draft = FilterDraft(app.currentFilter)
+                    let line = draft.addCondition(toSet: draft.sets.first?.id, field: .status)
+                    draft.addValue("checkFailed", to: line)
+                    draft.addValue("changesRequested", to: line)
+                    app.applyFilter(draft.filter)
+                }, selection: MainWindowSelection(listID: SavedFilter.mine.id))
             },
             // Editing a list, from Edit Filter… on its row in the navigation list.
             State(name: "filters-edit-saved-filter") {

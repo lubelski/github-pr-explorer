@@ -266,7 +266,7 @@ public struct FilterValueNames: Sendable {
 
 extension SavedFilter {
     /// An id made from a name, such as `blocked-in-api` from "Blocked in api", that none of
-    /// `taken` has. Everything's id is always taken.
+    /// `taken` has. The id of Pull Requests is always taken.
     public static func id(forName name: String, taken: some Collection<String>) -> String {
         let folded = name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil).lowercased()
         var slug = ""
@@ -283,7 +283,7 @@ extension SavedFilter {
             slug = String(slug.prefix(48))
             while slug.hasSuffix("-") { slug.removeLast() }
         }
-        let used = Set(taken).union([everythingID])
+        let used = Set(taken).union([pullRequestsID])
         guard used.contains(slug) else { return slug }
         var number = 2
         while used.contains("\(slug)-\(number)") { number += 1 }

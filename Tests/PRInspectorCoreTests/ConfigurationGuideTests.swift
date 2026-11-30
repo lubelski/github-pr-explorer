@@ -18,7 +18,10 @@ import Testing
         #expect(text.exitCode == 0, "\(text.errorOutput)")
         #expect(text.output == guide.text)
         #expect(text.output.contains(config.folder.standardizedFileURL.path))
-        #expect(text.output.contains("A saved filter is what the app's window calls a list"))
+        #expect(text.output.contains("Lists (lists.json)\n------------------\n- A list is a row in the main window's navigation list"))
+        // One name, so nothing explains a second one.
+        #expect(!text.output.lowercased().contains("saved filter"))
+        #expect(!text.output.contains("filters ") && !text.output.contains("saved_filter"))
 
         let json = run(["configuration-guide", "--json"])
         #expect(json.exitCode == 0)
@@ -106,7 +109,7 @@ import Testing
             let result = run(step.arguments)
             #expect(result.exitCode == 0, "\(step.arguments.joined(separator: " ")): \(result.errorOutput)")
         }
-        let shown = run(["filters", "show", ConfigurationGuide.exampleID, "--json"])
+        let shown = run(["lists", "show", ConfigurationGuide.exampleID, "--json"])
         let report = try JSONDecoder().decode(ControlCommand.SavedFilterReport.self, from: Data(shown.output.utf8))
         #expect(report.filter == ConfigurationGuide.exampleFilter)
         #expect(report.sortLevels == [ListSortLevel(.status), ListSortLevel(.updated, .ascending)])
@@ -205,7 +208,7 @@ import Testing
         #expect(try config.versions().count == before)
 
         answer = try call(server, "configuration_validate")
-        #expect(!answer.isError && answer.text == "ok\tsettings.json\nok\tsaved-filters.json", "\(answer.text)")
+        #expect(!answer.isError && answer.text == "ok\tsettings.json\nok\tlists.json", "\(answer.text)")
         try config.write(#"{"formatVersion": 1, "appearance": "purple"}"#, to: "settings.json")
         answer = try call(server, "configuration_validate")
         #expect(answer.isError && answer.text.contains("invalid\tsettings.json"))

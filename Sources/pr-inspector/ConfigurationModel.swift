@@ -67,6 +67,10 @@ final class ConfigurationModel {
         } catch {
             log(error.message)
         }
+        // The one-time move of saved-filters.json to lists.json. A move is recorded in History,
+        // and a file left beside lists.json or with a problem shows among the problems, so only
+        // a move that failed is logged.
+        if case .failed = store.listsFileMove, let report = store.listsFileMove.report { log(report) }
         refresh()
         if watching {
             watcher = FolderWatcher(folder: store.folder) { [weak self] in self?.reloadFromDisk() }

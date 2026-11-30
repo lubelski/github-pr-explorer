@@ -7,7 +7,7 @@ import Testing
     @Test func pullRequestsComesFirstThenEveryListInOrderWithoutEverythingAgain() {
         let rows = NavigationListRow.rows(savedFilters: [.everything, .needsMyReview, .mine])
         #expect(rows == [.pullRequests, .list(id: SavedFilter.needsMyReview.id), .list(id: SavedFilter.mine.id)])
-        #expect(rows.map(\.id) == ["everything", "needs-my-review", "mine"])
+        #expect(rows.map(\.id) == ["pull-requests", "needs-my-review", "mine"])
         #expect(NavigationListRow.rows(savedFilters: [.everything]) == [.pullRequests])
         #expect(NavigationListRow.rows(savedFilters: []) == [.pullRequests])
     }
@@ -44,7 +44,7 @@ import Testing
         let selection = MainWindowSelection(listID: "mine", pullRequestID: "PR_1")
         #expect(selection.storedValue == #"{"entries":["filter:mine","pullRequest:PR_1"]}"#)
         #expect(MainWindowSelection.remembered(selection.storedValue) == selection)
-        #expect(MainWindowSelection.pullRequests.storedValue == #"{"entries":["filter:everything"]}"#)
+        #expect(MainWindowSelection.pullRequests.storedValue == #"{"entries":["filter:pull-requests"]}"#)
         #expect(MainWindowSelection.remembered(MainWindowSelection.pullRequests.storedValue) == .pullRequests)
     }
 
@@ -80,17 +80,24 @@ import Testing
 
     @Test func aValueFromAnEarlierReleaseIsRewrittenAsItNowOpens() {
         #expect(MainWindowSelection.rewritten(stored(["collection:repositories", "repository:acme/api", "pullRequest:PR_2"]))
-            == #"{"entries":["filter:everything","pullRequest:PR_2"]}"#)
+            == #"{"entries":["filter:pull-requests","pullRequest:PR_2"]}"#)
         #expect(MainWindowSelection.rewritten(stored(["collection:savedFilters", "filter:mine"]))
             == #"{"entries":["filter:mine"]}"#)
-        #expect(MainWindowSelection.rewritten("not json") == #"{"entries":["filter:everything"]}"#)
+        #expect(MainWindowSelection.rewritten("not json") == #"{"entries":["filter:pull-requests"]}"#)
+        // Pull Requests' id until 2026-11-29 opens on Pull Requests, the pull request kept, and is
+        // kept under today's id.
+        #expect(MainWindowSelection.remembered(stored(["filter:everything", "pullRequest:PR_5"]))
+            == MainWindowSelection(listID: "pull-requests", pullRequestID: "PR_5"))
+        #expect(MainWindowSelection.rewritten(stored(["filter:everything", "pullRequest:PR_5"]))
+            == #"{"entries":["filter:pull-requests","pullRequest:PR_5"]}"#)
+        #expect(MainWindowSelection.rewritten(stored(["filter:everything"])) == #"{"entries":["filter:pull-requests"]}"#)
         // What this release writes is left as it is, and so is nothing.
         #expect(MainWindowSelection.rewritten(MainWindowSelection(listID: "mine", pullRequestID: "PR_1").storedValue) == nil)
         #expect(MainWindowSelection.rewritten(nil) == nil)
     }
 
     @Test func aListThatIsGoneGivesWayToPullRequestsKeepingThePullRequest() {
-        let ids: Set = ["everything", "mine"]
+        let ids: Set = ["pull-requests", "mine"]
         let kept = MainWindowSelection(listID: "mine", pullRequestID: "PR_1")
         #expect(kept.validated(listIDs: ids) == kept)
         #expect(MainWindowSelection(listID: "gone", pullRequestID: "PR_1").validated(listIDs: ids)

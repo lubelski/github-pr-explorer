@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import PRInspectorCore
 
-/// A list's description, sort and grouping in `saved-filters.json`: reading and writing them,
+/// A list's description, sort and grouping in `lists.json`: reading and writing them,
 /// files from before them, files that still have the retired keys, values the app does not
 /// have, and Pull Requests' own arrangement in `pullRequestsList`.
 @Suite struct ListArrangementFileTests {
@@ -12,7 +12,7 @@ import Testing
         {
           "everything" : {"groupBy" : "repository", "starredOnTop" : true},
           "formatVersion" : 1,
-          "savedFilters" : [
+          "lists" : [
             {
               "filter" : {"sets" : [{"conditions" : [{"field" : "author", "operator" : "is", "values" : ["@me"]}]}]},
               "groupBy" : "status",
@@ -27,13 +27,13 @@ import Testing
 
         """
 
-    static func decode(_ text: String) throws -> SavedFilterFile {
-        try SavedFilterFile.decode(Data(text.utf8))
+    static func decode(_ text: String) throws -> ListsFile {
+        try ListsFile.decode(Data(text.utf8))
     }
 
     static func keys(_ data: Data) throws -> (top: Set<String>, lists: [Set<String>]) {
         let object = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
-        let lists = (object["savedFilters"] as? [[String: Any]] ?? []).map { Set($0.keys) }
+        let lists = (object["lists"] as? [[String: Any]] ?? []).map { Set($0.keys) }
         return (Set(object.keys), lists)
     }
 
@@ -41,34 +41,34 @@ import Testing
 
     @Test func aFileFromBeforeLoadsAsBefore() throws {
         let file = try Self.decode(Self.oldFile)
-        #expect(file.savedFilters.map(\.id) == ["mine"])
-        #expect(file.savedFilters[0].arrangement.isStandard, "the retired groupBy is never read as a grouping")
-        #expect(file.savedFilters[0].description == nil)
+        #expect(file.lists.map(\.id) == ["mine"])
+        #expect(file.lists[0].arrangement.isStandard, "the retired groupBy is never read as a grouping")
+        #expect(file.lists[0].description == nil)
         #expect(file.pullRequestsList.isStandard, "the retired everything is never read as Pull Requests' grouping")
-        #expect(SavedFilterFile.arrangementNotes(Data(Self.oldFile.utf8)).isEmpty)
+        #expect(ListsFile.arrangementNotes(Data(Self.oldFile.utf8)).isEmpty)
         // Written again, it has exactly the keys it had before this change, less the retired ones.
         let keys = try Self.keys(file.encoded())
-        #expect(keys.top == ["formatVersion", "savedFilters"])
+        #expect(keys.top == ["formatVersion", "lists"])
         #expect(keys.lists == [["filter", "id", "name", "showsAsTab"]])
         // And the defaults are written as they always were.
-        let defaults = try Self.keys(SavedFilterFile.defaults.encoded())
-        #expect(defaults.top == ["formatVersion", "savedFilters"])
+        let defaults = try Self.keys(ListsFile.defaults.encoded())
+        #expect(defaults.top == ["formatVersion", "lists"])
         #expect(defaults.lists.allSatisfy { $0 == ["filter", "id", "name", "showsAsTab"] })
     }
 
     @Test func anOldFileIsNotRewrittenUntilAListIsSaved() throws {
         let config = TemporaryConfiguration()
         try config.store.prepare(author: .app)
-        try config.write(Self.oldFile, to: SavedFilterFile.fileName)
+        try config.write(Self.oldFile, to: ListsFile.fileName)
         let snapshot = config.store.reload(committingAs: .editedOnDisk)
         #expect(snapshot.problems.isEmpty, "\(snapshot.problems)")
         #expect(snapshot.filters.allSatisfy { $0.arrangement.isStandard })
         try config.store.prepare(author: .app)
-        #expect(try config.read(SavedFilterFile.fileName) == Self.oldFile, "reading never writes the file")
+        #expect(try config.read(ListsFile.fileName) == Self.oldFile, "reading never writes the file")
         // The next save writes it in today's form, without the retired keys.
         try config.store.changeSavedFilter(id: "mine", author: .commandLine) { $0.name = "My work" }
-        let written = try config.read(SavedFilterFile.fileName)
-        #expect(!written.contains("groupBy") && !written.contains("starredOnTop") && !written.contains("everything"))
+        let written = try config.read(ListsFile.fileName)
+        #expect(!written.contains("groupBy") && !written.contains("starredOnTop") && !written.contains("pull-requests"))
     }
 
     @Test func retiredAndNewKeysTogether() throws {
@@ -76,39 +76,39 @@ import Testing
             {"formatVersion": 1,
              "everything": {"groupBy": "repository"},
              "pullRequestsList": {"sortLevels": [{"by": "size"}], "grouping": {"by": "status", "startsOpen": false}},
-             "savedFilters": [{"id": "mine", "name": "Mine", "filter": {"sets": []},
+             "lists": [{"id": "mine", "name": "Mine", "filter": {"sets": []},
                                "groupBy": "status", "groupOrder": {"status": ["ready"]}, "starredOnTop": true,
                                "description": "What I opened",
                                "sortLevels": [{"by": "status"}, {"by": "updated", "direction": "ascending"}],
                                "grouping": {"by": "repository", "order": "count"}}]}
             """
         let file = try Self.decode(text)
-        let mine = file.savedFilters[0]
+        let mine = file.lists[0]
         #expect(mine.description == "What I opened")
         #expect(mine.arrangement.sortLevels == [ListSortLevel(.status), ListSortLevel(.updated, .ascending)])
         #expect(mine.arrangement.grouping == ListGrouping(by: .repository, order: .count, startsOpen: true))
         #expect(file.pullRequestsList == ListArrangement(sortLevels: [ListSortLevel(.size)],
                                                          grouping: ListGrouping(by: .status, order: .status, startsOpen: false)))
         #expect(file.filters[0].arrangement == file.pullRequestsList)
-        #expect(SavedFilterFile.arrangementNotes(Data(text.utf8)).isEmpty)
+        #expect(ListsFile.arrangementNotes(Data(text.utf8)).isEmpty)
         // Written back: the new keys stay, the retired ones go.
         let keys = try Self.keys(file.encoded())
-        #expect(keys.top == ["formatVersion", "pullRequestsList", "savedFilters"])
+        #expect(keys.top == ["formatVersion", "pullRequestsList", "lists"])
         #expect(keys.lists == [["description", "filter", "grouping", "id", "name", "showsAsTab", "sortLevels"]])
-        #expect(try SavedFilterFile.decode(file.encoded()) == file)
+        #expect(try ListsFile.decode(file.encoded()) == file)
     }
 
     @Test func writingRoundTrips() throws {
-        let file = SavedFilterFile(savedFilters: [
+        let file = ListsFile(lists: [
             SavedFilter(id: "a", name: "A", filter: .everything, description: "  Two\nlines  ",
                         arrangement: ListArrangement(sortLevels: [ListSortLevel(.created, .ascending), ListSortLevel(.size)],
                                                      grouping: ListGrouping(by: .author, order: .count, startsOpen: false))),
             SavedFilter(id: "b", name: "B", filter: .everything),
         ], pullRequestsList: ListArrangement(grouping: ListGrouping(by: .repository)))
-        let read = try SavedFilterFile.decode(file.encoded())
-        #expect(read.savedFilters[0].arrangement == file.savedFilters[0].arrangement)
-        #expect(read.savedFilters[0].description == "Two lines", "a description is one line, trimmed")
-        #expect(read.savedFilters[1].arrangement.isStandard && read.savedFilters[1].description == nil)
+        let read = try ListsFile.decode(file.encoded())
+        #expect(read.lists[0].arrangement == file.lists[0].arrangement)
+        #expect(read.lists[0].description == "Two lines", "a description is one line, trimmed")
+        #expect(read.lists[1].arrangement.isStandard && read.lists[1].description == nil)
         #expect(read.pullRequestsList == file.pullRequestsList)
         let text = String(decoding: try file.encoded(), as: UTF8.self)
         #expect(text.contains(#""direction" : "ascending""#), "every level says its direction")
@@ -120,7 +120,7 @@ import Testing
     static let badValues = """
         {"formatVersion": 1,
          "pullRequestsList": {"grouping": {"by": "label"}},
-         "savedFilters": [
+         "lists": [
            {"id": "a", "name": "A", "filter": {"sets": []},
             "sortLevels": [{"by": "status"}, {"by": "priority"}, {"by": "size", "direction": "sideways"}, {"by": "created", "direction": "ascending"}],
             "grouping": {"by": "repository", "order": "status"}},
@@ -131,17 +131,17 @@ import Testing
 
     @Test func anUnknownValueLeavesOutThatPartAndTheFileIsUsed() throws {
         let file = try Self.decode(Self.badValues)
-        #expect(file.savedFilters.map(\.id) == ["a", "b", "c"])
-        #expect(file.savedFilters[0].arrangement.sortLevels == [ListSortLevel(.status), ListSortLevel(.created, .ascending)])
-        #expect(file.savedFilters[0].arrangement.grouping == ListGrouping(by: .repository, order: .name))
-        #expect(file.savedFilters[1].arrangement.grouping == ListGrouping(by: .author, order: .name))
-        #expect(file.savedFilters[2].description == "Fine")
+        #expect(file.lists.map(\.id) == ["a", "b", "c"])
+        #expect(file.lists[0].arrangement.sortLevels == [ListSortLevel(.status), ListSortLevel(.created, .ascending)])
+        #expect(file.lists[0].arrangement.grouping == ListGrouping(by: .repository, order: .name))
+        #expect(file.lists[1].arrangement.grouping == ListGrouping(by: .author, order: .name))
+        #expect(file.lists[2].description == "Fine")
         #expect(file.pullRequestsList.isStandard)
 
-        let notes = SavedFilterFile.arrangementNotes(Data(Self.badValues.utf8))
+        let notes = ListsFile.arrangementNotes(Data(Self.badValues.utf8))
         #expect(notes.map(\.path) == [
-            "savedFilters[0].sortLevels[1].by", "savedFilters[0].sortLevels[2].direction", "savedFilters[0].grouping.order",
-            "savedFilters[1].grouping.order", "pullRequestsList.grouping.by",
+            "lists[0].sortLevels[1].by", "lists[0].sortLevels[2].direction", "lists[0].grouping.order",
+            "lists[1].grouping.order", "pullRequestsList.grouping.by",
         ])
         #expect(notes[0].message == "\"priority\" is not a sort key. Keys: updated, created, size, status. This sort level is left out until the file is fixed.")
         #expect(notes[2].message.contains("is not an order for groups by repository. Orders: name, count. The groups are in name order until the file is fixed."))
@@ -151,13 +151,13 @@ import Testing
     @Test func theStoreReportsThemWithoutRefusingTheFile() throws {
         let config = TemporaryConfiguration()
         try config.store.prepare(author: .app)
-        try config.write(Self.badValues, to: SavedFilterFile.fileName)
+        try config.write(Self.badValues, to: ListsFile.fileName)
         let snapshot = config.store.reload(committingAs: .editedOnDisk)
         #expect(snapshot.savedFilters.map(\.id) == ["a", "b", "c"], "the lists are used, not the defaults")
-        let problems = snapshot.problems.filter { $0.file == SavedFilterFile.fileName }
+        let problems = snapshot.problems.filter { $0.file == ListsFile.fileName }
         #expect(problems.count == 5)
         #expect(problems.allSatisfy { !$0.refusesFile })
-        #expect(problems[0].description == "saved-filters.json, at savedFilters[0].sortLevels[1].by: \"priority\" is not a sort key. Keys: updated, created, size, status. This sort level is left out until the file is fixed.")
+        #expect(problems[0].description == "lists.json, at lists[0].sortLevels[1].by: \"priority\" is not a sort key. Keys: updated, created, size, status. This sort level is left out until the file is fixed.")
         // The file is kept in History, as any valid change is.
         #expect(try config.versions().first?.author == "edited on disk")
         // A change can still be made, and it writes the list as it is used.
@@ -167,11 +167,11 @@ import Testing
 
     @Test func aValueOfTheWrongTypeRefusesTheFileAsBefore() throws {
         for text in [
-            #"{"formatVersion": 1, "savedFilters": [{"id": "a", "name": "A", "filter": {"sets": []}, "sortLevels": "status"}]}"#,
-            #"{"formatVersion": 1, "savedFilters": [{"id": "a", "name": "A", "filter": {"sets": []}, "grouping": {"by": 3}}]}"#,
-            #"{"formatVersion": 1, "savedFilters": [{"id": "a", "name": "A", "filter": {"sets": []}, "sortLevels": [{"by": "size", "colour": "red"}]}]}"#,
-            #"{"formatVersion": 1, "savedFilters": [{"id": "a", "name": "A", "filter": {"sets": []}, "description": 4}]}"#,
-            #"{"formatVersion": 1, "savedFilters": [], "pullRequestsList": {"sortLevels": [], "colour": "red"}}"#,
+            #"{"formatVersion": 1, "lists": [{"id": "a", "name": "A", "filter": {"sets": []}, "sortLevels": "status"}]}"#,
+            #"{"formatVersion": 1, "lists": [{"id": "a", "name": "A", "filter": {"sets": []}, "grouping": {"by": 3}}]}"#,
+            #"{"formatVersion": 1, "lists": [{"id": "a", "name": "A", "filter": {"sets": []}, "sortLevels": [{"by": "size", "colour": "red"}]}]}"#,
+            #"{"formatVersion": 1, "lists": [{"id": "a", "name": "A", "filter": {"sets": []}, "description": 4}]}"#,
+            #"{"formatVersion": 1, "lists": [], "pullRequestsList": {"sortLevels": [], "colour": "red"}}"#,
         ] {
             #expect(throws: ConfigurationFileError.self, "\(text)") { try Self.decode(text) }
         }
@@ -181,12 +181,12 @@ import Testing
 
     @Test func pullRequestsKeepsItsOwnArrangementInTheFile() throws {
         let config = TemporaryConfiguration()
-        let changed = try config.store.changeListArrangement(id: SavedFilter.everythingID, author: .commandLine) { arrangement in
+        let changed = try config.store.changeListArrangement(id: SavedFilter.pullRequestsID, author: .commandLine) { arrangement in
             arrangement = ListArrangement(sortLevels: [ListSortLevel(.status)], grouping: ListGrouping(by: .repository))
         }
-        #expect(changed.isEverything && changed.arrangement.grouping.by == .repository)
+        #expect(changed.isPullRequests && changed.arrangement.grouping.by == .repository)
         #expect(config.store.snapshot.filters[0].arrangement == changed.arrangement)
-        #expect(try config.read(SavedFilterFile.fileName).contains("\"pullRequestsList\""))
+        #expect(try config.read(ListsFile.fileName).contains("\"pullRequestsList\""))
         #expect(try config.versions().first?.summary == "Pull Requests: sorted it by Status, most urgent first, grouped it by Repository, in name order, starting open")
         // A change to another list keeps it.
         try config.store.changeSavedFilter(id: "mine", author: .commandLine) { $0.description = "Mine" }
@@ -195,7 +195,7 @@ import Testing
         // An order that does not fit is refused and writes nothing.
         let before = try config.versions().count
         #expect(throws: ConfigurationError.self) {
-            try config.store.changeListArrangement(id: SavedFilter.everythingID, author: .commandLine) { $0.grouping.order = .status }
+            try config.store.changeListArrangement(id: SavedFilter.pullRequestsID, author: .commandLine) { $0.grouping.order = .status }
         }
         #expect(try config.versions().count == before)
     }

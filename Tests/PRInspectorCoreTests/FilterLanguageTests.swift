@@ -49,7 +49,7 @@ import Testing
         #expect(SavedFilter.needsMyReview.evaluate(all, context: context).count == 53)
         #expect(SavedFilter.mine.evaluate(all, context: context).count == 12)
         #expect(SavedFilter.everything.evaluate(all, context: context).count == 218)
-        #expect(SavedFilterFile.defaults.savedFilters.map(\.id) == ["needs-my-review", "mine"])
+        #expect(ListsFile.defaults.lists.map(\.id) == ["needs-my-review", "mine"])
     }
 
     // MARK: Matching

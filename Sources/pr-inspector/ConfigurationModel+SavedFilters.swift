@@ -1,7 +1,7 @@
 import PRInspectorCore
 
 /// Saved filters, which the window calls lists, changed from the main window. Each change is one
-/// write of `saved-filters.json` and one version in History, through the store, recorded as
+/// write of `lists.json` and one version in History, through the store, recorded as
 /// made by the main window.
 extension ConfigurationModel: SavedFilterStore {
     @discardableResult

@@ -2,7 +2,7 @@ import Foundation
 
 // How a list's pull requests are put in order and grouped: its sort levels and its grouping.
 // A saved list keeps one (`SavedFilter.arrangement`) and so does Pull Requests
-// (`SavedFilterFile.pullRequestsList`). The view editor, Figma row E.8, sets them, and so do the
+// (`ListsFile.pullRequestsList`). The view editor, Figma row E.8, sets them, and so do the
 // configuration file, `pr-inspector-ctl filters change` and MCP.
 //
 // The names in the file are `sortLevels` and `grouping`, with `by`, `direction`, `order` and
@@ -286,7 +286,7 @@ public struct ListArrangement: Codable, Sendable, Hashable {
 
     /// What reading found that it could not use, with where, relative to the object that holds
     /// `sortLevels` and `grouping`. Each is a problem with that list, not with the file: the
-    /// rest of the file is used. See `SavedFilterFile.arrangementNotes`.
+    /// rest of the file is used. See `ListsFile.arrangementNotes`.
     public struct Note: Sendable, Hashable {
         public var path: String
         public var message: String

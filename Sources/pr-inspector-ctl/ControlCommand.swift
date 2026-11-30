@@ -41,18 +41,18 @@ enum ControlCommand {
                                  diff, restore.
           shorthands             Short names drawn for repositories, people and
                                  organizations: list, set, remove.
-          filters                Saved filters: list, show, evaluate, add, change, move,
-                                 remove.
+          lists                  The lists of the main window's navigation list: list,
+                                 show, evaluate, add, change, move, remove.
           mcp                    Run as an MCP server over standard input and output, with
-                                 the guide, the settings, the history, the saved filters and
-                                 the shorthands as tools.
+                                 the guide, the settings, the history, the lists and the
+                                 shorthands as tools.
 
         Options:
           --version              Print the version of the app this tool shipped in.
           --config <folder>      Use this configuration folder instead of the app's.
           --index <folder>       Use this synced index folder instead of the app's, which is
                                  ~/Library/Application Support/pr-inspector/index.
-          --source mock|github   For list, show, filters and mcp: which index to read. Default: the
+          --source mock|github   For list, show, lists and mcp: which index to read. Default: the
                                  pullRequestSource setting.
 
         Run `\(name) <command> --help` for a command's options.
@@ -170,17 +170,40 @@ enum ControlCommand {
         case "configuration-guide":
             return configurationGuide(rest, folder: folder)
         case "config":
+            moveEarlierListsFile(folder)
             return config(rest, folder: folder)
         case "shorthands":
+            moveEarlierListsFile(folder)
             return shorthands(rest, folder: folder)
-        case "filters":
-            return filters(rest, folder: folder, index: pullRequests)
+        case "lists":
+            moveEarlierListsFile(folder)
+            return lists(rest, folder: folder, index: pullRequests)
         case "mcp":
             return .failure("`\(name) mcp` runs an MCP server on standard input and output. Start it from an MCP client.\n\n\(mcpHelp)\n", exitCode: 2)
         case "sync":
             return syncStatusOrHelp(rest, indexFolder: indexFolder)
         default:
             return .failure("Unknown command: \(first).\n\n\(help)\n", exitCode: 2)
+        }
+    }
+
+    /// Moves `saved-filters.json`, the lists' file until 2026-11-29, to `lists.json`, once, before
+    /// a command that reads or changes the configuration folder. The app does the same at launch;
+    /// whichever starts first moves it (`ConfigurationStore+ListsFileMove.swift`). A folder with
+    /// no `saved-filters.json` is not touched, so looking at a folder still never writes to it
+    /// apart from this one move. Only a move that failed is worth a line, on standard error, so a
+    /// script reading the output sees only what it asked for.
+    static func moveEarlierListsFile(_ folder: URL) {
+        let store = ConfigurationStore(folder: folder)
+        guard store.exists, FileManager.default.fileExists(atPath: store.earlierListsURL.path) else { return }
+        do throws(ConfigurationError) {
+            try store.prepare(author: .commandLine)
+        } catch {
+            FileHandle.standardError.write(Data(("warning: " + error.message + "\n").utf8))
+            return
+        }
+        if case .failed = store.listsFileMove, let report = store.listsFileMove.report {
+            FileHandle.standardError.write(Data(("warning: " + report + "\n").utf8))
         }
     }
 

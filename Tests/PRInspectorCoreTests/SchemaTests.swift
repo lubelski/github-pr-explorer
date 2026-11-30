@@ -91,21 +91,21 @@ import Testing
 }
 
 extension SchemaTests {
-    @Test func savedFiltersSchemaMatchesTheTypes() throws {
-        let schema = try Self.schema("saved-filters.schema.json")
+    @Test func listsSchemaMatchesTheTypes() throws {
+        let schema = try Self.schema("lists.schema.json")
         let definitions = try #require(schema["$defs"] as? [String: [String: Any]])
         func keys(_ object: [String: Any]) -> Set<String> {
             Set((object["properties"] as? [String: Any] ?? [:]).keys).subtracting(["$schema"])
         }
         // Every object allows exactly the keys the key check allows.
-        guard case .object(let top) = SavedFilterFile.shape,
-              case .array(.object(let saved)) = top["savedFilters"],
+        guard case .object(let top) = ListsFile.shape,
+              case .array(.object(let saved)) = top["lists"],
               case .object(let filter) = PullRequestFilter.shape,
               case .array(.object(let set)) = filter["sets"],
               case .array(.object(let condition)) = set["conditions"]
         else { Issue.record("unexpected shape"); return }
         #expect(keys(schema) == Set(top.keys))
-        #expect(keys(definitions["savedFilter"] ?? [:]) == Set(saved.keys))
+        #expect(keys(definitions["list"] ?? [:]) == Set(saved.keys))
         #expect(keys(definitions["filter"] ?? [:]) == Set(filter.keys))
         #expect(keys(definitions["set"] ?? [:]) == Set(set.keys))
         #expect(keys(definitions["condition"] ?? [:]) == Set(condition.keys))
@@ -132,7 +132,7 @@ extension SchemaTests {
         // None of the new keys is a retired one, so an old value is never read as a new setting.
         #expect(Set(saved.keys).subtracting(SavedFilter.retiredKeys).isDisjoint(with: SavedFilter.retiredKeys))
         #expect(!SavedFilter.retiredKeys.contains("sortLevels") && !SavedFilter.retiredKeys.contains("grouping"))
-        #expect(!SavedFilterFile.retiredKeys.contains("pullRequestsList"))
+        #expect(!ListsFile.retiredKeys.contains("pullRequestsList"))
 
         let conditionProperties = try #require(definitions["condition"]?["properties"] as? [String: [String: Any]])
         #expect(conditionProperties["field"]?["enum"] as? [String] == FilterField.allCases.map(\.rawValue))
@@ -145,14 +145,14 @@ extension SchemaTests {
             }
         }
         // A retired key is described as such, and takes anything.
-        let savedProperties = try #require(definitions["savedFilter"]?["properties"] as? [String: [String: Any]])
+        let savedProperties = try #require(definitions["list"]?["properties"] as? [String: [String: Any]])
         let topProperties = try #require(schema["properties"] as? [String: [String: Any]])
         for (key, property) in SavedFilter.retiredKeys.map({ ($0, savedProperties[$0]) })
-            + SavedFilterFile.retiredKeys.map({ ($0, topProperties[$0]) }) {
+            + ListsFile.retiredKeys.map({ ($0, topProperties[$0]) }) {
             #expect((property?["description"] as? String)?.hasPrefix("Retired.") == true, "\(key)")
             #expect(property?["type"] == nil && property?["$ref"] == nil, "\(key)")
         }
-        #expect(schema["properties"].flatMap { ($0 as? [String: [String: Any]])?["formatVersion"]?["enum"] as? [Int] } == [SavedFilterFile.currentFormatVersion])
+        #expect(schema["properties"].flatMap { ($0 as? [String: [String: Any]])?["formatVersion"]?["enum"] as? [Int] } == [ListsFile.currentFormatVersion])
 
         for (name, definition) in [("file", schema)] + definitions.map({ ($0.key, $0.value) }) {
             for (property, value) in definition["properties"] as? [String: [String: Any]] ?? [:] {
@@ -162,48 +162,48 @@ extension SchemaTests {
     }
 
     static let badSavedFilters = [
-        #"{"savedFilters": []}"#,
-        #"{"formatVersion": 2, "savedFilters": []}"#,
-        #"{"formatVersion": 1, "savedFilters": [{"id": "Not OK", "name": "A", "filter": {"sets": []}}]}"#,
-        #"{"formatVersion": 1, "savedFilters": [{"id": "a", "name": "", "filter": {"sets": []}}]}"#,
-        #"{"formatVersion": 1, "savedFilters": [{"id": "a", "name": "A"}]}"#,
-        #"{"formatVersion": 1, "savedFilters": [{"id": "a", "name": "A", "filter": {"sets": []}, "colour": "red"}]}"#,
-        #"{"formatVersion": 1, "savedFilters": [{"id": "a", "name": "A", "filter": {"sets": [{"conditions": [{"field": "label", "values": ["x"]}]}]}}]}"#,
-        #"{"formatVersion": 1, "savedFilters": [{"id": "a", "name": "A", "filter": {"sets": [{"conditions": [{"field": "status", "operator": "isn't", "values": ["blocked"]}]}]}}]}"#,
-        #"{"formatVersion": 1, "savedFilters": [{"id": "a", "name": "A", "filter": {"sets": [{"conditions": [{"field": "status", "values": []}]}]}}]}"#,
-        #"{"formatVersion": 1, "savedFilters": [{"id": "a", "name": "A", "filter": {"sets": [{"conditions": [{"field": "status"}]}]}}]}"#,
+        #"{"lists": []}"#,
+        #"{"formatVersion": 2, "lists": []}"#,
+        #"{"formatVersion": 1, "lists": [{"id": "Not OK", "name": "A", "filter": {"sets": []}}]}"#,
+        #"{"formatVersion": 1, "lists": [{"id": "a", "name": "", "filter": {"sets": []}}]}"#,
+        #"{"formatVersion": 1, "lists": [{"id": "a", "name": "A"}]}"#,
+        #"{"formatVersion": 1, "lists": [{"id": "a", "name": "A", "filter": {"sets": []}, "colour": "red"}]}"#,
+        #"{"formatVersion": 1, "lists": [{"id": "a", "name": "A", "filter": {"sets": [{"conditions": [{"field": "label", "values": ["x"]}]}]}}]}"#,
+        #"{"formatVersion": 1, "lists": [{"id": "a", "name": "A", "filter": {"sets": [{"conditions": [{"field": "status", "operator": "isn't", "values": ["blocked"]}]}]}}]}"#,
+        #"{"formatVersion": 1, "lists": [{"id": "a", "name": "A", "filter": {"sets": [{"conditions": [{"field": "status", "values": []}]}]}}]}"#,
+        #"{"formatVersion": 1, "lists": [{"id": "a", "name": "A", "filter": {"sets": [{"conditions": [{"field": "status"}]}]}}]}"#,
     ]
 
     @Test func theDefaultSavedFiltersPassAndBadOnesFailBoth() throws {
-        let validator = MiniSchemaValidator(root: try Self.schema("saved-filters.schema.json"))
-        let defaults = validator.validate(try Self.json(SavedFilterFile.defaults.encoded()))
+        let validator = MiniSchemaValidator(root: try Self.schema("lists.schema.json"))
+        let defaults = validator.validate(try Self.json(ListsFile.defaults.encoded()))
         #expect(defaults.isEmpty, "\(defaults)")
         for text in Self.badSavedFilters {
-            #expect(throws: ConfigurationFileError.self, "the app accepted \(text)") { try SavedFilterFile.decode(Data(text.utf8)) }
+            #expect(throws: ConfigurationFileError.self, "the app accepted \(text)") { try ListsFile.decode(Data(text.utf8)) }
             #expect(!validator.validate(try Self.json(Data(text.utf8))).isEmpty, "the schema accepted \(text)")
         }
-        let minimal = #"{"$schema": "../schemas/saved-filters.schema.json", "formatVersion": 1, "savedFilters": [{"id": "a", "name": "A", "filter": {"sets": [{"conditions": [{"field": "author", "values": ["@me"]}]}]}}]}"#
+        let minimal = #"{"$schema": "../schemas/lists.schema.json", "formatVersion": 1, "lists": [{"id": "a", "name": "A", "filter": {"sets": [{"conditions": [{"field": "author", "values": ["@me"]}]}]}}]}"#
         #expect(validator.validate(try Self.json(Data(minimal.utf8))).isEmpty)
-        #expect(try SavedFilterFile.decode(Data(minimal.utf8)).savedFilters[0].filter == SavedFilter.mine.filter)
+        #expect(try ListsFile.decode(Data(minimal.utf8)).lists[0].filter == SavedFilter.mine.filter)
         // A file with the retired keys passes both.
-        let old = #"{"formatVersion": 1, "everything": {"starredOnTop": true}, "savedFilters": [{"id": "a", "name": "A", "filter": {"sets": []}, "groupBy": ["a", "b", "c"], "starredOnTop": true, "groupOrder": {"repository": ["acme/api"]}}]}"#
+        let old = #"{"formatVersion": 1, "everything": {"starredOnTop": true}, "lists": [{"id": "a", "name": "A", "filter": {"sets": []}, "groupBy": ["a", "b", "c"], "starredOnTop": true, "groupOrder": {"repository": ["acme/api"]}}]}"#
         #expect(validator.validate(try Self.json(Data(old.utf8))).isEmpty)
-        #expect(try SavedFilterFile.decode(Data(old.utf8)).savedFilters.map(\.id) == ["a"])
+        #expect(try ListsFile.decode(Data(old.utf8)).lists.map(\.id) == ["a"])
         // A file with every new key passes both.
-        let arranged = #"{"formatVersion": 1, "pullRequestsList": {"grouping": {"by": "status"}}, "savedFilters": [{"id": "a", "name": "A", "filter": {"sets": []}, "description": "One line", "sortLevels": [{"by": "status"}, {"by": "updated", "direction": "ascending"}], "grouping": {"by": "repository", "order": "count", "startsOpen": false}}]}"#
+        let arranged = #"{"formatVersion": 1, "pullRequestsList": {"grouping": {"by": "status"}}, "lists": [{"id": "a", "name": "A", "filter": {"sets": []}, "description": "One line", "sortLevels": [{"by": "status"}, {"by": "updated", "direction": "ascending"}], "grouping": {"by": "repository", "order": "count", "startsOpen": false}}]}"#
         #expect(validator.validate(try Self.json(Data(arranged.utf8))).isEmpty)
-        #expect(try SavedFilterFile.decode(Data(arranged.utf8)).savedFilters[0].arrangement.sortLevels.count == 2)
+        #expect(try ListsFile.decode(Data(arranged.utf8)).lists[0].arrangement.sortLevels.count == 2)
         // The written form of a list with them passes the schema too.
-        let written = SavedFilterFile(savedFilters: [SavedFilter(id: "a", name: "A", filter: .everything, description: "One line",
+        let written = ListsFile(lists: [SavedFilter(id: "a", name: "A", filter: .everything, description: "One line",
                                                                arrangement: ListArrangement(sortLevels: [ListSortLevel(.size, .ascending)],
                                                                                             grouping: ListGrouping(by: .author, order: .count)))],
                                       pullRequestsList: ListArrangement(sortLevels: [ListSortLevel(.created)]))
         #expect(validator.validate(try Self.json(written.encoded())).isEmpty)
         // A value the app does not have is not refused by the app, which leaves it out and
         // reports it, but the schema, for an editor, does refuse it.
-        let unknown = #"{"formatVersion": 1, "savedFilters": [{"id": "a", "name": "A", "filter": {"sets": []}, "sortLevels": [{"by": "priority"}]}]}"#
+        let unknown = #"{"formatVersion": 1, "lists": [{"id": "a", "name": "A", "filter": {"sets": []}, "sortLevels": [{"by": "priority"}]}]}"#
         #expect(!validator.validate(try Self.json(Data(unknown.utf8))).isEmpty)
-        #expect(try SavedFilterFile.decode(Data(unknown.utf8)).savedFilters[0].arrangement.isStandard)
+        #expect(try ListsFile.decode(Data(unknown.utf8)).lists[0].arrangement.isStandard)
     }
 }
 

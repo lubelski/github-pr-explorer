@@ -27,7 +27,7 @@ final class AppModel {
 
     /// The lists, the one chosen, and what is tried on it in the view editor and not saved
     /// (`ListFilterState`). The lists are Everything, then the saved filters from
-    /// `saved-filters.json`, in their order. What is tried is window state that is not
+    /// `lists.json`, in their order. What is tried is window state that is not
     /// remembered: it is dropped on Clear and Revert, on choosing another list, and on
     /// quitting. See `AppModel+SavedFilters.swift`.
     var lists = ListFilterState() {

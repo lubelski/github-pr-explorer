@@ -111,8 +111,7 @@ struct ConfigurationGuide: Codable, Equatable {
     var folder: String
     var about: [String]
     var files: [File]
-    var savedFiltersAreLists: String
-    var savedFilterRules: [String]
+    var lists: [String]
     var filterLanguage: FilterLanguage
     var sorting: Sorting
     var grouping: Grouping
@@ -166,9 +165,9 @@ struct ConfigurationGuide: Codable, Equatable {
                 File(name: ConfigurationSettings.fileName,
                      holds: "The general settings, listed under General settings below.",
                      changedWith: ["config set <key> <value>"]),
-                File(name: SavedFilterFile.fileName,
-                     holds: "The saved filters, in the order the navigation list shows them, after the built-in Pull Requests row. Also pullRequestsList, the sort and grouping of Pull Requests itself. A folder with no file uses two saved filters, \(SavedFilterFile.defaults.savedFilters.map { "\"\($0.name)\"" }.joined(separator: " and ")).",
-                     changedWith: ["filters add", "filters change", "filters move", "filters remove"]),
+                File(name: ListsFile.fileName,
+                     holds: "The lists, under lists, in the order the navigation list shows them, after the built-in Pull Requests row. Also pullRequestsList, the sort and grouping of Pull Requests itself. A folder with no file uses two lists, \(ListsFile.defaults.lists.map { "\"\($0.name)\"" }.joined(separator: " and ")).",
+                     changedWith: ["lists add", "lists change", "lists move", "lists remove"]),
                 File(name: ShorthandsFile.fileName,
                      holds: "Short names the app draws in place of repositories, people and organizations, such as Web for acme/web. Display only: nothing sent to GitHub changes. Missing means none.",
                      changedWith: ["shorthands set", "shorthands remove"]),
@@ -176,12 +175,12 @@ struct ConfigurationGuide: Codable, Equatable {
                      holds: "An explanation of the folder for whoever opens it. Not configuration.",
                      changedWith: []),
             ],
-            savedFiltersAreLists: "A saved filter is what the app's window calls a list: a row in the navigation list, below Pull Requests, that shows the open pull requests its filter matches, in its sort and grouping. The commands, tools and files say \"saved filter\"; the window says \"list\". They are the same thing.",
-            savedFilterRules: [
-                "Each saved filter has an id (lowercase letters, digits and hyphens, such as blocked-in-api), a name, a filter, and optionally a description (one line shown quietly in the list's header), sort levels and a grouping.",
-                "Pull Requests is the built-in saved filter with the id \(SavedFilter.everythingID). It is always first and matches every open pull request. Only its sort and grouping can change.",
+            lists: [
+                "A list is a row in the main window's navigation list, below Pull Requests. It shows the open pull requests its filter matches, in its sort and grouping.",
+                "Each list has an id (lowercase letters, digits and hyphens, such as blocked-in-api), a name, a filter, and optionally a description (one line shown quietly in the list's header), sort levels and a grouping.",
+                "Pull Requests is built in, with the id \(SavedFilter.pullRequestsID). It is always first and matches every open pull request. Only its sort and grouping can change.",
                 "A filter applies to the open pull requests in the index: the built-in placeholder pull requests, or the ones synced from GitHub, as the pullRequestSource setting says.",
-                "Try a filter with `filters evaluate --filter <json>` before saving it. It prints how many match and which.",
+                "Try a filter with `lists evaluate --filter <json>` before saving it as a list. It prints how many match and which.",
             ],
             filterLanguage: FilterLanguage(
                 shape: "A filter is {\"sets\": [...]}. The sets are joined by OR: a pull request matches when any set matches. A set is {\"conditions\": [...]}, joined by AND: it matches when every condition does. A set with no conditions matches every pull request. A condition is {\"field\": ..., \"operator\": ..., \"values\": [...]}, and its values are alternatives. Sets do not nest.",
@@ -207,17 +206,17 @@ struct ConfigurationGuide: Codable, Equatable {
 
     static let tasks: [Task] = [
         Task(what: "Read this guide", command: "configuration-guide [--json]", mcpTool: "configuration_guide"),
-        Task(what: "See every setting, saved filter, shorthand and problem", command: "config show [--json]", mcpTool: "configuration_show"),
+        Task(what: "See every setting, list, shorthand and problem", command: "config show [--json]", mcpTool: "configuration_show"),
         Task(what: "Change a general setting", command: "config set <key> <value>", mcpTool: "setting_set"),
         Task(what: "Check every file", command: "config validate", mcpTool: "configuration_validate"),
-        Task(what: "List the saved filters, with counts", command: "filters list [--json]", mcpTool: "saved_filters_list"),
-        Task(what: "Show one saved filter", command: "filters show <id> [--json]", mcpTool: "saved_filter_show"),
-        Task(what: "Try a filter before saving it", command: "filters evaluate --filter <json>", mcpTool: "filter_evaluate"),
-        Task(what: "Add a list", command: "filters add <id> --name <name> --filter <json> [--description <text>] [--sort <levels>] [--group-by <key>] [--group-order <order>] [--groups-start open|closed] [--position N]", mcpTool: "saved_filter_add"),
-        Task(what: "Change a list's name, id, filter, description, sort or grouping", command: "filters change <id> [--name <name>] [--new-id <id>] [--filter <json>] [list options]", mcpTool: "saved_filter_change"),
-        Task(what: "Change how Pull Requests is sorted or grouped", command: "filters change \(SavedFilter.everythingID) [--sort <levels>] [--group-by <key>] [--group-order <order>] [--groups-start open|closed]", mcpTool: "saved_filter_change"),
-        Task(what: "Move a list (1 is first after Pull Requests)", command: "filters move <id> <position>", mcpTool: "saved_filter_move"),
-        Task(what: "Remove a list", command: "filters remove <id>", mcpTool: "saved_filter_remove"),
+        Task(what: "Show every list, with counts", command: "lists list [--json]", mcpTool: "lists_list"),
+        Task(what: "Show one list", command: "lists show <id> [--json]", mcpTool: "list_show"),
+        Task(what: "Try a filter before saving it as a list", command: "lists evaluate --filter <json>", mcpTool: "filter_evaluate"),
+        Task(what: "Add a list", command: "lists add <id> --name <name> --filter <json> [--description <text>] [--sort <levels>] [--group-by <key>] [--group-order <order>] [--groups-start open|closed] [--position N]", mcpTool: "list_add"),
+        Task(what: "Change a list's name, id, filter, description, sort or grouping", command: "lists change <id> [--name <name>] [--new-id <id>] [--filter <json>] [list options]", mcpTool: "list_change"),
+        Task(what: "Change how Pull Requests is sorted or grouped", command: "lists change \(SavedFilter.pullRequestsID) [--sort <levels>] [--group-by <key>] [--group-order <order>] [--groups-start open|closed]", mcpTool: "list_change"),
+        Task(what: "Move a list (1 is first after Pull Requests)", command: "lists move <id> <position>", mcpTool: "list_move"),
+        Task(what: "Remove a list", command: "lists remove <id>", mcpTool: "list_remove"),
         Task(what: "List the shorthands", command: "shorthands list [--json]", mcpTool: "shorthands_list"),
         Task(what: "Set a shorthand", command: "shorthands set <kind> <for> <shorthand>", mcpTool: "shorthand_set"),
         Task(what: "Remove a shorthand", command: "shorthands remove <kind> <for>", mcpTool: "shorthand_remove"),
@@ -249,17 +248,17 @@ struct ConfigurationGuide: Codable, Equatable {
         let sortJSON = compactJSON(sort)
         return [
             Step(what: "Try the filter: pull requests in acme/api with merge conflicts or a failed check.",
-                 arguments: ["filters", "evaluate", "--filter", filter, "--limit", "5"],
+                 arguments: ["lists", "evaluate", "--filter", filter, "--limit", "5"],
                  mcpTool: "filter_evaluate", mcpArguments: #"{"filter": \#(filter), "limit": 5}"#),
             Step(what: "Save it as a list, most urgent first and then the oldest, grouped by author.",
-                 arguments: ["filters", "add", exampleID, "--name", "Blocked in api", "--filter", filter,
+                 arguments: ["lists", "add", exampleID, "--name", "Blocked in api", "--filter", filter,
                              "--description", "What stops a merge in acme/api", "--sort", sortArgument,
                              "--group-by", ListGroupKey.author.rawValue],
-                 mcpTool: "saved_filter_add",
+                 mcpTool: "list_add",
                  mcpArguments: #"{"id": "\#(exampleID)", "name": "Blocked in api", "filter": \#(filter), "description": "What stops a merge in acme/api", "sortLevels": \#(sortJSON), "groupBy": "\#(ListGroupKey.author.rawValue)"}"#),
             Step(what: "Check it: its count, its conditions, its sort and grouping.",
-                 arguments: ["filters", "show", exampleID],
-                 mcpTool: "saved_filter_show", mcpArguments: #"{"id": "\#(exampleID)"}"#),
+                 arguments: ["lists", "show", exampleID],
+                 mcpTool: "list_show", mcpArguments: #"{"id": "\#(exampleID)"}"#),
         ]
     }
 
@@ -297,9 +296,8 @@ struct ConfigurationGuide: Codable, Equatable {
             }
         }
 
-        section("Saved filters are lists")
-        lines.append(savedFiltersAreLists)
-        lines += savedFilterRules.map { "- " + $0 }
+        section("Lists (\(ListsFile.fileName))")
+        lines += lists.map { "- " + $0 }
 
         section("Filter language")
         lines.append(filterLanguage.shape)

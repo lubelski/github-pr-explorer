@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import PRInspectorCore
 
-/// `saved-filters.json` through `ConfigurationStore`, always in a temporary folder.
+/// `lists.json` through `ConfigurationStore`, always in a temporary folder.
 @Suite struct SavedFilterStoreTests {
     let config = TemporaryConfiguration()
 
@@ -14,22 +14,22 @@ import Testing
 
     @Test func aNewFolderStartsWithEverythingAndTodaysViews() throws {
         let snapshot = try config.store.prepare(author: .app)
-        #expect(config.exists("saved-filters.json"))
-        #expect(try SavedFilterFile.decode(Data(config.read("saved-filters.json").utf8)) == .defaults)
-        #expect(snapshot.filters.map(\.id) == ["everything", "needs-my-review", "mine"])
-        #expect(snapshot.filters.map(\.name) == ["Everything", "Needs my review", "Mine"])
+        #expect(config.exists("lists.json"))
+        #expect(try ListsFile.decode(Data(config.read("lists.json").utf8)) == .defaults)
+        #expect(snapshot.filters.map(\.id) == ["pull-requests", "needs-my-review", "mine"])
+        #expect(snapshot.filters.map(\.name) == ["Pull Requests", "Needs my review", "Mine"])
         #expect(snapshot.problems.isEmpty, "\(snapshot.problems)")
     }
 
     @Test func aFolderWithNoFileUsesTheDefaultsAndDoesNotWriteOne() throws {
         try config.store.prepare(author: .app)
-        try FileManager.default.removeItem(at: config.store.savedFiltersURL)
+        try FileManager.default.removeItem(at: config.store.listsURL)
         let snapshot = config.store.reload(committingAs: .editedOnDisk)
-        #expect(snapshot.savedFilters == SavedFilterFile.defaults.savedFilters)
+        #expect(snapshot.savedFilters == ListsFile.defaults.lists)
         #expect(snapshot.problems.isEmpty)
         // A second prepare, as at the next launch, does not write it back.
         try config.store.prepare(author: .app)
-        #expect(!config.exists("saved-filters.json"))
+        #expect(!config.exists("lists.json"))
         // The first change writes it, with the defaults kept.
         try config.store.addSavedFilter(blockedInAPI, author: .commandLine)
         #expect(config.store.snapshot.savedFilters.map(\.id) == ["needs-my-review", "mine", "blocked-in-api"])
@@ -52,7 +52,7 @@ import Testing
             list("only-starred", [[starred]]),
             list("not-starred", [[#"{"field": "repositoryStarred", "operator": "isNot", "values": ["true"]}"#, draft]]),
         ]
-        try config.write(#"{"formatVersion": 1, "savedFilters": [\#(lists.joined(separator: ", "))]}"#, to: "saved-filters.json")
+        try config.write(#"{"formatVersion": 1, "lists": [\#(lists.joined(separator: ", "))]}"#, to: "lists.json")
         let snapshot = config.store.reload(committingAs: .editedOnDisk)
         #expect(snapshot.problems.isEmpty, "\(snapshot.problems)")
         let filters = Dictionary(uniqueKeysWithValues: snapshot.savedFilters.map { ($0.id, $0.filter) })
@@ -66,9 +66,9 @@ import Testing
         #expect(filters["only-starred"]?.matchesEverything == true)
         #expect(filters["not-starred"] == PullRequestFilter([FilterCondition(field: .draft, values: ["false"])]))
         // The file is left as it was until the list is next saved.
-        #expect(try config.read("saved-filters.json").contains("repositoryStarred"))
+        #expect(try config.read("lists.json").contains("repositoryStarred"))
         try config.store.changeSavedFilter(id: "beside-another", author: .mainWindow) { $0.name = "API" }
-        let written = try config.read("saved-filters.json")
+        let written = try config.read("lists.json")
         #expect(!written.contains("repositoryStarred"))
         // A filter given to ctl or MCP reads the same way.
         #expect(try PullRequestFilter.decode(Data(#"{"sets": [{"conditions": [\#(starred)]}]}"#.utf8)) == .everything)
@@ -77,7 +77,7 @@ import Testing
     @Test func addChangeMoveRemoveAreEachAVersion() throws {
         let store = config.store
         try store.addSavedFilter(blockedInAPI, author: .commandLine)
-        #expect(store.snapshot.filters.map(\.id) == ["everything", "needs-my-review", "mine", "blocked-in-api"])
+        #expect(store.snapshot.filters.map(\.id) == ["pull-requests", "needs-my-review", "mine", "blocked-in-api"])
 
         try store.moveSavedFilter(id: "blocked-in-api", to: 1, author: .commandLine)
         #expect(store.snapshot.savedFilters.map(\.id) == ["blocked-in-api", "needs-my-review", "mine"])
@@ -100,18 +100,18 @@ import Testing
         ])
         #expect(versions[0].author == "MCP")
         #expect(versions[1].author == "Settings window")
-        #expect(versions[0].files == ["saved-filters.json"])
+        #expect(versions[0].files == ["lists.json"])
     }
 
     @Test func everythingCannotBeTouched() throws {
         let store = config.store
-        #expect(throws: ConfigurationError.self) { try store.removeSavedFilter(id: "everything", author: .commandLine) }
-        #expect(throws: ConfigurationError.self) { try store.moveSavedFilter(id: "everything", to: 2, author: .commandLine) }
-        #expect(throws: ConfigurationError.self) { try store.changeSavedFilter(id: "everything", author: .commandLine) { $0.name = "All" } }
+        #expect(throws: ConfigurationError.self) { try store.removeSavedFilter(id: "pull-requests", author: .commandLine) }
+        #expect(throws: ConfigurationError.self) { try store.moveSavedFilter(id: "pull-requests", to: 2, author: .commandLine) }
+        #expect(throws: ConfigurationError.self) { try store.changeSavedFilter(id: "pull-requests", author: .commandLine) { $0.name = "All" } }
         var copy = blockedInAPI
-        copy.id = "everything"
+        copy.id = "pull-requests"
         #expect(throws: ConfigurationError.self) { try store.addSavedFilter(copy, author: .commandLine) }
-        #expect(throws: ConfigurationError.self) { try store.changeSavedFilter(id: "mine", author: .commandLine) { $0.id = "everything" } }
+        #expect(throws: ConfigurationError.self) { try store.changeSavedFilter(id: "mine", author: .commandLine) { $0.id = "pull-requests" } }
         #expect(store.snapshot.filters.first == .everything)
     }
 
@@ -137,8 +137,8 @@ import Testing
     @Test func aFileWithFormerStatusValuesStillLoads() throws {
         let store = config.store
         try store.prepare(author: .app)
-        try config.write(#"{"formatVersion": 1, "savedFilters": [{"id": "stuck", "name": "Stuck", "filter": {"sets": [{"conditions": [{"field": "status", "values": ["blocked", "waiting"]}]}]}}]}"#,
-                         to: "saved-filters.json")
+        try config.write(#"{"formatVersion": 1, "lists": [{"id": "stuck", "name": "Stuck", "filter": {"sets": [{"conditions": [{"field": "status", "values": ["blocked", "waiting"]}]}]}}]}"#,
+                         to: "lists.json")
         let snapshot = store.reload(committingAs: .editedOnDisk)
         #expect(snapshot.problems.isEmpty, "\(snapshot.problems)")
         let stuck = try #require(snapshot.savedFilters.first { $0.id == "stuck" })
@@ -148,11 +148,11 @@ import Testing
     @Test func aBrokenFileKeepsTheLastGoodVersionAndRefusesChanges() throws {
         let store = config.store
         try store.addSavedFilter(blockedInAPI, author: .commandLine)
-        try config.write(#"{"formatVersion": 1, "savedFilters": [{"id": "x", "name": "X", "filter": {"sets": [{"conditions": [{"field": "colour", "values": ["red"]}]}]}}]}"#,
-                         to: "saved-filters.json")
+        try config.write(#"{"formatVersion": 1, "lists": [{"id": "x", "name": "X", "filter": {"sets": [{"conditions": [{"field": "colour", "values": ["red"]}]}]}}]}"#,
+                         to: "lists.json")
         let snapshot = store.reload(committingAs: .editedOnDisk)
-        let problem = try #require(snapshot.problems.first { $0.file == "saved-filters.json" })
-        #expect(problem.path == "savedFilters[0].filter.sets[0].conditions[0].field")
+        let problem = try #require(snapshot.problems.first { $0.file == "lists.json" })
+        #expect(problem.path == "lists[0].filter.sets[0].conditions[0].field")
         #expect(problem.lastGoodInUse)
         #expect(snapshot.savedFilters.map(\.id) == ["needs-my-review", "mine", "blocked-in-api"])
         #expect(throws: ConfigurationError.self) { try store.removeSavedFilter(id: "mine", author: .commandLine) }
@@ -163,38 +163,38 @@ import Testing
     }
 
     @Test(arguments: [
-        (#"{"savedFilters": []}"#, "formatVersion"),
-        (#"{"formatVersion": 2, "savedFilters": []}"#, "formatVersion"),
-        (#"{"formatVersion": 1, "savedFilters": [{"id": "a", "name": "A", "filter": {"sets": []}, "colour": "red"}]}"#, "savedFilters[0].colour"),
-        (#"{"formatVersion": 1, "savedFilters": [{"id": "a", "name": "A", "filter": {"sets": []}}, {"id": "a", "name": "B", "filter": {"sets": []}}]}"#, "savedFilters[1].id"),
-        (#"{"formatVersion": 1, "savedFilters": [{"id": "everything", "name": "A", "filter": {"sets": []}}]}"#, "savedFilters[0].id"),
-        (#"{"formatVersion": 1, "savedFilters": [{"id": "a", "name": "A"}]}"#, "savedFilters[0].filter"),
+        (#"{"lists": []}"#, "formatVersion"),
+        (#"{"formatVersion": 2, "lists": []}"#, "formatVersion"),
+        (#"{"formatVersion": 1, "lists": [{"id": "a", "name": "A", "filter": {"sets": []}, "colour": "red"}]}"#, "lists[0].colour"),
+        (#"{"formatVersion": 1, "lists": [{"id": "a", "name": "A", "filter": {"sets": []}}, {"id": "a", "name": "B", "filter": {"sets": []}}]}"#, "lists[1].id"),
+        (#"{"formatVersion": 1, "lists": [{"id": "pull-requests", "name": "A", "filter": {"sets": []}}]}"#, "lists[0].id"),
+        (#"{"formatVersion": 1, "lists": [{"id": "a", "name": "A"}]}"#, "lists[0].filter"),
     ])
     func badFilesNameWhere(text: String, path: String) {
         #expect {
-            try SavedFilterFile.decode(Data(text.utf8))
+            try ListsFile.decode(Data(text.utf8))
         } throws: { error in
             (error as? ConfigurationFileError)?.path == path
         }
     }
 
     @Test func showsAsTabMayBeLeftOut() throws {
-        let text = #"{"formatVersion": 1, "savedFilters": [{"id": "a", "name": "A", "filter": {"sets": []}}]}"#
-        let file = try SavedFilterFile.decode(Data(text.utf8))
-        #expect(file.savedFilters[0].showsAsTab)
+        let text = #"{"formatVersion": 1, "lists": [{"id": "a", "name": "A", "filter": {"sets": []}}]}"#
+        let file = try ListsFile.decode(Data(text.utf8))
+        #expect(file.lists[0].showsAsTab)
     }
 
     /// `showsAsTab` is kept from when the window had tabs. Nothing reads or sets it now, and a
     /// change to a list leaves what the file holds as it was.
     @Test func aChangeLeavesShowsAsTabAsTheFileHadIt() throws {
         try config.store.prepare(author: .app)
-        try config.write(#"{"formatVersion": 1, "savedFilters": [{"id": "a", "name": "A", "filter": {"sets": []}, "showsAsTab": false}]}"#,
-                         to: "saved-filters.json")
+        try config.write(#"{"formatVersion": 1, "lists": [{"id": "a", "name": "A", "filter": {"sets": []}, "showsAsTab": false}]}"#,
+                         to: "lists.json")
         let store = config.store
         #expect(store.reload().problems.isEmpty)
         try store.changeSavedFilter(id: "a", author: .mainWindow) { $0.name = "B" }
         #expect(try config.versions().first?.summary == "List A: renamed it B")
-        let written = try config.read("saved-filters.json")
+        let written = try config.read("lists.json")
         #expect(written.contains(#""showsAsTab" : false"#))
     }
 
@@ -205,20 +205,20 @@ import Testing
         let old = #"""
             {"formatVersion": 1,
              "everything": {"groupBy": ["organization", "repository"], "starredOnTop": true, "groupOrder": {"organization": ["globex", "acme"]}},
-             "savedFilters": [{"id": "a", "name": "A", "filter": {"sets": []}, "groupBy": ["author", "nonsense", "third"],
+             "lists": [{"id": "a", "name": "A", "filter": {"sets": []}, "groupBy": ["author", "nonsense", "third"],
                                "showsAsTab": false, "starredOnTop": true, "groupOrder": {"repository": ["acme/web"]}}]}
             """#
-        let file = try SavedFilterFile.decode(Data(old.utf8))
-        #expect(file.savedFilters == [SavedFilter(id: "a", name: "A", filter: PullRequestFilter(sets: []), showsAsTab: false)])
+        let file = try ListsFile.decode(Data(old.utf8))
+        #expect(file.lists == [SavedFilter(id: "a", name: "A", filter: PullRequestFilter(sets: []), showsAsTab: false)])
         let written = try #require(String(data: try file.encoded(), encoding: .utf8))
-        for key in SavedFilter.retiredKeys.union(SavedFilterFile.retiredKeys) { #expect(!written.contains(key)) }
+        for key in SavedFilter.retiredKeys.union(ListsFile.retiredKeys) { #expect(!written.contains(key)) }
 
-        try config.write(old, to: "saved-filters.json")
+        try config.write(old, to: "lists.json")
         let snapshot = config.store.reload()
         #expect(snapshot.problems.isEmpty)
         #expect(snapshot.savedFilters.map(\.id) == ["a"])
         // A key that never was one is still refused.
-        badFilesNameWhere(text: #"{"formatVersion": 1, "savedFilters": [{"id": "a", "name": "A", "filter": {"sets": []}, "grupBy": []}]}"#,
-                          path: "savedFilters[0].grupBy")
+        badFilesNameWhere(text: #"{"formatVersion": 1, "lists": [{"id": "a", "name": "A", "filter": {"sets": []}, "grupBy": []}]}"#,
+                          path: "lists[0].grupBy")
     }
 }

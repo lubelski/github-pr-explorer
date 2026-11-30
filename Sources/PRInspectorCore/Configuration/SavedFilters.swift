@@ -19,7 +19,7 @@ public struct SavedFilter: Codable, Sendable, Hashable, Identifiable {
     /// the Pull Requests row, has none.
     public var description: String?
     /// How its pull requests are sorted and grouped. `sortLevels` and `grouping` in the file.
-    /// Everything's is `SavedFilterFile.pullRequestsList`.
+    /// Everything's is `ListsFile.pullRequestsList`.
     public var arrangement: ListArrangement
 
     public init(id: String, name: String, filter: PullRequestFilter, showsAsTab: Bool = true,
@@ -42,7 +42,7 @@ public struct SavedFilter: Codable, Sendable, Hashable, Identifiable {
     /// `showsAsTab` may be left out, and is then true, as the schema's default says. So may
     /// `description`, `sortLevels` and `grouping`, which a file written before them never has.
     /// A sort or grouping value this app does not have is left out, not refused
-    /// (`ListArrangement.read`), and `SavedFilterFile.arrangementNotes` reports it.
+    /// (`ListArrangement.read`), and `ListsFile.arrangementNotes` reports it.
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(String.self, forKey: .id)
@@ -84,12 +84,17 @@ public struct SavedFilter: Codable, Sendable, Hashable, Identifiable {
         return everything
     }
 
-    /// The filter's own id, which no saved filter may take.
-    public static let everythingID = "everything"
+    /// The id of Pull Requests, the built-in first row, which no list may take. The command
+    /// line and MCP name Pull Requests by it, and the main window remembers it.
+    public static let pullRequestsID = "pull-requests"
 
-    /// "Everything": always first, every open pull request, and not among the file's saved
-    /// filters. It cannot be renamed, moved, changed or removed.
-    public static let everything = SavedFilter(id: everythingID, name: "Everything", filter: .everything)
+    /// The id Pull Requests had until 2026-11-29. Only `MainWindowSelection.remembered` reads it,
+    /// to carry a window state an earlier release wrote. It is not reserved: a list may take it.
+    public static let earlierPullRequestsID = "everything"
+
+    /// Pull Requests: always first, every open pull request, and not among the file's lists. It
+    /// cannot be renamed, moved, changed or removed; only its sort and grouping can change.
+    public static let everything = SavedFilter(id: pullRequestsID, name: "Pull Requests", filter: .everything)
 
     /// "Needs my review", the same pull requests as the list's fixed view of that name.
     public static let needsMyReview = SavedFilter(
@@ -101,8 +106,8 @@ public struct SavedFilter: Codable, Sendable, Hashable, Identifiable {
         id: "mine", name: "Mine",
         filter: PullRequestFilter([FilterCondition(field: .author, values: [FilterValues.me])]))
 
-    /// True for Everything, which is fixed.
-    public var isEverything: Bool { id == Self.everythingID }
+    /// True for Pull Requests, which is built in.
+    public var isPullRequests: Bool { id == Self.pullRequestsID }
 
     public var summary: String { filter.summary }
 
@@ -119,16 +124,16 @@ public struct SavedFilter: Codable, Sendable, Hashable, Identifiable {
         filter.evaluate(pullRequests.filter { $0.state == .open }, context: context)
     }
 
-    /// What is wrong with the saved filter, with where in it, or nil when it is fine.
+    /// What is wrong with the list, with where in it, or nil when it is fine.
     public func problem() -> (path: String, message: String)? {
         if !Self.isValidID(id) {
-            return ("id", "\"\(id)\" cannot be a saved filter's id. Use lowercase letters, digits and hyphens, such as \"blocked-in-api\".")
+            return ("id", "\"\(id)\" cannot be a list's id. Use lowercase letters, digits and hyphens, such as \"blocked-in-api\".")
         }
-        if id == Self.everythingID {
-            return ("id", "\"\(Self.everythingID)\" is the id of Everything, which is built in. Pick another id.")
+        if id == Self.pullRequestsID {
+            return ("id", "\"\(Self.pullRequestsID)\" is the id of Pull Requests, which is built in. Pick another id.")
         }
         if name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return ("name", "a saved filter needs a name")
+            return ("name", "a list needs a name")
         }
         if let problem = filter.problem() {
             return ("filter.\(problem.path)", problem.message)
@@ -140,58 +145,69 @@ public struct SavedFilter: Codable, Sendable, Hashable, Identifiable {
     }
 }
 
-/// `saved-filters.json`: the saved filters in their order. Everything is not among them, because
-/// it is always first and its conditions never change.
-public struct SavedFilterFile: Codable, Sendable, Hashable {
+/// `lists.json`: the lists of the navigation list, in their order, under `lists`. Pull Requests
+/// is not among them, because it is always first and its conditions never change.
+///
+/// Until 2026-11-29 the file was `saved-filters.json`, with the lists under `savedFilters`
+/// (`earlierFileName`, `earlierListsKey`). `ConfigurationStore.moveEarlierListsFile` moves such a
+/// file once; until it has, the store reads it with `decodeEarlier`.
+public struct ListsFile: Codable, Sendable, Hashable {
     public static let currentFormatVersion = 1
-    public static let fileName = "saved-filters.json"
+    public static let fileName = "lists.json"
+    /// The file's name until 2026-11-29.
+    public static let earlierFileName = "saved-filters.json"
+    /// The lists' key in the file until 2026-11-29.
+    public static let earlierListsKey = "savedFilters"
+    /// The schema's file name, and the one it had until 2026-11-29, as a `$schema` link may name them.
+    public static let schemaFileName = "lists.schema.json"
+    public static let earlierSchemaFileName = "saved-filters.schema.json"
 
     public var formatVersion: Int
-    public var savedFilters: [SavedFilter]
+    public var lists: [SavedFilter]
     /// Pull Requests' own sort and grouping, `pullRequestsList` in the file. Pull Requests is
-    /// built in and not among the saved filters, so its arrangement is kept beside them, in the
-    /// same file, and travels with the folder. Left out when standard.
+    /// built in and not among the lists, so its arrangement is kept beside them, in the same
+    /// file, and travels with the folder. Left out when standard.
     public var pullRequestsList: ListArrangement
 
-    public init(formatVersion: Int = currentFormatVersion, savedFilters: [SavedFilter],
+    public init(formatVersion: Int = currentFormatVersion, lists: [SavedFilter],
                 pullRequestsList: ListArrangement = .standard) {
         self.formatVersion = formatVersion
-        self.savedFilters = savedFilters
+        self.lists = lists
         self.pullRequestsList = pullRequestsList
     }
 
-    enum CodingKeys: String, CodingKey { case formatVersion, savedFilters, pullRequestsList }
+    enum CodingKeys: String, CodingKey { case formatVersion, lists, pullRequestsList }
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         formatVersion = try container.decode(Int.self, forKey: .formatVersion)
-        savedFilters = try container.decode([SavedFilter].self, forKey: .savedFilters)
+        lists = try container.decode([SavedFilter].self, forKey: .lists)
         pullRequestsList = try container.decodeIfPresent(ListArrangement.self, forKey: .pullRequestsList) ?? .standard
     }
 
     public func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(formatVersion, forKey: .formatVersion)
-        try container.encode(savedFilters, forKey: .savedFilters)
+        try container.encode(lists, forKey: .lists)
         if !pullRequestsList.isStandard { try container.encode(pullRequestsList, forKey: .pullRequestsList) }
     }
 
-    /// `everything`, which held Everything's grouping, Starred on Top and order when the list
-    /// had them, is read and ignored, as a saved filter's `SavedFilter.retiredKeys` are.
+    /// `everything`, which held the first row's grouping, Starred on Top and order when the list
+    /// had them, is read and ignored, as a list's `SavedFilter.retiredKeys` are.
     public static let retiredKeys: Set<String> = ["everything"]
 
-    /// Everything, with Pull Requests' arrangement, then the saved filters.
-    public var filters: [SavedFilter] { [.everything(arranged: pullRequestsList)] + savedFilters }
+    /// Pull Requests, with its arrangement, then the lists.
+    public var filters: [SavedFilter] { [.everything(arranged: pullRequestsList)] + lists }
 
     /// What a new configuration starts with, and what a folder with no file uses: the two
-    /// views the list had before saved filters, so nothing is lost. Both can be changed and
+    /// views the list had before saved lists, so nothing is lost. Both can be changed and
     /// removed like any other.
-    public static let defaults = SavedFilterFile(savedFilters: [.needsMyReview, .mine])
+    public static let defaults = ListsFile(lists: [.needsMyReview, .mine])
 
     /// The retired keys are allowed with anything in them, and ignored.
     static let shape = JSONKeyCheck.Shape.object([
         "formatVersion": .value,
-        "savedFilters": .array(.object([
+        "lists": .array(.object([
             "id": .value, "name": .value, "filter": PullRequestFilter.shape, "showsAsTab": .value,
             "description": .value,
         ].merging(ListArrangement.shapes) { $1 }
@@ -207,11 +223,11 @@ public struct SavedFilterFile: Codable, Sendable, Hashable {
     }
 
     /// Reads the file. Problems name where in the file and what is wrong.
-    public static func decode(_ data: Data, fileName: String = fileName) throws(ConfigurationFileError) -> SavedFilterFile {
+    public static func decode(_ data: Data, fileName: String = fileName) throws(ConfigurationFileError) -> ListsFile {
         try JSONKeyCheck.check(data, fileName: fileName, allowed: shape)
-        let file: SavedFilterFile
+        let file: ListsFile
         do {
-            file = try PRInspectorJSON.decoder().decode(SavedFilterFile.self, from: data)
+            file = try PRInspectorJSON.decoder().decode(ListsFile.self, from: data)
         } catch let error as DecodingError {
             throw ConfigurationFileError.describe(error, fileName: fileName)
         } catch {
@@ -225,6 +241,82 @@ public struct SavedFilterFile: Codable, Sendable, Hashable {
             throw ConfigurationFileError(fileName: fileName, path: problem.path, problem: problem.message)
         }
         return file
+    }
+
+    // MARK: The earlier file
+
+    /// `saved-filters.json` as it was until 2026-11-29, rewritten in today's form.
+    public struct EarlierConversion: Sendable, Hashable {
+        /// The file as `lists.json` holds it.
+        public var data: Data
+        /// A list whose id was `pull-requests`, which is now the id of Pull Requests, by its old
+        /// id, with the id it was given. Empty almost always.
+        public var renamedIDs: [String: String]
+    }
+
+    /// The same JSON object with `savedFilters` renamed `lists`, and a `$schema` link that names
+    /// the earlier schema pointed at today's. Every other key is kept as it is, including the
+    /// retired ones nothing reads. A list with the id `pull-requests`, which a list could take
+    /// until that became the id of Pull Requests, is given another (`renamedIDs`). Nil when the
+    /// text is not a JSON object with `savedFilters` and no `lists`, so there is nothing to rename.
+    public static func convertingEarlier(_ data: Data) -> EarlierConversion? {
+        guard var object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              var lists = object[earlierListsKey], object["lists"] == nil else { return nil }
+        var renamed: [String: String] = [:]
+        if var items = lists as? [Any] {
+            let ids = items.compactMap { ($0 as? [String: Any])?["id"] as? String }
+            for (position, item) in items.enumerated() {
+                guard var list = item as? [String: Any], list["id"] as? String == SavedFilter.pullRequestsID else { continue }
+                let given = SavedFilter.id(forName: SavedFilter.pullRequestsID, taken: ids + Array(renamed.values))
+                list["id"] = given
+                items[position] = list
+                renamed[SavedFilter.pullRequestsID] = given
+            }
+            lists = items
+        }
+        object.removeValue(forKey: earlierListsKey)
+        object["lists"] = lists
+        if let link = object[JSONKeyCheck.schemaKey] as? String, link.hasSuffix(earlierSchemaFileName) {
+            object[JSONKeyCheck.schemaKey] = String(link.dropLast(earlierSchemaFileName.count)) + schemaFileName
+        }
+        return serialized(object).map { EarlierConversion(data: $0, renamedIDs: renamed) }
+    }
+
+    /// A JSON object as the move writes it: sorted keys, pretty printed, slashes unescaped, and a
+    /// newline at the end, as `encoded()` writes.
+    static func serialized(_ object: [String: Any]) -> Data? {
+        guard var data = try? JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
+        else { return nil }
+        data.append(0x0A)
+        return data
+    }
+
+    /// Reads `saved-filters.json` as it was until 2026-11-29. Problems name that file, and where
+    /// in it as it is written, under `savedFilters`.
+    public static func decodeEarlier(_ data: Data) throws(ConfigurationFileError) -> ListsFile {
+        guard let converted = convertingEarlier(data)?.data else {
+            // Not JSON, or no savedFilters: let the reader say what is wrong, in the earlier
+            // file's own terms.
+            if let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], object[earlierListsKey] == nil {
+                if object["lists"] != nil {
+                    throw ConfigurationFileError(fileName: earlierFileName, path: "lists",
+                                                 problem: "this file is in the form of \(fileName), so it belongs there. In \(earlierFileName) the lists are under \(earlierListsKey)")
+                }
+                throw ConfigurationFileError(fileName: earlierFileName, path: earlierListsKey, problem: "the key \(earlierListsKey) is missing")
+            }
+            return try decode(data, fileName: earlierFileName)
+        }
+        do throws(ConfigurationFileError) {
+            return try decode(converted, fileName: earlierFileName)
+        } catch {
+            throw ConfigurationFileError(fileName: earlierFileName, path: earlierPath(error.path), problem: error.problem)
+        }
+    }
+
+    /// A path in today's form, `lists[0].id`, as the earlier file writes it, `savedFilters[0].id`.
+    static func earlierPath(_ path: String) -> String {
+        path == "lists" || path.hasPrefix("lists[") || path.hasPrefix("lists.")
+            ? earlierListsKey + path.dropFirst("lists".count) : path
     }
 
     /// The sort and grouping values in a file that reading left out or replaced, with where in
@@ -241,27 +333,33 @@ public struct SavedFilterFile: Codable, Sendable, Hashable {
             }
         }
         struct File: Decodable {
-            var savedFilters: [Holder]
+            var lists: [Holder]
             var pullRequestsList: Holder?
         }
         guard let file = try? PRInspectorJSON.decoder().decode(File.self, from: data) else { return [] }
         var notes: [ListArrangement.Note] = []
-        for (position, holder) in file.savedFilters.enumerated() {
-            notes += holder.notes.map { .init(path: "savedFilters[\(position)].\($0.path)", message: $0.message) }
+        for (position, holder) in file.lists.enumerated() {
+            notes += holder.notes.map { .init(path: "lists[\(position)].\($0.path)", message: $0.message) }
         }
         notes += (file.pullRequestsList?.notes ?? []).map { .init(path: "pullRequestsList.\($0.path)", message: $0.message) }
         return notes
     }
 
-    /// What is wrong with the list, or nil when it is fine.
+    /// The same for the earlier file, with its paths under `savedFilters`.
+    public static func earlierArrangementNotes(_ data: Data) -> [ListArrangement.Note] {
+        guard let converted = convertingEarlier(data)?.data else { return [] }
+        return arrangementNotes(converted).map { .init(path: earlierPath($0.path), message: $0.message) }
+    }
+
+    /// What is wrong with the lists, or nil when they are fine.
     func problem() -> (path: String, message: String)? {
         var seen: Set<String> = []
-        for (position, saved) in savedFilters.enumerated() {
+        for (position, saved) in lists.enumerated() {
             if let problem = saved.problem() {
-                return ("savedFilters[\(position)].\(problem.path)", problem.message)
+                return ("lists[\(position)].\(problem.path)", problem.message)
             }
             if !seen.insert(saved.id).inserted {
-                return ("savedFilters[\(position)].id", "two saved filters have the id \"\(saved.id)\"")
+                return ("lists[\(position)].id", "two lists have the id \"\(saved.id)\"")
             }
         }
         return nil

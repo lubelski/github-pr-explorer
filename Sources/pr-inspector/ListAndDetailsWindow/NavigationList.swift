@@ -5,7 +5,7 @@ import SwiftUI
 // when they have nothing to show. See `ListAndDetailsWindowView`.
 
 /// The navigation list: Pull Requests, then, after a divider, every list in
-/// `saved-filters.json`'s order, each with its count of open pull requests.
+/// `lists.json`'s order, each with its count of open pull requests.
 ///
 /// It is the system's list, so a click selects, Up and Down select as they move, a drag
 /// reorders the lists, and a right-click opens a list's menu. One row is always selected: the
@@ -17,7 +17,7 @@ struct NavigationList: View {
 
     var body: some View {
         let counts = NavigationListCounts(model: model)
-        let lists = model.savedFilters.filter { !$0.isEverything }
+        let lists = model.savedFilters.filter { !$0.isPullRequests }
         List(selection: Binding(get: { Optional(windowSelection.selection.listID) },
                                 set: { id in if let id { windowSelection.selectList(id) } })) {
             NavigationListRowView(icon: "square.stack", title: NavigationListRow.pullRequestsTitle, count: counts.open.count)

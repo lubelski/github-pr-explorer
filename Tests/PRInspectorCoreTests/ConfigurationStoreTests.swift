@@ -61,7 +61,7 @@ let myStars = """
         #expect(versions.count == 1)
         #expect(versions[0].summary == "Created the configuration folder")
         #expect(versions[0].author == "app")
-        #expect(Set(versions[0].files) == [".gitignore", "README.md", "saved-filters.json", "settings.json"])
+        #expect(Set(versions[0].files) == [".gitignore", "README.md", "lists.json", "settings.json"])
 
         // A second start changes nothing and records nothing.
         try config.store.prepare(author: .app)
@@ -179,7 +179,7 @@ let myStars = """
         try config.store.addSavedFilter(SavedFilter(id: "api", name: "API", filter: PullRequestFilter([
             FilterCondition(field: .repository, values: ["acme/api"])])), author: .mainWindow)
         #expect(config.exists("stars.json"))
-        #expect(try config.versions().first?.files == ["saved-filters.json"])
+        #expect(try config.versions().first?.files == ["lists.json"])
     }
 
     @Test func restoreBringsBackAnEarlierVersionAsANewOne() throws {

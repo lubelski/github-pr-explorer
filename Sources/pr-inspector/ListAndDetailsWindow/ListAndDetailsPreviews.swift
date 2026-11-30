@@ -68,7 +68,7 @@ enum ListAndDetailsPreviews {
         // repository and count, and the rows leave the repository out.
         states.append(SettingsPreviews.State(name: "list-and-details-grouped-by-repository", size: size) {
             window(example, replacing: false, opener: true, navigation: nil,
-                   lists: [.everything(arranged: ListArrangement(grouping: ListGrouping(by: .repository)))] + SavedFilterFile.defaults.savedFilters)
+                   lists: [.everything(arranged: ListArrangement(grouping: ListGrouping(by: .repository)))] + ListsFile.defaults.lists)
         })
         // Pull Requests grouped by status in the status order, with its first group closed by a
         // click and a pull request of the second selected.
@@ -77,7 +77,7 @@ enum ListAndDetailsPreviews {
             return window(nil, replacing: false, opener: true, navigation: { model in
                 let groups = model.arrangedPullRequests().groups ?? []
                 return MainWindowSelection(pullRequestID: groups.dropFirst().first?.pullRequests.first?.id)
-            }, lists: [.everything(arranged: arrangement)] + SavedFilterFile.defaults.savedFilters) { windowSelection in
+            }, lists: [.everything(arranged: arrangement)] + ListsFile.defaults.lists) { windowSelection in
                 if let first = windowSelection.model.arrangedPullRequests().groups?.first {
                     windowSelection.setGroup(first, open: false)
                 }

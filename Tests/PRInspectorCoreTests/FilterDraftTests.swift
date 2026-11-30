@@ -136,7 +136,8 @@ import Testing
         #expect(SavedFilter.id(forName: "  Ça va? Déjà vu!  ", taken: []) == "ca-va-deja-vu")
         #expect(SavedFilter.id(forName: "Mine", taken: ["mine"]) == "mine-2")
         #expect(SavedFilter.id(forName: "Mine", taken: ["mine", "mine-2"]) == "mine-3")
-        #expect(SavedFilter.id(forName: "Everything", taken: []) == "everything-2")
+        #expect(SavedFilter.id(forName: "Pull Requests", taken: []) == "pull-requests-2")
+        #expect(SavedFilter.id(forName: "Everything", taken: []) == "everything", "the id Pull Requests had until 2026-11-29 is free")
         #expect(SavedFilter.id(forName: "!!!", taken: []) == "filter")
         #expect(SavedFilter.isValidID(SavedFilter.id(forName: String(repeating: "word ", count: 30), taken: [])))
     }

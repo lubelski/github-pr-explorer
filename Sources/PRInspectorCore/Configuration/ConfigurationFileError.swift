@@ -4,7 +4,7 @@ import Foundation
 /// Every configuration file is read through it, and so is a filter given to `ctl` or MCP.
 public struct ConfigurationFileError: Error, Sendable, Hashable, CustomStringConvertible {
     public var fileName: String
-    /// Where in the file, such as `savedFilters[0].filter.sets[1]`. Empty for the whole file.
+    /// Where in the file, such as `lists[0].filter.sets[1]`. Empty for the whole file.
     public var path: String
     public var problem: String
 

@@ -1,10 +1,10 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/lubelski/pr-inspector/schemas/saved-filters.schema.json",
-  "title": "pr-inspector saved filters",
-  "description": "saved-filters.json in the configuration folder (~/Library/Application Support/pr-inspector/config): the saved filters, which the app calls lists, in the order of its navigation list. Everything, the Pull Requests row, which matches every open pull request, is built in, always first and not among the saved filters: its filter and name cannot be changed, and its sort and grouping are pullRequestsList. A folder with no file uses the defaults, Needs my review and Mine. A file that does not validate is not applied, and the app keeps using the last version that worked. The keys groupBy, starredOnTop and groupOrder on a saved filter, and everything at the top, are retired: they are accepted and ignored, so a file written before they went still loads. A condition on the retired field repositoryStarred is left out when the file is read. Each saved filter may also have a description, sort levels and a grouping, and pullRequestsList holds the sort and grouping of Pull Requests. A sort or grouping value this app does not have does not refuse the file: that sort level, grouping or order is left out, the rest of the file is used, and the problem is reported. These keys are new and unlike the retired ones on purpose, so an old value is never read as a new setting. The filter object is the one filter language: a layout rule or a search that needs a filter writes the same shape.",
+  "$id": "https://github.com/lubelski/pr-inspector/schemas/lists.schema.json",
+  "title": "pr-inspector lists",
+  "description": "lists.json in the configuration folder (~/Library/Application Support/pr-inspector/config): the lists of the app's navigation list, in its order. Pull Requests, the first row, which matches every open pull request, is built in, always first and not among the lists: its id is pull-requests, its filter and name cannot be changed, and its sort and grouping are pullRequestsList. A folder with no file uses the defaults, Needs my review and Mine. A file that does not validate is not applied, and the app keeps using the last version that worked. Until 2026-11-29 this file was saved-filters.json, with the lists under savedFilters, and this schema was saved-filters.schema.json; the app moves such a file to lists.json once, keeping every key. The keys groupBy, starredOnTop and groupOrder on a list, and everything at the top, are retired: they are accepted and ignored, so a file written before they went still loads. A condition on the retired field repositoryStarred is left out when the file is read. Each list may also have a description, sort levels and a grouping, and pullRequestsList holds the sort and grouping of Pull Requests. A sort or grouping value this app does not have does not refuse the file: that sort level, grouping or order is left out, the rest of the file is used, and the problem is reported. These keys are new and unlike the retired ones on purpose, so an old value is never read as a new setting. The filter object is the one filter language: a layout rule or a search that needs a filter writes the same shape.",
   "type": "object",
-  "required": ["formatVersion", "savedFilters"],
+  "required": ["formatVersion", "lists"],
   "additionalProperties": false,
   "properties": {
     "$schema": {
@@ -16,27 +16,27 @@
       "type": "integer",
       "enum": [1]
     },
-    "savedFilters": {
-      "description": "The saved filters, first after Everything to last. Ids must be different from each other.",
+    "lists": {
+      "description": "The lists, first after Pull Requests to last. Ids must be different from each other.",
       "type": "array",
-      "items": { "$ref": "#/$defs/savedFilter" }
+      "items": { "$ref": "#/$defs/list" }
     },
     "pullRequestsList": {
-      "description": "The sort and grouping of Pull Requests, the built-in first row, which is not among the saved filters. Left out, Pull Requests is in the default order, most recently updated first, and not grouped.",
+      "description": "The sort and grouping of Pull Requests, the built-in first row, which is not among the lists. Left out, Pull Requests is in the default order, most recently updated first, and not grouped.",
       "$ref": "#/$defs/arrangement"
     },
     "everything": {
-      "description": "Retired. Everything's grouping, Starred on Top and order were kept here. The app reads it and ignores it, whatever it holds, so a file from before still loads. The next write leaves it out."
+      "description": "Retired. The first row's grouping, Starred on Top and order were kept here, when it was called Everything. The app reads it and ignores it, whatever it holds, so a file from before still loads. The next write leaves it out."
     }
   },
   "$defs": {
-    "savedFilter": {
+    "list": {
       "type": "object",
       "required": ["id", "name", "filter"],
       "additionalProperties": false,
       "properties": {
         "id": {
-          "description": "Stays the same when the name changes, so the command line and MCP can name the filter: lowercase letters, digits and hyphens, starting with a letter or digit, such as blocked-in-api. \"everything\" is taken by the built-in filter.",
+          "description": "Stays the same when the name changes, so the command line and MCP can name the list: lowercase letters, digits and hyphens, starting with a letter or digit, such as blocked-in-api. \"pull-requests\" is taken by Pull Requests, which is built in.",
           "type": "string",
           "pattern": "^[a-z0-9][a-z0-9-]*$",
           "maxLength": 100
@@ -47,7 +47,7 @@
           "minLength": 1
         },
         "filter": {
-          "description": "Which open pull requests the saved filter shows.",
+          "description": "Which open pull requests the list shows.",
           "$ref": "#/$defs/filter"
         },
         "description": {
@@ -67,7 +67,7 @@
           "description": "Retired. The app reads it and ignores it, whatever it holds, so a file from when the list could be grouped still loads. The next write leaves it out."
         },
         "showsAsTab": {
-          "description": "Kept from when the window had a row of tabs, where true showed the filter as a tab. Nothing reads it now. Default: true.",
+          "description": "Kept from when the window had a row of tabs, where true showed the list as a tab. Nothing reads it now. Default: true.",
           "type": "boolean",
           "default": true
         },
@@ -84,12 +84,12 @@
       "additionalProperties": false,
       "properties": {
         "sortLevels": {
-          "description": "How the list is sorted, as a saved filter's sortLevels.",
+          "description": "How the list is sorted, as a list's sortLevels.",
           "type": "array",
           "items": { "$ref": "#/$defs/sortLevel" }
         },
         "grouping": {
-          "description": "How the list is grouped, as a saved filter's grouping.",
+          "description": "How the list is grouped, as a list's grouping.",
           "$ref": "#/$defs/grouping"
         }
       }

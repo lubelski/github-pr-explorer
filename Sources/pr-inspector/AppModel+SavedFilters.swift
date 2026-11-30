@@ -2,7 +2,7 @@ import Foundation
 import PRInspectorCore
 
 /// Where the main window writes saved filters. `ConfigurationModel` is the one the app uses, so
-/// every change lands in `saved-filters.json` through `ConfigurationStore`, is kept in History,
+/// every change lands in `lists.json` through `ConfigurationStore`, is kept in History,
 /// and comes back to the window through `AppModel.apply`, as a change made on disk does.
 @MainActor
 protocol SavedFilterStore: AnyObject {
@@ -100,7 +100,7 @@ extension AppModel {
     func setArrangement(_ arrangement: ListArrangement) {
         let before = lists
         guard let written = lists.setArrangement(arrangement) else { return }
-        guard let savedFilterStore, savedFilterStore.changeListArrangement(id: SavedFilter.everythingID, to: written) else {
+        guard let savedFilterStore, savedFilterStore.changeListArrangement(id: SavedFilter.pullRequestsID, to: written) else {
             lists = before
             return
         }
@@ -250,7 +250,7 @@ extension AppModel {
 
     /// A copy just after the original, named "… copy", and chosen.
     func duplicateFilter(_ id: String) {
-        guard let savedFilterStore, let original = savedFilters.first(where: { $0.id == id }), !original.isEverything,
+        guard let savedFilterStore, let original = savedFilters.first(where: { $0.id == id }), !original.isPullRequests,
               let position = savedFilters.firstIndex(where: { $0.id == id }) else { return }
         let name = ListFilterState.copyName(original.name, taken: Set(savedFilters.map(\.name)))
         var copy = original
@@ -269,7 +269,7 @@ extension AppModel {
 
 extension AppModel {
     /// A drag of lists in the navigation list: `offsets` and `destination` count the lists
-    /// below Pull Requests. The list moves in `saved-filters.json`, one write and one version.
+    /// below Pull Requests. The list moves in `lists.json`, one write and one version.
     func moveLists(fromOffsets offsets: IndexSet, toOffset destination: Int) {
         let ids = NavigationListRow.rows(savedFilters: savedFilters).dropFirst().map(\.id)
         guard let savedFilterStore,

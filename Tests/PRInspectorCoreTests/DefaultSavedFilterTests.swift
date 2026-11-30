@@ -89,7 +89,7 @@ import Testing
     }
 
     @Test func storedByStableIDs() {
-        #expect(SavedFilterFile.defaults.savedFilters.map(\.id) == ["needs-my-review", "mine"])
-        #expect(SavedFilter.everything.id == "everything")
+        #expect(ListsFile.defaults.lists.map(\.id) == ["needs-my-review", "mine"])
+        #expect(SavedFilter.everything.id == "pull-requests")
     }
 }

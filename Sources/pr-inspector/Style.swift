@@ -18,7 +18,7 @@ enum Style {
             Color.primary.opacity(0.045)
         }
     }
-    /// A block's card, the header and the list.
+    /// A card, a header and a list.
     static let surface = Color(nsColor: .textBackgroundColor)
     static let hairline = Color(nsColor: .separatorColor)
     static let added = Color(nsColor: NSColor(name: nil) { appearance in

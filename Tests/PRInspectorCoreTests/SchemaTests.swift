@@ -73,7 +73,7 @@ import Testing
     @Test func filesTheAppRefusesTheSchemaRefuses() throws {
         let settingsSchema = MiniSchemaValidator(root: try Self.schema("settings.schema.json"))
         for text in Self.badSettings {
-            #expect(throws: LayoutFileError.self, "the app accepted \(text)") { try ConfigurationSettings.decode(Data(text.utf8)) }
+            #expect(throws: ConfigurationFileError.self, "the app accepted \(text)") { try ConfigurationSettings.decode(Data(text.utf8)) }
             #expect(!settingsSchema.validate(try Self.json(Data(text.utf8))).isEmpty, "the schema accepted \(text)")
         }
         // And a file with only some keys passes both.
@@ -155,7 +155,7 @@ extension SchemaTests {
         let defaults = validator.validate(try Self.json(SavedFilterFile.defaults.encoded()))
         #expect(defaults.isEmpty, "\(defaults)")
         for text in Self.badSavedFilters {
-            #expect(throws: LayoutFileError.self, "the app accepted \(text)") { try SavedFilterFile.decode(Data(text.utf8)) }
+            #expect(throws: ConfigurationFileError.self, "the app accepted \(text)") { try SavedFilterFile.decode(Data(text.utf8)) }
             #expect(!validator.validate(try Self.json(Data(text.utf8))).isEmpty, "the schema accepted \(text)")
         }
         let minimal = #"{"$schema": "../schemas/saved-filters.schema.json", "formatVersion": 1, "savedFilters": [{"id": "a", "name": "A", "filter": {"sets": [{"conditions": [{"field": "author", "values": ["@me"]}]}]}}]}"#

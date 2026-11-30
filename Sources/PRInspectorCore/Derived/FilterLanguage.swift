@@ -9,8 +9,7 @@ import Foundation
 //
 // This grew out of `ListFilter.Clause`, the "field is one of values" condition the filter menu
 // already produced. That condition is now `FilterCondition`, and `ListFilter.Clause` is a name
-// for it, so the menu, saved filters, and later search and layout rules all write conditions
-// the same way. The extension is the smallest that carries saved filters: an operator ("is" or
+// for it, so everything that needs a condition writes it the same way. The extension is the smallest that carries saved filters: an operator ("is" or
 // "is not") on each condition, an `organization` field, the review state "waiting on me", the
 // author "@me", and sets joined by "or".
 //
@@ -367,18 +366,18 @@ public struct PullRequestFilter: Codable, Sendable, Hashable {
 
     /// Reads a filter written as JSON, such as `ctl filters evaluate --filter` takes. Problems
     /// name where in it and what is wrong, as a configuration file's do.
-    public static func decode(_ data: Data, fileName: String = "filter") throws(LayoutFileError) -> PullRequestFilter {
+    public static func decode(_ data: Data, fileName: String = "filter") throws(ConfigurationFileError) -> PullRequestFilter {
         try JSONKeyCheck.check(data, fileName: fileName, allowed: shape, allowsSchemaKey: false)
         let filter: PullRequestFilter
         do {
             filter = try PRInspectorJSON.decoder().decode(PullRequestFilter.self, from: data)
         } catch let error as DecodingError {
-            throw LayoutFileError.describe(error, fileName: fileName)
+            throw ConfigurationFileError.describe(error, fileName: fileName)
         } catch {
-            throw LayoutFileError(fileName: fileName, problem: error.localizedDescription)
+            throw ConfigurationFileError(fileName: fileName, problem: error.localizedDescription)
         }
         if let problem = filter.problem() {
-            throw LayoutFileError(fileName: fileName, path: problem.path, problem: problem.message)
+            throw ConfigurationFileError(fileName: fileName, path: problem.path, problem: problem.message)
         }
         return filter
     }

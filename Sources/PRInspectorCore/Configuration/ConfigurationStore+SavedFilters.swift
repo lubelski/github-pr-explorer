@@ -110,7 +110,7 @@ extension ConfigurationStore {
         try change(&file)
         let data: Data
         do { data = try file.encoded() } catch { throw ConfigurationError("Could not encode the saved filters: \(error)") }
-        do throws(LayoutFileError) {
+        do throws(ConfigurationFileError) {
             _ = try SavedFilterFile.decode(data)
         } catch {
             throw ConfigurationError(error.description)
@@ -149,7 +149,6 @@ extension ConfigurationStore {
         if old.name != new.name { parts.append("renamed it \(new.name)") }
         if old.id != new.id { parts.append("gave it the id \(new.id)") }
         if old.filter != new.filter { parts.append("changed its conditions") }
-        if old.showsAsTab != new.showsAsTab { parts.append(new.showsAsTab ? "showed it as a tab" : "took it off the tab bar") }
         let what = parts.isEmpty ? "changed nothing" : parts.joined(separator: ", ")
         return "List \(old.name): \(what)"
     }

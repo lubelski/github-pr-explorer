@@ -1,10 +1,8 @@
 import Foundation
 
 /// Why a configuration file could not be used. `description` names the file and what is wrong.
-///
-/// It is named for the layout files it was first written for. Every configuration file is
-/// read through it.
-public struct LayoutFileError: Error, Sendable, Hashable, CustomStringConvertible {
+/// Every configuration file is read through it, and so is a filter given to `ctl` or MCP.
+public struct ConfigurationFileError: Error, Sendable, Hashable, CustomStringConvertible {
     public var fileName: String
     /// Where in the file, such as `savedFilters[0].filter.sets[1]`. Empty for the whole file.
     public var path: String
@@ -21,9 +19,9 @@ public struct LayoutFileError: Error, Sendable, Hashable, CustomStringConvertibl
     }
 }
 
-extension LayoutFileError {
+extension ConfigurationFileError {
     /// Says where in a file a decoding error is, and what is wrong, in plain words.
-    static func describe(_ error: DecodingError, fileName: String) -> LayoutFileError {
+    static func describe(_ error: DecodingError, fileName: String) -> ConfigurationFileError {
         func path(_ codingPath: [any CodingKey]) -> String {
             var text = ""
             for key in codingPath {
@@ -39,17 +37,17 @@ extension LayoutFileError {
         case .dataCorrupted(let context):
             if context.codingPath.isEmpty {
                 let reason = (context.underlyingError as NSError?)?.userInfo[NSDebugDescriptionErrorKey] as? String
-                return LayoutFileError(fileName: fileName, problem: "this is not valid JSON" + (reason.map { " (\($0))" } ?? ""))
+                return ConfigurationFileError(fileName: fileName, problem: "this is not valid JSON" + (reason.map { " (\($0))" } ?? ""))
             }
-            return LayoutFileError(fileName: fileName, path: path(context.codingPath), problem: context.debugDescription)
+            return ConfigurationFileError(fileName: fileName, path: path(context.codingPath), problem: context.debugDescription)
         case .keyNotFound(let key, let context):
-            return LayoutFileError(fileName: fileName, path: path(context.codingPath + [key]), problem: "\"\(key.stringValue)\" is missing")
+            return ConfigurationFileError(fileName: fileName, path: path(context.codingPath + [key]), problem: "\"\(key.stringValue)\" is missing")
         case .typeMismatch(let type, let context):
-            return LayoutFileError(fileName: fileName, path: path(context.codingPath), problem: "expected \(readable(type))")
+            return ConfigurationFileError(fileName: fileName, path: path(context.codingPath), problem: "expected \(readable(type))")
         case .valueNotFound(let type, let context):
-            return LayoutFileError(fileName: fileName, path: path(context.codingPath), problem: "expected \(readable(type)), found null")
+            return ConfigurationFileError(fileName: fileName, path: path(context.codingPath), problem: "expected \(readable(type)), found null")
         @unknown default:
-            return LayoutFileError(fileName: fileName, problem: String(describing: error))
+            return ConfigurationFileError(fileName: fileName, problem: String(describing: error))
         }
     }
 

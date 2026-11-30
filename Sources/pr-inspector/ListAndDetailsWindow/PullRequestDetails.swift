@@ -6,7 +6,7 @@ import SwiftUI
 // `listAndDetailsWindow` experiment; see `planning/experiments/listAndDetailsWindow.md`.
 
 /// The details of one pull request.
-struct ListAndDetailsPane: View {
+struct PullRequestDetails: View {
     let model: AppModel
     let pullRequest: PullRequest
     /// The pull request window's opener, which the app always sets. Nil only where nothing set it.
@@ -105,7 +105,7 @@ struct ListAndDetailsRail: View {
             if !images.isEmpty { imagesCard }
             whereItChanges
         }
-        .frame(width: ListAndDetailsPane.railWidth, alignment: .leading)
+        .frame(width: PullRequestDetails.railWidth, alignment: .leading)
     }
 
     // MARK: Cards

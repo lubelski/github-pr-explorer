@@ -60,6 +60,7 @@ import Testing
         #expect(row.newLineNumber == 112)
         #expect(row.kind == .added)
         #expect(row.threads?.label == "1 thread · Ada Park")
+        #expect(row.threads?.help == "1 review thread on this line, started by Ada Park.")
         let sideIndex = try #require(document.sideBySideRows.firstIndex { $0.right?.threads?.threadIDs.contains(thread.id) == true })
         #expect(document.sideBySideRows[sideIndex].right?.newLineNumber == 112)
 
@@ -85,6 +86,7 @@ import Testing
         }
         let document = DiffDocument(file: file, threads: [thread("t1", MockCast.adaPark), thread("t2", MockCast.samRivera)])
         #expect(document.rows[2].threads?.label == "2 threads · Ada Park")
+        #expect(document.rows[2].threads?.help == "2 review threads on this line, the first started by Ada Park.")
         #expect(document.rows[2].threads?.threadIDs == ["t1", "t2"])
     }
 

@@ -9,7 +9,7 @@ struct HistorySettingsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Every change to the configuration is kept as a version, whoever made it: this window, an agent or editor changing a file, or pr-inspector-ctl.")
+                Text("Every change to the configuration is kept as a version, whoever made it: Settings, the main window, an agent or editor changing a file, or pr-inspector-ctl.")
                 Text("Restoring a version adds a new version with the files as they were then. Nothing is lost: the versions after it stay here and can be restored too.")
                     .foregroundStyle(.secondary)
             }
@@ -73,6 +73,8 @@ extension ConfigurationVersion {
         case ChangeAuthor.editedOnDisk.rawValue: "Edited on disk"
         case ChangeAuthor.commandLine.rawValue: "pr-inspector-ctl"
         case ChangeAuthor.app.rawValue: "The app"
+        // Kept in the history as "Settings window", from when Settings had a window of its own.
+        case ChangeAuthor.settingsWindow.rawValue: "Settings"
         case ChangeAuthor.mainWindow.rawValue: "The main window"
         default: author
         }

@@ -48,7 +48,7 @@ final class AppModel {
     /// Writes saved filters to the configuration folder. Set by the app, and by renders to a
     /// temporary folder. Without one, the window cannot change saved filters.
     @ObservationIgnored var savedFilterStore: SavedFilterStore?
-    /// The pull request selected, or nil. The window's selection (`PaneStackNavigator`) sets
+    /// The pull request selected, or nil. The window's selection (`MainWindowSelectionModel`) sets
     /// it, and is what is remembered.
     var selection: PullRequest.ID? {
         didSet {
@@ -69,7 +69,7 @@ final class AppModel {
         self.index = index
         self.now = now
         self.build = build
-        // Renders set a pull request here to start from. The window's chain replaces it.
+        // Renders set a pull request here to start from. The main window's selection replaces it.
         self.selection = selection.flatMap { index.pullRequest($0)?.id }
     }
 
@@ -93,22 +93,9 @@ final class AppModel {
     /// Window state, not configuration: where the window was left, kept in `UserDefaults`.
     /// Settings that change what the app does belong in the configuration folder instead.
     ///
-    /// Every key is `Window.` and a name. The windows before it kept theirs under `MainWindow.`
-    /// and `PaneStackWindow.`, which are read once, on the first launch of this window, and not
-    /// written (`EarlierWindowState`).
+    /// Every key is `Window.` and a name.
     enum WindowState {
         static let prefix = "Window."
-        /// Set once what the windows before remembered has been carried over.
-        static let formatVersion = "formatVersion"
-
-        /// The window with a row of tabs, before the one window.
-        static let tabbedPrefix = "MainWindow."
-        /// The `paneStackWindow` experiment's window, before the one window.
-        static let stackPrefix = "PaneStackWindow."
-        /// Where the three fixed views kept their choice before saved filters.
-        static let listView = "listView"
-        static let selectedFilter = "selectedFilter"
-        static let selection = "selection"
     }
 
     var selectedPullRequest: PullRequest? {

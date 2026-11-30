@@ -348,9 +348,8 @@ public struct StatusSentence: Codable, Sendable, Hashable {
 }
 
 extension StatusSentence {
-    /// The status's one name, used everywhere a status is named: the badge on a list row, the
-    /// overview's tiles, cards and headings, the tree's status title rows, and the Filter
-    /// popover's status values. It names the reason itself ("Merge conflicts", "Check failed"),
+    /// The status's one name, used everywhere a status is named: the badge on a list row, in a
+    /// pull request's details and in its window, and the Filter popover's status values. It names the reason itself ("Merge conflicts", "Check failed"),
     /// not a kind of state. CI running and checks queued are both "Checks running". The cases
     /// are in the status sentence's precedence order, and their raw values are the filter
     /// language's status values.

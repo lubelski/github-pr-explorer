@@ -53,6 +53,8 @@ import Testing
         #expect(MainWindowSelection.remembered("not json") == nil)
     }
 
+    /// Releases 0.21.0 to 0.22.3 kept a chain through the navigation list's Saved Filters,
+    /// Repositories and People.
     @Test func aListChosenFromTheNavigationListOrFromSavedFiltersOpensOnThatList() {
         #expect(MainWindowSelection.remembered(stored(["filter:mine"])) == MainWindowSelection(listID: "mine"))
         #expect(MainWindowSelection.remembered(stored(["collection:savedFilters", "filter:mine", "pullRequest:PR_7"]))
@@ -62,17 +64,29 @@ import Testing
     @Test func savedFiltersRepositoriesPeopleOrNothingOpenOnPullRequests() {
         for entries in [[], ["collection:savedFilters"], ["collection:repositories"], ["collection:people"],
                         ["collection:repositories", "repository:acme/api"], ["collection:people", "author:ada-park"],
-                        ["settings:sections", "settingsSection:general"], ["overview:list"]] {
+                        ["something:new"]] {
             #expect(MainWindowSelection.remembered(stored(entries)) == .pullRequests, "\(entries)")
         }
     }
 
     @Test func aFavoriteRepositoryOpensOnPullRequestsAndKeepsThePullRequest() {
-        // A starred repository's favorite opened the repository directly, under the navigation list.
+        // In 0.21.0 to 0.22.3, a starred repository's favorite opened the repository directly,
+        // under the navigation list.
         #expect(MainWindowSelection.remembered(stored(["repository:acme/api", "pullRequest:PR_3"]))
             == MainWindowSelection(pullRequestID: "PR_3"))
         #expect(MainWindowSelection.remembered(stored(["collection:people", "author:ada-park", "pullRequest:PR_4"]))
             == MainWindowSelection(pullRequestID: "PR_4"))
+    }
+
+    @Test func aValueFromAnEarlierReleaseIsRewrittenAsItNowOpens() {
+        #expect(MainWindowSelection.rewritten(stored(["collection:repositories", "repository:acme/api", "pullRequest:PR_2"]))
+            == #"{"entries":["filter:everything","pullRequest:PR_2"]}"#)
+        #expect(MainWindowSelection.rewritten(stored(["collection:savedFilters", "filter:mine"]))
+            == #"{"entries":["filter:mine"]}"#)
+        #expect(MainWindowSelection.rewritten("not json") == #"{"entries":["filter:everything"]}"#)
+        // What this release writes is left as it is, and so is nothing.
+        #expect(MainWindowSelection.rewritten(MainWindowSelection(listID: "mine", pullRequestID: "PR_1").storedValue) == nil)
+        #expect(MainWindowSelection.rewritten(nil) == nil)
     }
 
     @Test func aListThatIsGoneGivesWayToPullRequestsKeepingThePullRequest() {
@@ -82,38 +96,5 @@ import Testing
         #expect(MainWindowSelection(listID: "gone", pullRequestID: "PR_1").validated(listIDs: ids)
             == MainWindowSelection(pullRequestID: "PR_1"))
         #expect(MainWindowSelection.pullRequests.validated(listIDs: []) == .pullRequests)
-    }
-}
-
-/// What the windows before the one window remembered, carried over once.
-@Suite struct CarriedWindowStateTests {
-    typealias Tabbed = EarlierWindowState.TabbedWindow
-    typealias Stack = EarlierWindowState.StackWindow
-
-    @Test func aTabOpensOnItsListWithItsSelection() {
-        let carried = MainWindowSelection.carried(
-            from: EarlierWindowState(tabbed: Tabbed(selectedFilter: SavedFilter.mine.id, selection: "pull-request:PR_1")))
-        #expect(carried == MainWindowSelection(listID: "mine", pullRequestID: "PR_1"))
-        // A title row selected in the tabbed window opens the list with nothing selected.
-        let other = MainWindowSelection.carried(
-            from: EarlierWindowState(tabbed: Tabbed(selectedFilter: SavedFilter.needsMyReview.id, selection: "group:repository:acme/api")))
-        #expect(other == MainWindowSelection(listID: "needs-my-review"))
-    }
-
-    @Test func aFixedViewFromBeforeSavedFiltersReadsAsItsSavedFilter() {
-        #expect(MainWindowSelection.carried(from: EarlierWindowState(tabbed: Tabbed(listView: "mine"))).listID == "mine")
-        #expect(MainWindowSelection.carried(from: EarlierWindowState(tabbed: Tabbed(listView: "needsMyReview"))).listID == "needs-my-review")
-        #expect(MainWindowSelection.carried(from: EarlierWindowState(tabbed: Tabbed(listView: "everything"))) == .pullRequests)
-    }
-
-    @Test func theTabbedWindowComesFirstThenTheStack() {
-        let stack = Stack(navigation: #"{"entries":["collection:repositories","repository:acme/api","pullRequest:PR_2"]}"#)
-        let earlier = EarlierWindowState(tabbed: Tabbed(selectedFilter: SavedFilter.mine.id), stack: stack)
-        #expect(MainWindowSelection.carried(from: earlier) == MainWindowSelection(listID: "mine"))
-        #expect(MainWindowSelection.carried(from: EarlierWindowState(stack: stack)) == MainWindowSelection(pullRequestID: "PR_2"))
-    }
-
-    @Test func nothingRememberedOpensPullRequests() {
-        #expect(MainWindowSelection.carried(from: EarlierWindowState()) == .pullRequests)
     }
 }

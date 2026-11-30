@@ -149,10 +149,10 @@ pr-inspector-ctl shorthands set repository acme/web Web
 pr-inspector-ctl shorthands set person ada-park Ada
 pr-inspector-ctl shorthands set organization globex Gx
 pr-inspector-ctl shorthands remove person ada-park
-pr-inspector-ctl filters list                     # id, tab or hidden, count, name, plain words
+pr-inspector-ctl filters list                     # id, count, name, plain words
 pr-inspector-ctl filters evaluate --filter '{"sets": [{"conditions": [{"field": "status", "values": ["mergeConflicts", "checkFailed"]}]}]}'
 pr-inspector-ctl filters add blocked --name "Blocked" --filter '{"sets": [{"conditions": [{"field": "status", "values": ["mergeConflicts", "checkFailed"]}]}]}'
-pr-inspector-ctl filters change blocked --name "Blocked work" --tab false
+pr-inspector-ctl filters change blocked --name "Blocked work"
 pr-inspector-ctl filters move blocked 1           # 1 is first after Everything
 pr-inspector-ctl filters remove blocked
 ```
@@ -180,8 +180,8 @@ From a checkout, put `swift run` in front of each command.
 | [Sources/PRInspectorCore/](Sources/PRInspectorCore/) | The models, the status sentence, the index protocol, and the mock world in `Mock/`. |
 | [Sources/PRInspectorCore/Configuration/](Sources/PRInspectorCore/Configuration/) | The configuration folder: settings, validation, the folder watcher, and history. |
 | [schemas/](schemas/) | The JSON Schemas for the configuration files. |
-| [Sources/PRInspectorCore/Blocks/](Sources/PRInspectorCore/Blocks/) | The description's markdown, parsed without SwiftUI. |
-| [Sources/pr-inspector/](Sources/pr-inspector/) | The app: the main window in `ListAndDetailsWindow/`, the navigation list, lists and chain of selections it moves through in `PaneStack/`, the pull request window in `PullRequestWindow/`, Settings and its sheet, and the offscreen renders. |
+| [Sources/PRInspectorCore/Markdown/](Sources/PRInspectorCore/Markdown/) | The description's markdown, parsed without SwiftUI. |
+| [Sources/pr-inspector/](Sources/pr-inspector/) | The app: the main window in `ListAndDetailsWindow/`, with its navigation list, list of pull requests, details and what it remembers is selected, the pull request window in `PullRequestWindow/`, Settings and its sheet, and the offscreen renders. |
 | [Sources/pr-inspector-ctl/](Sources/pr-inspector-ctl/) | The command line tool. |
 | [scripts/](scripts/) | `bundle.sh`, `release.sh`, `render-previews.sh`, `check-default-window-renders.sh`, `render-icon.sh`, and `check-experiment-paths.sh`, with its test in `tests/`. |
 | [Tests/PRInspectorCoreTests/](Tests/PRInspectorCoreTests/) | Tests for both, with Swift Testing. |

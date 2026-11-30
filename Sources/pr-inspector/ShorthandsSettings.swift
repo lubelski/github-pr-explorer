@@ -13,7 +13,7 @@ struct ShorthandsSettingsView: View {
         let shorthands = configuration.snapshot.shorthands
         Form {
             Section {
-                Text("A shorthand is a short name drawn in place of a repository, a person or an organization, such as Web for acme/web, so a list is quicker to scan. Hover over a shortened name to see the full one. Search finds both. Right-click a row of the pull request list to set one from there.")
+                Text("A shorthand is a short name drawn in place of a repository, a person or an organization, such as Web for acme/web, so a list is quicker to scan. In Filter\u{2026}, typing either name finds it.")
                     .fixedSize(horizontal: false, vertical: true)
                 Text("Only the labels the app draws change. Titles, descriptions, comments, links, and anything sent to GitHub stay as written.")
                     .foregroundStyle(.secondary)

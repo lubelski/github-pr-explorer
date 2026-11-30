@@ -62,7 +62,7 @@ struct SavedFilterPopover: View {
                     .transition(.opacity.combined(with: .move(edge: .bottom)))
                 } else {
                     HStack {
-                        FilterLinkButton("Delete Filter\u{2026}", role: .destructive) {
+                        FilterLinkButton("Delete List\u{2026}", role: .destructive) {
                             withAnimation(.snappy(duration: 0.2)) { confirmingDelete = true }
                         }
                         Spacer()

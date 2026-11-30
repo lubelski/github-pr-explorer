@@ -7,16 +7,16 @@ import SwiftUI
 // Tab between the lists, dragging the column edges and opening a pull request with a
 // double-click or Return all behave as they do in other Mac apps.
 //
-// What is selected is `PaneStackNavigator`'s, so it is remembered. Settings opens over the
+// What is selected is `MainWindowSelectionModel`'s, so it is remembered. Settings opens over the
 // window as a sheet (`SettingsSheet`).
 
 /// The window: navigation list, list, details.
 struct ListAndDetailsWindowView: View {
     @Bindable var model: AppModel
-    @Bindable var navigator: PaneStackNavigator
+    @Bindable var windowSelection: MainWindowSelectionModel
     @Bindable var settingsPresenter: SettingsPresenter
     var updater: AppUpdater
-    let settings: SettingsPaneContext
+    let settings: SettingsSheetContext
 
     /// Below this window width the title bar's update indicator shows only its symbol, so the
     /// status at the right end does not run into the centered name.
@@ -32,15 +32,15 @@ struct ListAndDetailsWindowView: View {
 
     var body: some View {
         ColumnSplitView(
-            showsNavigationList: navigator.showsNavigationList,
-            autosaveName: navigator.columnWidthsAutosaveName,
-            navigation: AnyView(NavigationPane(model: model, navigator: navigator)),
-            list: AnyView(ListAndDetailsList(model: model, navigator: navigator)),
+            showsNavigationList: windowSelection.showsNavigationList,
+            autosaveName: windowSelection.columnWidthsAutosaveName,
+            navigation: AnyView(NavigationList(model: model, windowSelection: windowSelection)),
+            list: AnyView(ListAndDetailsList(model: model, windowSelection: windowSelection)),
             details: AnyView(details.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)),
-            navigationListCollapsed: { [navigator] collapsed in navigator.setNavigationListShown(!collapsed) })
+            navigationListCollapsed: { [windowSelection] collapsed in windowSelection.setNavigationListShown(!collapsed) })
         .background(Style.surface)
         .onGeometryChange(for: CGFloat.self, of: \.size.width) { windowWidth = $0 }
-        .standardTitleBar(leading: AnyView(NavigationListButton(navigator: navigator))) {
+        .standardTitleBar(leading: AnyView(NavigationListButton(windowSelection: windowSelection))) {
             TitleBarStatus(model: model, updater: updater, compact: windowWidth < Self.compactTitleBarWidth,
                            openSettings: { [settingsPresenter] in settingsPresenter.open() })
         }
@@ -49,10 +49,10 @@ struct ListAndDetailsWindowView: View {
         }
         .environment(\.openSettingsSection, openSettingsSection)
         .environment(\.shorthands, model.shorthands)
-        .onAppear { navigator.validate() }
-        .onChange(of: model.savedFilters.map(\.id)) { _, _ in navigator.validate() }
+        .onAppear { windowSelection.validate() }
+        .onChange(of: model.savedFilters.map(\.id)) { _, _ in windowSelection.validate() }
         // A list the model chose by itself, such as one just saved or duplicated, is selected.
-        .onChange(of: model.selectedFilterID) { _, id in navigator.followChosenFilter(id) }
+        .onChange(of: model.selectedFilterID) { _, id in windowSelection.followChosenFilter(id) }
     }
 
     private var openSettingsSection: OpenSettingsSectionAction {
@@ -63,9 +63,9 @@ struct ListAndDetailsWindowView: View {
 
     @ViewBuilder
     private var details: some View {
-        if let id = navigator.selection.pullRequestID {
+        if let id = windowSelection.selection.pullRequestID {
             if let pullRequest = model.index.pullRequest(id: id) {
-                ListAndDetailsPane(model: model, pullRequest: pullRequest)
+                PullRequestDetails(model: model, pullRequest: pullRequest)
                     .id(id)
             } else {
                 QuietEmptyState(text: "This pull request is not on this Mac right now.")
@@ -86,13 +86,13 @@ struct ListAndDetailsWindowView: View {
 /// list would clear the selection, and the binding refuses that.
 struct ListAndDetailsList: View {
     @Bindable var model: AppModel
-    let navigator: PaneStackNavigator
+    let windowSelection: MainWindowSelectionModel
     /// The pull request window's opener, which the app always sets.
     @Environment(\.pullRequestWindowOpener) private var opener
 
     var body: some View {
         let pullRequests = model.currentFilter.pullRequests(in: model.openPullRequests, context: model.filterContext)
-        let selected = navigator.selection.pullRequestID
+        let selected = windowSelection.selection.pullRequestID
         VStack(spacing: 0) {
             header(count: pullRequests.count)
             Divider()
@@ -102,7 +102,7 @@ struct ListAndDetailsList: View {
             } else {
                 ScrollViewReader { proxy in
                     List(selection: Binding(get: { selected },
-                                            set: { id in if let id { navigator.selectPullRequest(id) } })) {
+                                            set: { id in if let id { windowSelection.selectPullRequest(id) } })) {
                         ForEach(pullRequests) { pullRequest in
                             ListAndDetailsRowView(row: row(pullRequest))
                                 .tag(pullRequest.id)

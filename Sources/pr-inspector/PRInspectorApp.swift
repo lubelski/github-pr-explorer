@@ -18,7 +18,7 @@ struct PRInspectorApp: App {
     @State private var updater: AppUpdater
     @State private var sync: SyncModel
     /// What the window has selected, and whether the navigation list shows.
-    @State private var navigator: PaneStackNavigator
+    @State private var windowSelection: MainWindowSelectionModel
     /// Whether Settings is open over the window, and on which section.
     @State private var settingsPresenter: SettingsPresenter
 
@@ -34,16 +34,14 @@ struct PRInspectorApp: App {
         let configuration = ConfigurationModel(store: ConfigurationStore(folder: ConfigurationStore.defaultFolder))
         let updater = AppUpdater()
         let sync = SyncModel(app: model)
-        let navigator = PaneStackNavigator(model: model, windowState: .standard)
+        let windowSelection = MainWindowSelectionModel(model: model, windowState: .standard)
         let settingsPresenter = SettingsPresenter(windowState: .standard)
         // Opening a pull request asks the sync to fetch it sooner. It is never a fetch.
         model.onSelect = { [weak sync] id in sync?.requestSooner(id) }
         model.onSyncNow = { [weak sync] in sync?.syncNow() }
         // Every change, from Settings, a hand edit or ctl, reaches the open window at once.
-        configuration.onApply = { [weak model, weak navigator] snapshot, previous in
+        configuration.onApply = { [weak model] snapshot, previous in
             model?.apply(snapshot, previous: previous)
-            // The first time, what the windows before this one remembered is carried over, once.
-            if previous == nil { navigator?.carryEarlierState() }
             // Where pull requests come from, how often to sync, and what to watch.
             sync.apply(snapshot.settings)
             AppAppearance.apply(snapshot.settings.appearance)
@@ -58,14 +56,14 @@ struct PRInspectorApp: App {
         _configuration = State(initialValue: configuration)
         _updater = State(initialValue: updater)
         _sync = State(initialValue: sync)
-        _navigator = State(initialValue: navigator)
+        _windowSelection = State(initialValue: windowSelection)
         _settingsPresenter = State(initialValue: settingsPresenter)
     }
 
     /// The main window: the navigation list, the list and the details pane.
     private var mainWindow: some View {
-        ListAndDetailsWindowView(model: model, navigator: navigator, settingsPresenter: settingsPresenter, updater: updater,
-                                 settings: SettingsPaneContext(configuration: configuration, context: settingsContext))
+        ListAndDetailsWindowView(model: model, windowSelection: windowSelection, settingsPresenter: settingsPresenter, updater: updater,
+                                 settings: SettingsSheetContext(configuration: configuration, context: settingsContext))
     }
 
     /// What Settings needs besides the configuration, in its sheet.
@@ -78,13 +76,15 @@ struct PRInspectorApp: App {
         Window(AppName.display, id: "main") {
             mainWindow
                 // No narrower than the columns shown need.
-                .frame(minWidth: ListAndDetailsWindowView.minimumWidth(showsNavigationList: navigator.showsNavigationList),
+                .frame(minWidth: ListAndDetailsWindowView.minimumWidth(showsNavigationList: windowSelection.showsNavigationList),
                        minHeight: 560)
                 // NSApp does not exist yet when the app is made, so the appearance is applied
                 // again once the window is up.
                 .onAppear { AppAppearance.apply(configuration.snapshot.settings.appearance) }
                 // How the main window opens a pull request's own window.
                 .pullRequestWindowOpening()
+                // What File, Open in New Window opens while this window is in front.
+                .focusedSceneValue(\.mainWindowSelectedPullRequest, model.selection)
         }
         .defaultSize(width: 1480, height: 900)
         .windowResizability(.contentMinSize)
@@ -100,13 +100,13 @@ struct PRInspectorApp: App {
                 SettingsMenuItem(presenter: settingsPresenter)
             }
             CommandGroup(after: .sidebar) {
-                Button(NavigationListButton.title(showing: navigator.showsNavigationList)) {
-                    navigator.toggleNavigationList()
+                Button(NavigationListButton.title(showing: windowSelection.showsNavigationList)) {
+                    windowSelection.toggleNavigationList()
                 }
                 .keyboardShortcut("s", modifiers: [.control, .command])
             }
             // File, Open in New Window.
-            PullRequestWindowCommands(model: model)
+            PullRequestWindowCommands()
         }
         // A window of its own for each pull request opened.
         PullRequestWindows(model: model)

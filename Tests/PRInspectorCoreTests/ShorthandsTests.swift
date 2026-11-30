@@ -103,7 +103,7 @@ import Testing
     @Test func filesTheAppRefusesTheSchemaRefuses() throws {
         let schema = MiniSchemaValidator(root: try SchemaTests.schema("shorthands.schema.json"))
         for text in Self.badFiles {
-            #expect(throws: LayoutFileError.self, "the app accepted \(text)") { try ShorthandsFile.decode(Data(text.utf8)) }
+            #expect(throws: ConfigurationFileError.self, "the app accepted \(text)") { try ShorthandsFile.decode(Data(text.utf8)) }
             #expect(!schema.validate(try SchemaTests.json(Data(text.utf8))).isEmpty, "the schema accepted \(text)")
         }
         let good = ShorthandsFile(shorthands: Self.sample.entries)
@@ -111,11 +111,11 @@ import Testing
         #expect(try ShorthandsFile.decode(good.encoded()) == good)
         // Two shorthands for one thing: the app refuses it. The schema cannot say so.
         let twice = #"{"formatVersion": 1, "shorthands": [{"kind": "person", "for": "ada-park", "shorthand": "A"}, {"kind": "person", "for": "Ada-Park", "shorthand": "B"}]}"#
-        #expect(throws: LayoutFileError.self) { try ShorthandsFile.decode(Data(twice.utf8)) }
+        #expect(throws: ConfigurationFileError.self) { try ShorthandsFile.decode(Data(twice.utf8)) }
         // A login where a repository belongs: the app refuses it. The schema's one pattern
         // takes either form.
         let login = #"{"formatVersion": 1, "shorthands": [{"kind": "repository", "for": "acme", "shorthand": "A"}]}"#
-        #expect(throws: LayoutFileError.self) { try ShorthandsFile.decode(Data(login.utf8)) }
+        #expect(throws: ConfigurationFileError.self) { try ShorthandsFile.decode(Data(login.utf8)) }
     }
 
     @Test func schemaNamesMatchTheType() throws {

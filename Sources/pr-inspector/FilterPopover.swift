@@ -2,7 +2,7 @@ import PRInspectorCore
 import SwiftUI
 
 /// The Filter popover, after Figma row 11: a filter made on the spot. It starts from what the
-/// tab shows now: its saved filter's conditions, or the filter already applied on it. Nothing
+/// list shows now: its saved filter's conditions, or the filter already applied on it. Nothing
 /// in the list changes until Apply. Cancel, Escape or a click outside discards the edits.
 struct FilterPopover: View {
     let model: AppModel

@@ -180,8 +180,7 @@ final class MCPServer {
             case .success(let parsed): filter = parsed
             case .failure(let error): return .failure(error)
             }
-            let saved = SavedFilter(id: id, name: filterName, filter: filter,
-                                    showsAsTab: arguments["showsAsTab"] as? Bool ?? true)
+            let saved = SavedFilter(id: id, name: filterName, filter: filter)
             let store = store
             do throws(ConfigurationError) {
                 try store.addSavedFilter(saved, at: arguments["position"] as? Int, author: .mcp)
@@ -200,14 +199,12 @@ final class MCPServer {
                 }
             }
             let newName = arguments["name"] as? String, newID = arguments["newId"] as? String
-            let tab = arguments["showsAsTab"] as? Bool
             let store = store
             do throws(ConfigurationError) {
                 let changed = try store.changeSavedFilter(id: id, author: .mcp) { saved in
                     if let newName { saved.name = newName }
                     if let newID { saved.id = newID }
                     if let filter { saved.filter = filter }
-                    if let tab { saved.showsAsTab = tab }
                 }
                 return reportAfterChange(store, id: changed.id)
             } catch {
@@ -303,7 +300,7 @@ final class MCPServer {
 
     static var tools: [Tool] { [
         Tool(name: "saved_filters_list",
-             description: "List every filter in tab order, Everything first: id, name, whether it is a tab, the filter in plain words and as JSON, and how many open pull requests match, by status.",
+             description: "List every filter in the navigation list's order, Everything first: id, name, the filter in plain words and as JSON, and how many open pull requests match, by status.",
              inputSchema: ["type": "object", "properties": [String: Any]()], readOnly: true),
         Tool(name: "saved_filter_show",
              description: "One filter by id, with its conditions and counts.",
@@ -321,17 +318,15 @@ final class MCPServer {
                 "id": ["type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$", "description": "Lowercase letters, digits and hyphens."],
                 "name": ["type": "string", "minLength": 1],
                 "filter": filterSchema,
-                "showsAsTab": ["type": "boolean", "default": true],
                 "position": ["type": "integer", "minimum": 1],
              ] as [String: Any]], readOnly: false),
         Tool(name: "saved_filter_change",
-             description: "Change a saved filter's name, id, filter, or whether it is a tab. Only the fields given change. Everything (id everything) is built in and cannot change.",
+             description: "Change a saved filter's name, id or filter. Only the fields given change. Everything (id everything) is built in and cannot change.",
              inputSchema: ["type": "object", "required": ["id"], "properties": [
                 "id": ["type": "string", "description": "The filter to change."],
                 "newId": ["type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"],
                 "name": ["type": "string", "minLength": 1],
                 "filter": filterSchema,
-                "showsAsTab": ["type": "boolean"],
              ] as [String: Any]], readOnly: false),
         Tool(name: "saved_filter_move",
              description: "Move a saved filter to a position: 1 is first after Everything. Returns the new order.",

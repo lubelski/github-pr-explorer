@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The pull request's body, drawn natively from its markdown as one selectable text with
 /// `MarkdownTextView`, so a selection can cross blocks (MAC-72).
-struct DescriptionBlock: View {
+struct PullRequestDescription: View {
     let pullRequest: PullRequest
 
     var body: some View {

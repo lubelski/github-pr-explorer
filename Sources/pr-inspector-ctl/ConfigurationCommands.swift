@@ -185,9 +185,9 @@ extension ControlCommand {
                 text += "  experiments.\(experiment.key)  \(settings.isOn(experiment))\n"
             }
         }
-        text += "\nSaved filters (\(SavedFilterFile.fileName)), in tab order\n"
+        text += "\nSaved filters (\(SavedFilterFile.fileName)), in the navigation list's order\n"
         for saved in report.savedFilters {
-            text += "  \(saved.id)\t\(saved.name)\t\(saved.isEverything ? "fixed" : saved.showsAsTab ? "tab" : "hidden")\t\(saved.summary)\n"
+            text += "  \(saved.id)\t\(saved.name)\t\(saved.summary)\n"
         }
         text += "\nShorthands (shorthands.json)\n"
         let shorthands = (store.exists ? store.snapshot : .builtIn).shorthands

@@ -12,7 +12,7 @@ import SwiftUI
 /// `AppModel.selection`, is kept equal to this one's.
 @MainActor
 @Observable
-final class PaneStackNavigator {
+final class MainWindowSelectionModel {
     let model: AppModel
     private(set) var selection: MainWindowSelection
     /// Whether the navigation list shows. Window state.
@@ -33,38 +33,16 @@ final class PaneStackNavigator {
         let opened = MainWindowSelection.remembered(stored) ?? .pullRequests
         selection = opened
         showsNavigationList = (windowState?.object(forKey: Self.showsNavigationListKey) as? Bool) ?? true
-        // What an earlier window kept, such as a chain through Repositories, is kept as it now
+        // What an earlier release kept, such as a chain through Repositories, is kept as it now
         // opens.
-        if stored != nil, let windowState, opened.storedValue != stored {
-            windowState.set(opened.storedValue, forKey: Self.windowStateKey)
+        if let windowState, let rewritten = MainWindowSelection.rewritten(stored) {
+            windowState.set(rewritten, forKey: Self.windowStateKey)
         }
     }
 
     /// The name the column widths are remembered under, or nil where nothing is remembered, as
     /// in renders.
     var columnWidthsAutosaveName: String? { windowState == nil ? nil : Self.columnWidthsName }
-
-    // MARK: Carrying over what the windows before remembered
-
-    /// On the first launch of the one window, what the windows before it remembered becomes what
-    /// is selected, once (`MainWindowSelection.carried`): the window that had a row of tabs under
-    /// `MainWindow.`, and the stack's under `PaneStackWindow.`. Their keys are read and left as
-    /// they are, and nothing writes them again. Called when the configuration is first applied,
-    /// since the saved filters come from it.
-    func carryEarlierState() {
-        guard let windowState, windowState.object(forKey: AppModel.WindowState.prefix + AppModel.WindowState.formatVersion) == nil
-        else { return }
-        typealias Keys = AppModel.WindowState
-        let tabbed = Keys.tabbedPrefix, stackPrefix = Keys.stackPrefix
-        let earlier = EarlierWindowState(
-            tabbed: .init(selectedFilter: windowState.string(forKey: tabbed + Keys.selectedFilter),
-                          listView: windowState.string(forKey: tabbed + Keys.listView),
-                          selection: windowState.string(forKey: tabbed + Keys.selection)),
-            stack: .init(navigation: windowState.string(forKey: stackPrefix + "navigation")))
-        windowState.set(1, forKey: Keys.prefix + Keys.formatVersion)
-        commit(MainWindowSelection.carried(from: earlier))
-        validate()
-    }
 
     // MARK: The navigation list
 

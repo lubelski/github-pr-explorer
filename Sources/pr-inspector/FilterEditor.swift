@@ -2,96 +2,45 @@ import AppKit
 import PRInspectorCore
 import SwiftUI
 
-// The parts the two filter popovers share, after Figma rows 11 and 13: the Filter popover for
-// a filter made on the spot (`FilterPopover`) and the popover that edits a list's saved filter
-// from its row in the navigation list (`SavedFilterPopover`). Each part is built once, here.
-//
-// A filter is the filter language's: sets joined by OR, each a card of lines joined by AND,
-// each line a field, "is" or "is not", and values that are alternatives. The popovers edit a
-// `FilterDraft`, and nothing reaches the list or the configuration folder until Apply or Save.
+// The filter's part of the view editor (`ViewEditor`), after Figma rows 11 and E.8. A filter is
+// the filter language's: sets joined by OR, each a card of lines joined by AND, each line a
+// field, "is" or "is not", and values that are alternatives. The editor edits a `FilterDraft`,
+// and what it makes is tried on the list as soon as it changes.
 
-/// How wide both popovers are.
+/// How wide a line's pop-up buttons are.
 enum FilterPopoverMetrics {
-    static let width: CGFloat = 520
-    /// The scrolling middle grows with the filter up to this height, then scrolls.
-    static let maximumMiddleHeight: CGFloat = 380
     static let fieldWidth: CGFloat = 120
     static let operatorWidth: CGFloat = 72
 }
 
-/// The fixed top of a popover: a title (or the name field), something at its trailing end, and
-/// the filter said in plain words under them.
-struct FilterPopoverHeader<Title: View, Trailing: View>: View {
-    let summary: String
-    @ViewBuilder let title: Title
-    @ViewBuilder let trailing: Trailing
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .center, spacing: 10) {
-                title
-                Spacer(minLength: 8)
-                trailing
-            }
-            Text(summary)
-                .font(.system(size: 12))
-                .foregroundStyle(.secondary)
-                .lineLimit(3)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .help(summary)
-                .textSelection(.enabled)
-                .contentTransition(.opacity)
-                .animation(.easeOut(duration: 0.15), value: summary)
-        }
-        .padding(.horizontal, 16)
-        .padding(.top, 14)
-        .padding(.bottom, 12)
-    }
-}
-
-/// The scrolling middle: one card per set, an OR divider between sets, and a way to start
-/// when there is nothing yet. It grows with the filter and scrolls once it is tall.
+/// The sets: one card per set, an OR divider between sets, and a way to start when there is
+/// nothing yet. It grows with the filter; the view editor around it scrolls when it is tall.
 struct FilterSetsEditor: View {
     @Binding var draft: FilterDraft
     let model: AppModel
     /// The line whose value picker opens on its own, such as one just added.
     @State private var pickingConditionID: Int?
-    @State private var contentHeight: CGFloat = 120
 
     var body: some View {
-        ScrollViewReader { proxy in
-            ScrollView(.vertical) {
-                VStack(spacing: 0) {
-                    if draft.sets.isEmpty {
-                        FilterStarter(model: model) { field, value in
-                            let id = draft.addSet(field: field)
-                            if let value { draft.addValue(value, to: id) } else { pickingConditionID = id }
-                        }
-                    }
-                    ForEach(Array(draft.sets.enumerated()), id: \.element.id) { position, set in
-                        if position > 0 {
-                            OrDivider()
-                                .transition(.opacity)
-                        }
-                        FilterSetCard(draft: $draft, set: set, model: model, pickingConditionID: $pickingConditionID)
-                            .id(set.id)
-                            .transition(.asymmetric(insertion: .opacity.combined(with: .scale(scale: 0.97, anchor: .top)),
-                                                    removal: .opacity))
-                    }
+        VStack(spacing: 0) {
+            if draft.sets.isEmpty {
+                FilterStarter(model: model) { field, value in
+                    let id = draft.addSet(field: field)
+                    if let value { draft.addValue(value, to: id) } else { pickingConditionID = id }
                 }
-                .padding(12)
-                .onGeometryChange(for: CGFloat.self, of: \.size.height) { contentHeight = $0 }
             }
-            .frame(height: min(max(contentHeight, 60), FilterPopoverMetrics.maximumMiddleHeight))
-            .scrollBounceBehavior(.basedOnSize)
-            .animation(.snappy(duration: 0.22), value: draft.sets.map(\.id))
-            // A set added at the end scrolls into view.
-            .onChange(of: draft.sets.last?.id) { _, last in
-                guard let last else { return }
-                withAnimation(.snappy) { proxy.scrollTo(last, anchor: .bottom) }
+            ForEach(Array(draft.sets.enumerated()), id: \.element.id) { position, set in
+                if position > 0 {
+                    OrDivider()
+                        .transition(.opacity)
+                }
+                FilterSetCard(draft: $draft, set: set, model: model, pickingConditionID: $pickingConditionID)
+                    .id(set.id)
+                    .transition(.asymmetric(insertion: .opacity.combined(with: .scale(scale: 0.97, anchor: .top)),
+                                            removal: .opacity))
             }
         }
+        .animation(.snappy(duration: 0.22), value: draft.sets.map(\.id))
     }
 }
 
@@ -543,7 +492,8 @@ struct ValuePicker: View {
 }
 
 /// The match count and its breakdown by status, as in "7 of 218 match  3 blocked · 2 waiting ·
-/// 2 ready". Each status carries a dot in its badge's color. It follows the edits live.
+/// 2 ready", at the head of the view editor's Filter section. Each status carries a dot in its
+/// badge's color. It follows the edits live.
 struct FilterMatchSummary: View {
     let evaluation: FilterEvaluation
 
@@ -593,48 +543,6 @@ struct FilterMatchSummary: View {
             }
         }
         .lineLimit(1)
-    }
-}
-
-/// The footer's first row: the match summary and "+ Add a Set".
-struct FilterMatchRow: View {
-    let evaluation: FilterEvaluation
-    let addSet: () -> Void
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline) {
-            FilterMatchSummary(evaluation: evaluation)
-            Spacer(minLength: 10)
-            Button(action: addSet) {
-                Label("Add a Set", systemImage: "plus")
-                    .font(.system(size: 12))
-            }
-            .buttonStyle(.borderless)
-            .foregroundStyle(Color.accentColor)
-            .help("Add another set of conditions. A pull request matches when any set does.")
-            .fixedSize()
-        }
-    }
-}
-
-/// A link-like button in the accent color, for "Save as List…" and "Clear All".
-struct FilterLinkButton: View {
-    let title: String
-    var role: ButtonRole?
-    let action: () -> Void
-
-    init(_ title: String, role: ButtonRole? = nil, action: @escaping () -> Void) {
-        self.title = title
-        self.role = role
-        self.action = action
-    }
-
-    var body: some View {
-        Button(title, role: role, action: action)
-            .buttonStyle(.borderless)
-            .foregroundStyle(role == .destructive ? Color.red : Color.accentColor)
-            .font(.system(size: 12))
-            .fixedSize()
     }
 }
 

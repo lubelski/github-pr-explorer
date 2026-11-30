@@ -11,23 +11,26 @@ protocol SavedFilterStore: AnyObject {
     @discardableResult func changeSavedFilter(id: String, _ change: @escaping (inout SavedFilter) -> Void) -> Bool
     @discardableResult func moveSavedFilter(id: String, to position: Int) -> Bool
     @discardableResult func removeSavedFilter(id: String) -> Bool
+    /// Pull Requests' own sort and grouping, `pullRequestsList` in the file, or a saved
+    /// filter's.
+    @discardableResult func changeListArrangement(id: String, to arrangement: ListArrangement) -> Bool
 }
 
-/// The saved filter a list shows, a filter applied on it and not saved, and the changes the
-/// window makes to saved filters.
+/// The list the window shows, what is tried on it in the view editor and not saved, and the
+/// changes the window makes to saved filters.
 extension AppModel {
-    /// The saved filter chosen, or Everything when its id is gone.
+    /// The saved filter chosen, as it is saved, or Everything when its id is gone.
     var selectedFilter: SavedFilter { lists.chosen }
 
-    /// The filter the list shows: the one applied on it, or else its saved filter's own.
+    /// The filter the list shows: the one tried on it, or else its saved filter's own.
     var currentFilter: PullRequestFilter { lists.shown }
 
-    /// True when a filter is applied on the list that its saved filter does not have, so the
-    /// list's header says "Filtered" or "Edited" and offers to clear or save it.
-    var hasUnsavedFilter: Bool { lists.hasChange }
+    /// True when anything is tried on the list that it does not have, so the list's header
+    /// says "Filtered" or "Edited" and offers to clear, revert or save it.
+    var hasUnsavedChange: Bool { lists.hasChange }
 
-    /// The list's pull requests as it shows them: the filter shown, then the chosen list's sort
-    /// and grouping (`ListArrangement.arranged`).
+    /// The list's pull requests as it shows them: the filter shown, then the sort and grouping
+    /// shown (`ListArrangement.arranged`).
     func arrangedPullRequests() -> ArrangedPullRequests {
         let context = filterContext
         let matching = currentFilter.pullRequests(in: openPullRequests, context: context)
@@ -39,13 +42,13 @@ extension AppModel {
         index.allPullRequests.filter { $0.state == .open }
     }
 
-    /// What a filter keeps of the open pull requests, with a count by status, for the
-    /// popovers' footers.
+    /// What a filter keeps of the open pull requests, with a count by status, for the view
+    /// editor's Filter section.
     func evaluate(_ filter: PullRequestFilter) -> FilterEvaluation {
         filter.evaluate(openPullRequests, context: filterContext)
     }
 
-    /// How the popovers name values: people by their names, and shorthands where set.
+    /// How the filter editor names values: people by their names, and shorthands where set.
     var filterValueNames: FilterValueNames {
         FilterValueNames(pullRequests: index.allPullRequests, shorthands: shorthands)
     }
@@ -57,16 +60,24 @@ extension AppModel {
 
     // MARK: Choosing
 
-    /// Chooses the saved filter the list shows. A filter applied on the one before is dropped.
+    /// Chooses the saved filter the list shows. What was tried on the one before is dropped.
     func chooseFilter(_ id: String) {
         lists.choose(id)
     }
 
-    /// Called when the list's saved filter changes, after the filter applied on the old one is
-    /// dropped.
+    /// Called when the list's saved filter changes, after what was tried on the old one is
+    /// dropped. The view editor closes with the popovers: it was about the list before.
     func didChooseFilter(from old: String) {
-        showsFilterPopover = false
+        dropTypedText()
+        showsViewEditor = false
         showsSaveListPopover = false
+        showsEditorNewListPopover = false
+    }
+
+    /// Edit List… on a list's row: chooses the list, then opens the view editor on it.
+    func editList(_ id: String) {
+        chooseFilter(id)
+        showsViewEditor = true
     }
 
     /// Takes in the saved filters after a change from anywhere: the window, Settings, a hand
@@ -74,32 +85,113 @@ extension AppModel {
     func applySavedFilters(_ filters: [SavedFilter]) {
         guard filters != savedFilters else { return }
         lists.takeIn(filters)
-        if let editingFilterID, !filters.contains(where: { $0.id == editingFilterID }) {
-            self.editingFilterID = nil
-        }
     }
 
-    // MARK: Applying
+    // MARK: Trying
 
-    /// Apply in the Filter popover. A filter the list already has is no change, so the header
-    /// stays plain.
+    /// A filter changed in the view editor. One the list already has is no change, so the
+    /// header stays plain.
     func applyFilter(_ filter: PullRequestFilter) {
         lists.apply(filter)
     }
 
+    /// A sort or grouping chosen in the view editor. On a saved list it is tried. On Pull
+    /// Requests it is written at once, and a write that is refused puts it back.
+    func setArrangement(_ arrangement: ListArrangement) {
+        let before = lists
+        guard let written = lists.setArrangement(arrangement) else { return }
+        guard let savedFilterStore, savedFilterStore.changeListArrangement(id: SavedFilter.everythingID, to: written) else {
+            lists = before
+            return
+        }
+    }
+
+    /// The name typed in the view editor.
+    func applyListName(_ name: String) {
+        lists.applyName(name)
+    }
+
+    /// The description typed in the view editor.
+    func applyListDescription(_ text: String) {
+        lists.applyDescription(text)
+    }
+
     /// Clear on Pull Requests and Revert on a saved list: the list shows as it is saved.
-    func discardFilterChange() {
+    func discardChange() {
         lists.discardChange()
     }
 
-    /// The buttons before Filter… in the list's header.
+    /// Clear and Revert, in the header or the view editor: what is still waiting to be tried
+    /// from typing goes too.
+    func revertTypedTextAndChange() {
+        dropTypedText()
+        discardChange()
+    }
+
+    // MARK: Typing
+
+    /// How long typing pauses before the name or description typed is tried on the list.
+    static let typingPause: Duration = .milliseconds(250)
+
+    /// True while a name or description typed has not been tried on the list yet.
+    var hasTypedTextWaiting: Bool { typedName != nil || typedDescription != nil }
+
+    /// A key typed in the view editor's name field: tried on the list once typing pauses.
+    func typeListName(_ text: String) {
+        if typedName == nil, text == lists.nameAsTyped { return }
+        typedName = text
+        waitForTypingToPause()
+    }
+
+    /// A key typed in the view editor's description field: tried once typing pauses.
+    func typeListDescription(_ text: String) {
+        if typedDescription == nil, text == lists.descriptionAsTyped { return }
+        typedDescription = text
+        waitForTypingToPause()
+    }
+
+    /// Tries what was typed on the list now: on Return, before Save and Save as New List…,
+    /// and when the view editor closes.
+    func commitTypedText() {
+        typedTextTask?.cancel()
+        typedTextTask = nil
+        let name = typedName, description = typedDescription
+        typedName = nil
+        typedDescription = nil
+        if let name, name != lists.nameAsTyped { lists.applyName(name) }
+        if let description, description != lists.descriptionAsTyped { lists.applyDescription(description) }
+    }
+
+    /// Forgets what was typed and not yet tried: on Revert, Clear and choosing another list.
+    func dropTypedText() {
+        typedTextTask?.cancel()
+        typedTextTask = nil
+        typedName = nil
+        typedDescription = nil
+    }
+
+    private func waitForTypingToPause() {
+        typedTextTask?.cancel()
+        typedTextTask = Task { [weak self] in
+            try? await Task.sleep(for: Self.typingPause)
+            guard !Task.isCancelled else { return }
+            self?.commitTypedText()
+        }
+    }
+
+    /// The buttons before the view editor's button in the list's header.
     var headerButtons: [ListHeaderButton] {
         lists.headerButtons(canChangeLists: canChangeSavedFilters)
     }
 
-    /// The name Save List… and the Filter popover's save form fill in for a new list.
-    func suggestedListName(for filter: PullRequestFilter) -> String {
-        lists.suggestedName(for: filter)
+    /// The view editor's footer, which agrees with the header.
+    var editorButtons: (leading: [ListHeaderButton], trailing: [ListHeaderButton]) {
+        lists.editorButtons(canChangeLists: canChangeSavedFilters)
+    }
+
+    /// The name Save List… and Save as New List… fill in for a new list.
+    var suggestedNewListName: String {
+        lists.suggestedNewListName
     }
 
     // MARK: Changing saved filters
@@ -107,50 +199,46 @@ extension AppModel {
     /// Whether the window can change saved filters at all.
     var canChangeSavedFilters: Bool { savedFilterStore != nil }
 
-    /// Saves a filter as a new saved filter, last among them, and chooses it, so the window
-    /// opens its list in place of the one it was made on, and the filter applied on that one is
-    /// gone. A write that is refused changes nothing.
+    /// Save List… and Save as New List…: what the list shows becomes a new saved filter, last
+    /// among them, and is chosen, so the window opens its list in place of the one it was made
+    /// on, which is left as it is saved. The view editor stays open if it was, now on the new
+    /// list. A write that is refused changes nothing.
     @discardableResult
-    func saveNewFilter(_ filter: PullRequestFilter, name: String) -> Bool {
+    func saveAsNewList(named name: String) -> Bool {
         guard let savedFilterStore else { return false }
         let before = lists
         var after = lists
-        guard let saved = after.saveAsNewList(filter, named: name) else { return false }
+        guard let saved = after.saveAsNewList(named: name) else { return false }
+        let editorWasOpen = showsViewEditor
         lists = after
         guard savedFilterStore.addSavedFilter(saved, at: nil) else {
             lists = before
             return false
         }
+        showsViewEditor = editorWasOpen
         return true
     }
 
-    /// Save on an edited list: the filter applied on it becomes its own. A write that is
-    /// refused changes nothing.
+    /// Save on an edited list: its name, description, filter, sort and grouping as tried become
+    /// its own. A write that is refused changes nothing.
     @discardableResult
-    func saveFilterChangeToSelectedList() -> Bool {
+    func saveChangeToSelectedList() -> Bool {
         guard let savedFilterStore else { return false }
         let before = lists
         var after = lists
         guard let saved = after.saveChangeToChosenList() else { return false }
         lists = after
-        guard savedFilterStore.changeSavedFilter(id: saved.id, { $0.filter = saved.filter }) else {
+        let changed = savedFilterStore.changeSavedFilter(id: saved.id) { list in
+            list.name = saved.name
+            list.description = saved.description
+            list.filter = saved.filter
+            list.arrangement = saved.arrangement
+        }
+        guard changed else {
             lists = before
             return false
         }
         return true
-    }
-
-    /// Save in a saved filter's popover. `showsAsTab` in the file is left as it is: nothing
-    /// reads it now.
-    @discardableResult
-    func saveEdits(to id: String, name: String, filter: PullRequestFilter) -> Bool {
-        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, let savedFilterStore else { return false }
-        let done = savedFilterStore.changeSavedFilter(id: id) { saved in
-            saved.name = trimmed
-            saved.filter = filter
-        }
-        return done
     }
 
     @discardableResult
@@ -164,7 +252,7 @@ extension AppModel {
     func duplicateFilter(_ id: String) {
         guard let savedFilterStore, let original = savedFilters.first(where: { $0.id == id }), !original.isEverything,
               let position = savedFilters.firstIndex(where: { $0.id == id }) else { return }
-        let name = Self.copyName(original.name, taken: Set(savedFilters.map(\.name)))
+        let name = ListFilterState.copyName(original.name, taken: Set(savedFilters.map(\.name)))
         var copy = original
         copy.id = SavedFilter.id(forName: name, taken: savedFilters.map(\.id))
         copy.name = name
@@ -172,20 +260,9 @@ extension AppModel {
         if savedFilterStore.addSavedFilter(copy, at: position + 1) { chooseFilter(copy.id) }
     }
 
-    static func copyName(_ name: String, taken: Set<String>) -> String {
-        var candidate = "\(name) copy"
-        var number = 2
-        while taken.contains(candidate) {
-            candidate = "\(name) copy \(number)"
-            number += 1
-        }
-        return candidate
-    }
-
     /// Deletes a saved filter. It stays in History and can be restored from there.
     func deleteFilter(_ id: String) {
         guard let savedFilterStore else { return }
-        if editingFilterID == id { editingFilterID = nil }
         savedFilterStore.removeSavedFilter(id: id)
     }
 }

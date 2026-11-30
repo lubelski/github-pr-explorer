@@ -366,7 +366,7 @@ struct AddValueButton: View {
         }
         .buttonStyle(.plain)
         .contentShape(Rectangle())
-        .help(condition.field == .draft || condition.field == .repositoryStarred ? "Choose Yes or No" : "Add another \(condition.field.name.lowercased()), as an alternative")
+        .help(condition.field == .draft ? "Choose Yes or No" : "Add another \(condition.field.name.lowercased()), as an alternative")
         .popover(isPresented: $isPicking, arrowEdge: .bottom) {
             ValuePicker(draft: $draft, conditionID: condition.id, choices: model.valueChoices(for: condition.field)) {
                 isPicking = false
@@ -617,7 +617,7 @@ struct FilterMatchRow: View {
     }
 }
 
-/// A link-like button in the accent color, for "Save as Filter…" and "Clear All".
+/// A link-like button in the accent color, for "Save as List…" and "Clear All".
 struct FilterLinkButton: View {
     let title: String
     var role: ButtonRole?

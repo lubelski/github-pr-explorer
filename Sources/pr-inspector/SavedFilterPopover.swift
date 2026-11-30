@@ -41,7 +41,7 @@ struct SavedFilterPopover: View {
                     .focused($nameFocused)
                     .onSubmit(save)
             } trailing: {
-                Text("Saved filter")
+                Text("List")
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
             }
@@ -106,7 +106,7 @@ struct DeleteFilterConfirmation: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Delete \u{201C}\(name)\u{201D}?")
                     .font(.system(size: 12, weight: .semibold))
-                Text("Settings, History keeps it, and can bring it back.")
+                Text("History in Settings keeps it, and can bring it back.")
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
             }

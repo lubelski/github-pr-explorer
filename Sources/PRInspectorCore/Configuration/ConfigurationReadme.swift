@@ -36,7 +36,8 @@ enum ConfigurationReadme {
           comments, links and anything sent to GitHub are unchanged. Missing means none.
           `pr-inspector-ctl shorthands set`, its MCP tools and Settings, Shorthands write
           it.
-        - `saved-filters.json`: the saved filters, in the order Saved Filters lists them. "Everything" is
+        - `saved-filters.json`: the lists in the main window's navigation list, in its order,
+          below Pull Requests. Pull Requests is the built-in saved filter "Everything", which is
           always first and is not among them. Each saved filter has `id` (lowercase letters,
           digits and hyphens), `name`, `filter`, and optionally `showsAsTab` (kept from when
           the window had tabs; nothing reads it now). `groupBy`, `starredOnTop` and
@@ -44,24 +45,19 @@ enum ConfigurationReadme {
           still has them loads, and they are ignored. A filter is `sets` of `conditions`: a pull request
           matches when any set matches, and a set matches when all its conditions do. A
           condition is `field` (`status`, `organization`, `repository`, `author`,
-          `reviewState`, `draft`, `repositoryStarred`), `operator` (`is` or `isNot`, default `is`) and `values`,
+          `reviewState`, `draft`), `operator` (`is` or `isNot`, default `is`) and `values`,
           which are alternatives. For example:
           `{"field": "author", "operator": "isNot", "values": ["dependabot[bot]"]}`.
           `@me` as an author is you, and `waitingOnMe` as a review state is a review asked of
           you or your team. A folder with no file uses the defaults, "Needs my review" and
           "Mine". To check a filter before saving it, run
           `pr-inspector-ctl filters evaluate --filter '<json>'`.
-        - `stars.json`: what is starred, in the favorites' order. `formatVersion` (`1`) and
-          `stars`, a list such as `{"kind": "repository", "for": "acme/api"}` or
-          `{"kind": "savedFilter", "for": "needs-my-review"}` (`everything` for Everything).
-          A star is the same everywhere in the app. Starring a repository does not change what
-          is synced: `watchedRepositories` does. A star on a saved filter that is gone is kept.
-          Missing means none. `pr-inspector-ctl stars`, its MCP tools, the star on a row
-          of Saved Filters or Repositories, and Settings, Saved Filters write it.
 
         A folder made by an earlier version may also hold `layouts/`, with layout files that
-        once drew the pull request page. The app no longer reads them, so they do nothing and
-        are never reported as a problem. Keep them or delete them as you like.
+        once drew the pull request page, and `stars.json`, which held stars and favorites. The
+        app no longer reads them, so they do nothing and are never reported as a problem. A
+        condition on `repositoryStarred` in a saved filter is left out when the file is read.
+        Keep them or delete them as you like.
 
         The JSON Schemas for each are in the app's repository, under `schemas/`.
 

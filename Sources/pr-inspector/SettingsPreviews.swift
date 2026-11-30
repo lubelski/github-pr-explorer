@@ -62,7 +62,8 @@ enum SettingsPreviews {
         let store = store()
         _ = try? store.prepare(author: .app)
         _ = try? store.setShorthand(.repository, for: "acme/web", to: "Web", author: .settingsWindow)
-        write(#"{"formatVersion": 1, "stars": [{"kind": "repository", "for": "acme/api"}]}"#, "stars.json", in: store)
+        write(#"{"formatVersion": 1, "shorthands": [{"kind": "person", "for": "ada-park", "shorthand": "Ada"}]}"#,
+              "shorthands.json", in: store)
         store.reload(committingAs: .editedOnDisk)
         _ = try? store.set(key: "syncIntervalSeconds", value: "600", author: .commandLine)
         _ = try? store.set(key: "appearance", value: "dark", author: .settingsWindow)
@@ -101,15 +102,14 @@ enum SettingsPreviews {
 
     /// The window with Settings open on `section`, over the configuration `model` holds.
     static func window(_ model: ConfigurationModel, _ section: SettingsSection, sync: SyncModel = previewSync(),
-                       savedFilterSelection: String? = nil, sheetHeight: CGFloat? = nil) -> AnyView {
+                       sheetHeight: CGFloat? = nil) -> AnyView {
         let world = MockWorld.standard
         let app = AppModel(index: world.index, now: world.now, build: .preview)
         app.apply(model.snapshot, previous: nil)
         let navigator = PaneStackNavigator(model: app)
-        navigator.show(.opening(savedFilter: SavedFilter.everythingID, selection: nil, stars: app.stars))
+        navigator.show(.pullRequests)
         let context = SettingsContext(build: .preview, world: world, updater: .unavailable(), sync: sync,
-                                      index: { [app] in app.index }, now: { [app] in app.now },
-                                      savedFilterSelection: savedFilterSelection)
+                                      index: { [app] in app.index })
         let settings = SettingsPaneContext(configuration: model, context: context)
         let window = ListAndDetailsWindowView(model: app, navigator: navigator, settingsPresenter: SettingsPresenter(),
                                               updater: .unavailable(), settings: settings)
@@ -234,7 +234,8 @@ enum SettingsPreviews {
             State(name: "settings-debugging-problems", size: CGSize(width: 900, height: 1460)) {
                 let store = usedStore()
                 let model = model(store)
-                write(#"{"formatVersion": 1, "stars": [{"kind": "label", "for": "bug"}]}"#, "stars.json", in: store)
+                write(#"{"formatVersion": 1, "shorthands": [{"kind": "label", "for": "bug", "shorthand": "Bug"}]}"#,
+                      "shorthands.json", in: store)
                 model.reloadFromDisk()
                 return window(model, .debugging)
             },

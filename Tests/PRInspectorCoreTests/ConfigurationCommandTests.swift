@@ -50,7 +50,6 @@ import Testing
             """))
         #expect(result.output.hasSuffix("""
             ok\tsaved-filters.json
-            ok\tstars.json
 
             """))
         #expect(result.errorOutput == "1 problem found.\n")

@@ -114,6 +114,6 @@ enum PreviewRenderer {
     /// Settings'.
     static func drawables() -> [SettingsPreviews.State] {
         ListAndDetailsPreviews.states() + PullRequestWindowPreviews.states()
-            + SettingsPreviews.states() + SavedFilterPreviews.states() + StarPreviews.states()
+            + SettingsPreviews.states() + SavedFilterPreviews.states()
     }
 }

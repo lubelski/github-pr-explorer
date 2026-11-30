@@ -165,3 +165,14 @@ extension AppModel {
         savedFilterStore.removeSavedFilter(id: id)
     }
 }
+
+extension AppModel {
+    /// A drag of lists in the navigation list: `offsets` and `destination` count the lists
+    /// below Pull Requests. The list moves in `saved-filters.json`, one write and one version.
+    func moveLists(fromOffsets offsets: IndexSet, toOffset destination: Int) {
+        let ids = NavigationListRow.rows(savedFilters: savedFilters).dropFirst().map(\.id)
+        guard let savedFilterStore,
+              let move = NavigationListRow.filePosition(moving: offsets, to: destination, in: ids) else { return }
+        savedFilterStore.moveSavedFilter(id: move.id, to: move.position)
+    }
+}

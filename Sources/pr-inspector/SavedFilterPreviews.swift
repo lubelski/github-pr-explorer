@@ -2,9 +2,8 @@ import AppKit
 import PRInspectorCore
 import SwiftUI
 
-/// The render states for saved filters' lists, the Filter popover, a filter applied and not
-/// saved, editing a saved filter from its row, and Settings, Saved Filters (Figma rows 11 and
-/// 13). Each fills a temporary configuration folder of its own, removed when the renders are
+/// The render states for lists: a list's menu in the navigation list, the Filter popover, a
+/// filter applied and not saved, and editing a list from its row (Figma rows 11 and 13). Each fills a temporary configuration folder of its own, removed when the renders are
 /// done. The data is the mock world.
 ///
 /// A popover or a menu cannot be drawn offscreen, so a popover's content is drawn over the
@@ -77,16 +76,16 @@ enum SavedFilterPreviews {
         return app
     }
 
-    static func window(_ app: AppModel, navigation: WindowNavigation? = nil) -> AnyView {
-        ListAndDetailsPreviews.window(app, navigation: navigation)
+    static func window(_ app: AppModel, selection: MainWindowSelection? = nil) -> AnyView {
+        ListAndDetailsPreviews.window(app, selection: selection)
     }
 
     /// The window with a popover's content drawn where it opens: `at` is its top-leading
     /// corner in the window's content.
     static func window(_ app: AppModel, popover: some View, at origin: CGPoint,
-                       second: (view: AnyView, origin: CGPoint)? = nil, navigation: WindowNavigation? = nil) -> AnyView {
+                       second: (view: AnyView, origin: CGPoint)? = nil, selection: MainWindowSelection? = nil) -> AnyView {
         AnyView(ZStack(alignment: .topLeading) {
-            ListAndDetailsPreviews.window(app, navigation: navigation)
+            ListAndDetailsPreviews.window(app, selection: selection)
             popover
                 .modifier(PopoverChrome())
                 .offset(x: origin.x, y: origin.y)
@@ -101,22 +100,16 @@ enum SavedFilterPreviews {
     /// Where the Filter popover opens, under the filter button at the trailing end of the list's
     /// title bar.
     static let filterPopoverOrigin = CGPoint(x: 300, y: 30)
-    /// Where a saved filter's popover opens, beside its row in the list of saved filters.
-    static func rowPopoverOrigin(_ y: CGFloat) -> CGPoint { CGPoint(x: 560, y: y) }
-    /// Saved Filters open in the navigation list, with nothing chosen in it.
-    static let savedFiltersOpen = WindowNavigation(entries: [WindowPane.collection(.savedFilters).entry])
+    /// Where a list's popover opens, beside its row in the navigation list.
+    static func rowPopoverOrigin(_ y: CGFloat) -> CGPoint { CGPoint(x: 210, y: y) }
 
     static func states() -> [SettingsPreviews.State] {
         [
-            // The right-click menu on a saved filter's row in Saved Filters, drawn as a list of
+            // The right-click menu on a list's row in the navigation list, drawn as a list of
             // its items.
             State(name: "filters-row-menu") {
-                window(app(), popover: TabMenuPreview(items: TabMenuPreview.savedFilterItems), at: CGPoint(x: 330, y: 120),
-                       navigation: savedFiltersOpen)
-            },
-            State(name: "filters-row-menu-everything") {
-                window(app(), popover: TabMenuPreview(items: TabMenuPreview.everythingItems), at: CGPoint(x: 330, y: 92),
-                       navigation: savedFiltersOpen)
+                window(app(), popover: TabMenuPreview(items: TabMenuPreview.savedFilterItems), at: CGPoint(x: 120, y: 100),
+                       selection: MainWindowSelection(listID: SavedFilter.needsMyReview.id))
             },
 
             // The Filter popover with nothing yet: the starter.
@@ -161,7 +154,7 @@ enum SavedFilterPreviews {
                 return window(app, popover: FilterPopover(model: app, draft: draft), at: filterPopoverOrigin,
                               second: (AnyView(picker), CGPoint(x: 470, y: 205)))
             },
-            // Save as Filter… asks for a name in the footer.
+            // Save as List… asks for a name in the footer.
             State(name: "filters-popover-saving") {
                 let app = app()
                 return window(app, popover: FilterPopover(model: app, draft: FilterDraft(figmaFilter), saving: true),
@@ -190,7 +183,7 @@ enum SavedFilterPreviews {
                                                        FilterCondition(field: .status, values: ["merging"])]))
                 })
             },
-            // Editing a saved filter, from Edit Filter… on its row in Saved Filters.
+            // Editing a list, from Edit Filter… on its row in the navigation list.
             State(name: "filters-edit-saved-filter") {
                 let store = filterStore()
                 _ = try? store.changeSavedFilter(id: SavedFilter.needsMyReview.id, author: .mainWindow) { saved in
@@ -203,27 +196,13 @@ enum SavedFilterPreviews {
                 }
                 let app = app(store) { $0.chooseFilter(SavedFilter.needsMyReview.id) }
                 return window(app, popover: SavedFilterPopover(model: app, saved: app.selectedFilter),
-                              at: rowPopoverOrigin(36), navigation: savedFiltersOpen)
+                              at: rowPopoverOrigin(36), selection: MainWindowSelection(listID: SavedFilter.needsMyReview.id))
             },
             // Delete Filter… asks in place, and says History keeps it.
             State(name: "filters-edit-saved-filter-delete") {
                 let app = app { $0.chooseFilter(blockedInAPI.id) }
                 return window(app, popover: SavedFilterPopover(model: app, saved: app.selectedFilter, confirmingDelete: true),
-                              at: rowPopoverOrigin(92), navigation: savedFiltersOpen)
-            },
-            // Settings, Saved Filters.
-            State(name: "settings-saved-filters", size: SettingsPreviews.size) {
-                SettingsPreviews.window(SettingsPreviews.model(filterStore()), .savedFilters)
-            },
-            State(name: "settings-saved-filters-selected", size: SettingsPreviews.size) {
-                SettingsPreviews.window(SettingsPreviews.model(filterStore()), .savedFilters,
-                                        savedFilterSelection: SavedFilter.needsMyReview.id)
-            },
-            State(name: "settings-saved-filters-only-everything", size: SettingsPreviews.size) {
-                let store = SettingsPreviews.store()
-                _ = try? store.prepare(author: .app)
-                _ = try? store.replaceSavedFilters([], author: .settingsWindow, summary: "Removed every saved filter")
-                return SettingsPreviews.window(SettingsPreviews.model(store), .savedFilters)
+                              at: rowPopoverOrigin(92), selection: MainWindowSelection(listID: blockedInAPI.id))
             },
         ]
     }
@@ -233,12 +212,10 @@ enum SavedFilterPreviews {
     }
 }
 
-/// A saved filter row's right-click menu, drawn as its items for a render. The items are the
-/// ones `SavedFilterRowMenu` puts in its menu.
+/// A list row's right-click menu, drawn as its items for a render. The items are the ones
+/// `SavedFilterRowMenu` puts in its menu.
 struct TabMenuPreview: View {
-    static let savedFilterItems = ["Edit Filter\u{2026}", "Rename\u{2026}", "Duplicate", "-", "Delete\u{2026}",
-                                   "-", "Manage Saved Filters\u{2026}"]
-    static let everythingItems = ["Manage Saved Filters\u{2026}"]
+    static let savedFilterItems = ["Rename\u{2026}", "Edit Filter\u{2026}", "Duplicate", "-", "Delete\u{2026}"]
     let items: [String]
 
     var body: some View {

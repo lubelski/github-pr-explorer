@@ -49,9 +49,9 @@ struct FilterPopover: View {
                     .transition(.opacity.combined(with: .move(edge: .bottom)))
                 } else {
                     HStack {
-                        FilterLinkButton("Save as Filter\u{2026}") { withAnimation(.snappy(duration: 0.2)) { saving = true } }
+                        FilterLinkButton("Save as List\u{2026}") { withAnimation(.snappy(duration: 0.2)) { saving = true } }
                             .disabled(!model.canChangeSavedFilters || draft.isEmpty)
-                            .help(model.canChangeSavedFilters ? "Keep this filter as a tab" : "Saved filters cannot be changed here")
+                            .help(model.canChangeSavedFilters ? "Keep this filter as a list in the navigation list" : "Lists cannot be changed here")
                         Spacer()
                         Button("Cancel", action: close)
                             .keyboardShortcut(.cancelAction)
@@ -106,7 +106,7 @@ struct SaveFilterForm: View {
             if !current.isEverything {
                 Picker("Save", selection: $choice) {
                     Text("Update \u{201C}\(current.name)\u{201D}").tag(Choice.update)
-                    Text("Save as a new filter").tag(Choice.new)
+                    Text("Save as a new list").tag(Choice.new)
                 }
                 .pickerStyle(.radioGroup)
                 .labelsHidden()
@@ -123,7 +123,7 @@ struct SaveFilterForm: View {
                 }
             }
             HStack {
-                Text(choice == .new ? "It becomes the last tab, saved in saved-filters.json."
+                Text(choice == .new ? "It becomes the last list in the navigation list."
                                     : "\u{201C}\(current.name)\u{201D} changes for good, in saved-filters.json.")
                     .font(.system(size: 11))
                     .foregroundStyle(.tertiary)

@@ -30,7 +30,7 @@ let blockedInAPIFilter = #"{"sets": [{"conditions": [{"field": "status", "values
     @Test func addEvaluateMoveChangeRemove() throws {
         var result = run("filters", "add", "blocked-in-api", "--name", "Blocked in api", "--filter", blockedInAPIFilter, "--hidden")
         #expect(result.exitCode == 0, "\(result.errorOutput)")
-        #expect(result.output == "Added the saved filter Blocked in api: Merge conflicts or check failed and in acme/api.\n")
+        #expect(result.output == "Added the list Blocked in api: Merge conflicts or check failed and in acme/api.\n")
 
         result = run("filters", "evaluate", "blocked-in-api", "--json")
         let report = try JSONDecoder().decode(ControlCommand.FilterEvaluationReport.self, from: Data(result.output.utf8))
@@ -45,7 +45,7 @@ let blockedInAPIFilter = #"{"sets": [{"conditions": [{"field": "status", "values
 
         result = run("filters", "change", "blocked-in-api", "--tab", "true", "--name", "API blocked")
         #expect(result.exitCode == 0, "\(result.errorOutput)")
-        #expect(result.output == "Saved filter Blocked in api: renamed it API blocked, showed it as a tab.\n")
+        #expect(result.output == "List Blocked in api: renamed it API blocked, showed it as a tab.\n")
 
         // The grouping options went with the list's grouping.
         result = run("filters", "change", "blocked-in-api", "--group-by", "author")
@@ -132,7 +132,6 @@ let blockedInAPIFilter = #"{"sets": [{"conditions": [{"field": "status", "values
             "saved_filters_list", "saved_filter_show", "filter_evaluate", "saved_filter_add",
             "saved_filter_change", "saved_filter_move", "saved_filter_remove",
             "shorthands_list", "shorthand_set", "shorthand_remove",
-            "stars_list", "star_add", "star_remove", "star_move",
         ])
         #expect(tools.allSatisfy { ($0["inputSchema"] as? [String: Any])?["type"] as? String == "object" })
         let unknown = try send(server, ["jsonrpc": "2.0", "id": 3, "method": "resources/list"])

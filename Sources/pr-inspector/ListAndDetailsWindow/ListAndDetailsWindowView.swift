@@ -2,13 +2,13 @@ import PRInspectorCore
 import SwiftUI
 
 // The main window: a navigation list, a list of pull requests and a details pane, with no diff
-// (Figma row D.7, first drawing). It began as the `listAndDetailsWindow` experiment, adopted on
-// 2026-11-29 in place of the window of stacked panes; see `planning/experiments/listAndDetailsWindow.md`.
+// (Figma rows D.7 and E.1 to E.5). The three columns are the system's split view
+// (`ColumnSplitView`), and the two lists are the system's list, so selecting, the arrow keys,
+// Tab between the lists, dragging the column edges and opening a pull request with a
+// double-click or Return all behave as they do in other Mac apps.
 //
-// It draws the navigation list (`NavigationPane`), the lists of saved filters, repositories and
-// people (`CollectionPane`), the Filter popover, the title bar and its status. It moves through
-// a chain of selections, `PaneStackNavigator`, so the favorites and what was open are
-// remembered. Settings opens over it as a sheet (`SettingsSheet`).
+// What is selected is `PaneStackNavigator`'s, so it is remembered. Settings opens over the
+// window as a sheet (`SettingsSheet`).
 
 /// The window: navigation list, list, details.
 struct ListAndDetailsWindowView: View {
@@ -18,39 +18,26 @@ struct ListAndDetailsWindowView: View {
     var updater: AppUpdater
     let settings: SettingsPaneContext
 
-    static let navigationWidth: CGFloat = 200
-    static let listWidth: CGFloat = 420
-    /// The least the details pane is given: the description beside the rail.
-    static let detailsLeastWidth: CGFloat = 560
     /// Below this window width the title bar's update indicator shows only its symbol, so the
     /// status at the right end does not run into the centered name.
     static let compactTitleBarWidth: CGFloat = 1200
 
-    /// The window's least width, with or without the navigation list.
+    /// The window's least width, with or without the navigation list: each column at its least.
     static func minimumWidth(showsNavigationList: Bool) -> CGFloat {
-        (showsNavigationList ? navigationWidth + 1 : 0) + listWidth + 1 + detailsLeastWidth
+        typealias Widths = ColumnSplitView.Widths
+        return (showsNavigationList ? Widths.navigation.least + 1 : 0) + Widths.list.least + 1 + Widths.detailsLeast
     }
 
-    @FocusState private var focusedDepth: Int?
     @State private var windowWidth: CGFloat = 0
 
     var body: some View {
-        let shown = ListAndDetailsShown(navigation: navigator.navigation)
-        HStack(spacing: 0) {
-            if navigator.showsNavigationList {
-                NavigationPane(model: model, navigator: navigator, focusedDepth: $focusedDepth)
-                    .frame(width: Self.navigationWidth)
-                    .frame(maxHeight: .infinity, alignment: .top)
-                    .background(Style.surface)
-                Divider()
-            }
-            middle(shown)
-                .frame(width: Self.listWidth)
-                .frame(maxHeight: .infinity, alignment: .top)
-            Divider()
-            details(shown)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        }
+        ColumnSplitView(
+            showsNavigationList: navigator.showsNavigationList,
+            autosaveName: navigator.columnWidthsAutosaveName,
+            navigation: AnyView(NavigationPane(model: model, navigator: navigator)),
+            list: AnyView(ListAndDetailsList(model: model, navigator: navigator)),
+            details: AnyView(details.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)),
+            navigationListCollapsed: { [navigator] collapsed in navigator.setNavigationListShown(!collapsed) })
         .background(Style.surface)
         .onGeometryChange(for: CGFloat.self, of: \.size.width) { windowWidth = $0 }
         .standardTitleBar(leading: AnyView(NavigationListButton(navigator: navigator))) {
@@ -64,7 +51,7 @@ struct ListAndDetailsWindowView: View {
         .environment(\.shorthands, model.shorthands)
         .onAppear { navigator.validate() }
         .onChange(of: model.savedFilters.map(\.id)) { _, _ in navigator.validate() }
-        // A saved filter the Filter popover saved takes the list's place, as in the default window.
+        // A list the model chose by itself, such as one just saved or duplicated, is selected.
         .onChange(of: model.selectedFilterID) { _, id in navigator.followChosenFilter(id) }
     }
 
@@ -72,85 +59,19 @@ struct ListAndDetailsWindowView: View {
         OpenSettingsSectionAction { [settingsPresenter] section in settingsPresenter.open(section) }
     }
 
-    // MARK: The middle column
-
-    @ViewBuilder
-    private func middle(_ shown: ListAndDetailsShown) -> some View {
-        switch shown.middle {
-        case .nothing:
-            QuietEmptyState(text: "Choose a list in the navigation list.")
-        case .collection(let collection, let depth):
-            CollectionPane(model: model, navigator: navigator, collection: collection, depth: depth,
-                           focusedDepth: $focusedDepth)
-        case .list(let pane, let depth, let from):
-            ListAndDetailsList(model: model, navigator: navigator, pane: pane, depth: depth, from: from,
-                               focusedDepth: $focusedDepth)
-        }
-    }
-
     // MARK: The details pane
 
     @ViewBuilder
-    private func details(_ shown: ListAndDetailsShown) -> some View {
-        switch shown.details {
-        case .nothing(let text):
-            QuietEmptyState(text: text)
-        case .pullRequest(let id):
+    private var details: some View {
+        if let id = navigator.selection.pullRequestID {
             if let pullRequest = model.index.pullRequest(id: id) {
                 ListAndDetailsPane(model: model, pullRequest: pullRequest)
                     .id(id)
             } else {
                 QuietEmptyState(text: "This pull request is not on this Mac right now.")
             }
-        }
-    }
-}
-
-/// What the window shows for the chain of selections: what the middle column holds and what
-/// the details pane holds.
-struct ListAndDetailsShown {
-    enum Middle {
-        case nothing
-        case collection(WindowCollection, depth: Int)
-        /// A list of pull requests at a depth, and the collection it was chosen from, if any.
-        case list(WindowPane, depth: Int, from: WindowCollection?)
-    }
-
-    enum Details {
-        case nothing(String)
-        case pullRequest(PullRequest.ID)
-    }
-
-    let middle: Middle
-    let details: Details
-
-    init(navigation: WindowNavigation) {
-        func isList(_ pane: WindowPane?) -> Bool {
-            switch pane {
-            case .savedFilter?, .repository?, .author?: true
-            default: false
-            }
-        }
-        func listDetails(_ depth: Int) -> Details {
-            if case .pullRequest(let id)? = navigation.pane(at: depth + 1) { return .pullRequest(id) }
-            return .nothing("Choose a pull request to see its details.")
-        }
-        let first = navigation.pane(at: 1)
-        switch first {
-        case .some(let pane) where isList(pane):
-            middle = .list(pane, depth: 1, from: nil)
-            details = listDetails(1)
-        case .collection(let collection)?:
-            if let second = navigation.pane(at: 2), isList(second) {
-                middle = .list(second, depth: 2, from: collection)
-                details = listDetails(2)
-            } else {
-                middle = .collection(collection, depth: 1)
-                details = .nothing("Choose one to see its pull requests.")
-            }
-        default:
-            middle = .nothing
-            details = .nothing("")
+        } else {
+            QuietEmptyState(text: "Choose a pull request to see its details.")
         }
     }
 }
@@ -158,19 +79,20 @@ struct ListAndDetailsShown {
 // MARK: - The list
 
 /// The list of pull requests: a header with the list's name, its count and Filter…, then rows of
-/// three lines each.
+/// three lines each, on the system's list.
+///
+/// A click selects, Up and Down select as they move, and a double-click or Return opens the
+/// selected pull request in its own window. A click on empty space clears nothing: the system
+/// list would clear the selection, and the binding refuses that.
 struct ListAndDetailsList: View {
     @Bindable var model: AppModel
     let navigator: PaneStackNavigator
-    let pane: WindowPane
-    let depth: Int
-    /// The collection the list was chosen from, so the header can go back to it.
-    let from: WindowCollection?
-    var focusedDepth: FocusState<Int?>.Binding
+    /// The pull request window's opener, which the app always sets.
+    @Environment(\.pullRequestWindowOpener) private var opener
 
     var body: some View {
-        let pullRequests = Self.pullRequests(for: pane, model: model)
-        let selected: PullRequest.ID? = if case .pullRequest(let id)? = navigator.navigation.pane(at: depth + 1) { id } else { nil }
+        let pullRequests = model.currentFilter.pullRequests(in: model.openPullRequests, context: model.filterContext)
+        let selected = navigator.selection.pullRequestID
         VStack(spacing: 0) {
             header(count: pullRequests.count)
             Divider()
@@ -179,19 +101,21 @@ struct ListAndDetailsList: View {
                     .background(Style.surface)
             } else {
                 ScrollViewReader { proxy in
-                    ScrollView(.vertical) {
-                        LazyVStack(spacing: 0) {
-                            ForEach(pullRequests) { pullRequest in
-                                ListAndDetailsRowView(row: row(pullRequest), isSelected: pullRequest.id == selected) {
-                                    navigator.toggle(.pullRequest(id: pullRequest.id), at: depth)
-                                }
+                    List(selection: Binding(get: { selected },
+                                            set: { id in if let id { navigator.selectPullRequest(id) } })) {
+                        ForEach(pullRequests) { pullRequest in
+                            ListAndDetailsRowView(row: row(pullRequest))
+                                .tag(pullRequest.id)
                                 .id(pullRequest.id)
-                                Divider()
-                            }
                         }
                     }
-                    .onChange(of: selected) { _, id in
-                        if let id { proxy.scrollTo(id) }
+                    .listStyle(.plain)
+                    .contextMenu(forSelectionType: PullRequest.ID.self) { ids in
+                        if let id = ids.first, ids.count == 1, let opener {
+                            Button("Open in Window") { opener.open(id) }
+                        }
+                    } primaryAction: { ids in
+                        if let id = ids.first, ids.count == 1 { opener?.open(id) }
                     }
                     .onAppear {
                         if let selected { proxy.scrollTo(selected, anchor: .center) }
@@ -200,26 +124,6 @@ struct ListAndDetailsList: View {
             }
         }
         .background(Style.surface)
-        .focusable()
-        .focusEffectDisabled()
-        .focused(focusedDepth, equals: depth)
-        .onKeyPress(.downArrow) { step(1, in: pullRequests, selected: selected) }
-        .onKeyPress(.upArrow) { step(-1, in: pullRequests, selected: selected) }
-        .onKeyPress(.leftArrow) {
-            guard from != nil else { return .ignored }
-            navigator.release(at: depth - 1)
-            return .handled
-        }
-        .onAppear { focusedDepth.wrappedValue = depth }
-    }
-
-    /// The up and down arrows move the selection, the details following.
-    private func step(_ offset: Int, in pullRequests: [PullRequest], selected: PullRequest.ID?) -> KeyPress.Result {
-        guard !pullRequests.isEmpty else { return .ignored }
-        let index = selected.flatMap { id in pullRequests.firstIndex { $0.id == id } }
-        let next = index.map { min(max(0, $0 + offset), pullRequests.count - 1) } ?? (offset > 0 ? 0 : pullRequests.count - 1)
-        navigator.select(.pullRequest(id: pullRequests[next].id), at: depth)
-        return .handled
     }
 
     private func row(_ pullRequest: PullRequest) -> ListAndDetailsRow {
@@ -229,67 +133,19 @@ struct ListAndDetailsList: View {
                                  repositoryName: shorthands.name(for: pullRequest.repository).text, authorName: author)
     }
 
-    /// What the list holds: a saved filter's pull requests, with a filter applied from Filter…,
-    /// or one repository's or author's open pull requests, most recently updated first.
-    static func pullRequests(for pane: WindowPane, model: AppModel) -> [PullRequest] {
-        switch pane {
-        case .savedFilter:
-            return model.currentFilter.pullRequests(in: model.openPullRequests, context: model.filterContext)
-        case .repository(let fullName):
-            return everything(model).filter { $0.repository.fullName.lowercased() == fullName.lowercased() }
-        case .author(let login):
-            return everything(model).filter { $0.author.login.lowercased() == login.lowercased() }
-        default:
-            return []
-        }
-    }
-
-    /// Every open pull request, in Everything's order.
-    private static func everything(_ model: AppModel) -> [PullRequest] {
-        SavedFilter.everything.filter.pullRequests(in: model.openPullRequests, context: model.filterContext)
-    }
-
     private var title: String {
-        switch pane {
-        case .savedFilter(let id):
-            let saved = navigator.savedFilter(id) ?? .everything
-            return saved.isEverything ? "All Pull Requests" : saved.name
-        case .repository(let fullName):
-            return Repository(fullName: fullName).map { model.shorthands.name(for: $0).text } ?? fullName
-        case .author(let login):
-            return model.shorthands.name(forLogin: login).text
-        default:
-            return ""
-        }
-    }
-
-    private var isSavedFilter: Bool {
-        if case .savedFilter = pane { true } else { false }
+        NavigationListRow.title(of: model.selectedFilter)
     }
 
     private func header(count: Int) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            if let from {
-                Button {
-                    navigator.release(at: depth - 1)
-                } label: {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 12, weight: .semibold))
-                        .frame(width: 18, height: 18)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.borderless)
-                .foregroundStyle(.secondary)
-                .help("Back to \(from.title)")
-                .accessibilityLabel("Back to \(from.title)")
-            }
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(title)
                         .font(.system(size: 17, weight: .semibold))
                         .lineLimit(1)
                         .truncationMode(.tail)
-                    if isSavedFilter && model.hasUnsavedFilter {
+                    if model.hasUnsavedFilter {
                         Text("Filtered")
                             .font(.system(size: 10.5, weight: .semibold))
                             .foregroundStyle(Color.accentColor)
@@ -301,9 +157,7 @@ struct ListAndDetailsList: View {
                     .foregroundStyle(.secondary)
             }
             Spacer(minLength: 8)
-            if isSavedFilter {
-                ListAndDetailsFilterButton(model: model)
-            }
+            ListAndDetailsFilterButton(model: model)
         }
         .padding(.horizontal, 16)
         .padding(.top, 14)
@@ -312,7 +166,7 @@ struct ListAndDetailsList: View {
     }
 }
 
-/// "Filter…": opens the default window's Filter popover on the list's saved filter.
+/// "Filter…": opens the Filter popover on the list's saved filter.
 struct ListAndDetailsFilterButton: View {
     @Bindable var model: AppModel
 
@@ -332,11 +186,10 @@ struct ListAndDetailsFilterButton: View {
 /// who and where, and the pill of lines changed by kind of file.
 struct ListAndDetailsRowView: View {
     let row: ListAndDetailsRow
-    let isSelected: Bool
-    let action: () -> Void
 
-    /// Every row is this tall, whatever it holds, so the list scans evenly.
-    static let height: CGFloat = 78
+    /// Every row is this tall, whatever it holds, so the list scans evenly. The system's list
+    /// adds a little above and below it.
+    static let height: CGFloat = 72
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
@@ -355,13 +208,10 @@ struct ListAndDetailsRowView: View {
                 .truncationMode(.middle)
             ListAndDetailsPill(segments: row.segments)
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, 6)
         .frame(maxWidth: .infinity, minHeight: Self.height, maxHeight: Self.height, alignment: .leading)
-        .background(isSelected ? Color.accentColor.opacity(0.14) : Color.clear)
         .contentShape(Rectangle())
-        .onTapGesture(perform: action)
         .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
     }
 }
 

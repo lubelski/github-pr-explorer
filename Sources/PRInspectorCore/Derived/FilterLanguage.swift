@@ -44,11 +44,13 @@ public enum FilterField: String, Codable, Sendable, Hashable, CaseIterable, Iden
     case reviewState
     /// `true` for a draft, `false` otherwise.
     case draft
-    /// `true` when the pull request's repository is starred, `false` otherwise. The stars come
-    /// from `FilterContext`, so the filter never reads the configuration folder itself.
-    case repositoryStarred
 
     public var id: String { rawValue }
+
+    /// Fields a filter no longer has. `repositoryStarred`, "Starred repository", went with stars
+    /// on 2026-11-29. A condition on one is dropped when a filter is read, so a saved filter
+    /// written before still loads (`PullRequestFilter.init(from:)`).
+    public static let retiredNames: Set<String> = ["repositoryStarred"]
 
     public init(from decoder: any Decoder) throws {
         self = try decodeNamedValue(decoder, as: FilterField.self)
@@ -63,7 +65,6 @@ public enum FilterField: String, Codable, Sendable, Hashable, CaseIterable, Iden
         case .author: "Author"
         case .reviewState: "Review state"
         case .draft: "Draft"
-        case .repositoryStarred: "Starred repository"
         }
     }
 
@@ -72,7 +73,7 @@ public enum FilterField: String, Codable, Sendable, Hashable, CaseIterable, Iden
     var ignoresCase: Bool {
         switch self {
         case .organization, .repository, .author: true
-        case .status, .reviewState, .draft, .repositoryStarred: false
+        case .status, .reviewState, .draft: false
         }
     }
 
@@ -93,8 +94,6 @@ public enum FilterField: String, Codable, Sendable, Hashable, CaseIterable, Iden
             return pr.isReviewRequested(from: context.viewer) ? [decision, FilterValues.waitingOnMe] : [decision]
         case .draft:
             return [pr.isDraft ? "true" : "false"]
-        case .repositoryStarred:
-            return [context.stars.isStarred(pr.repository) ? "true" : "false"]
         }
     }
 }
@@ -132,7 +131,7 @@ public enum FilterValues {
         switch field {
         case .status: StatusSentence.Badge.allCases.map(\.rawValue)
         case .reviewState: ListFilter.ReviewState.allCases.map(\.rawValue) + [waitingOnMe]
-        case .draft, .repositoryStarred: ["true", "false"]
+        case .draft: ["true", "false"]
         case .organization, .repository, .author: nil
         }
     }
@@ -215,7 +214,7 @@ public struct FilterCondition: Codable, Sendable, Hashable {
                 if value != FilterValues.me, value.wholeMatch(of: /[A-Za-z0-9_.-]+(\[bot\])?/) == nil {
                     return (path, "\"\(value)\" is not a login, such as ada-park, or \(FilterValues.me) for you")
                 }
-            case .status, .reviewState, .draft, .repositoryStarred:
+            case .status, .reviewState, .draft:
                 break
             }
         }
@@ -236,26 +235,20 @@ public struct FilterConditionSet: Codable, Sendable, Hashable {
     }
 }
 
-/// What a filter needs besides the pull request: who "me" is, what is starred, and each pull
-/// request's status, which the caller usually has already.
-///
-/// The stars are a plain value the caller reads from the configuration, so the filter language
-/// does not depend on `ConfigurationStore`. With none, `repositoryStarred` is `false` for every
-/// pull request.
+/// What a filter needs besides the pull request: who "me" is, and each pull request's status,
+/// which the caller usually has already.
 public struct FilterContext {
     public var viewer: Viewer
-    public var stars: Stars
     public var status: (PullRequest) -> StatusSentence
 
-    public init(viewer: Viewer, stars: Stars = .none, status: @escaping (PullRequest) -> StatusSentence) {
+    public init(viewer: Viewer, status: @escaping (PullRequest) -> StatusSentence) {
         self.viewer = viewer
-        self.stars = stars
         self.status = status
     }
 
     /// Works out each status sentence from the viewer and a clock.
-    public init(viewer: Viewer, stars: Stars = .none, now: Date) {
-        self.init(viewer: viewer, stars: stars) { $0.statusSentence(for: viewer, now: now) }
+    public init(viewer: Viewer, now: Date) {
+        self.init(viewer: viewer) { $0.statusSentence(for: viewer, now: now) }
     }
 }
 
@@ -270,6 +263,52 @@ public struct PullRequestFilter: Codable, Sendable, Hashable {
     /// A filter of one set.
     public init(_ conditions: [FilterCondition]) {
         self.init(sets: [FilterConditionSet(conditions)])
+    }
+
+    private enum CodingKeys: String, CodingKey { case sets }
+
+    /// Reads a filter, leaving out a condition on a retired field (`FilterField.retiredNames`),
+    /// so a saved filter written before still loads. A set left with no conditions by that is
+    /// left out too, as long as another set remains, so the condition no longer narrows the
+    /// filter but never turns one of its sets into "every pull request". A filter whose only
+    /// sets were emptied that way keeps every pull request.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let read = try container.decode([ReadSet].self, forKey: .sets)
+        let emptied = read.filter { $0.droppedRetired && $0.conditions.isEmpty }
+        let kept = read.filter { !($0.droppedRetired && $0.conditions.isEmpty) }
+        sets = kept.isEmpty && !emptied.isEmpty ? [] : kept.map { FilterConditionSet($0.conditions) }
+    }
+
+    /// A set as read, before conditions on retired fields are left out.
+    private struct ReadSet: Decodable {
+        var conditions: [FilterCondition] = []
+        var droppedRetired = false
+
+        private enum CodingKeys: String, CodingKey { case conditions }
+
+        init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            for read in try container.decode([ReadCondition].self, forKey: .conditions) {
+                if let condition = read.condition { conditions.append(condition) } else { droppedRetired = true }
+            }
+        }
+    }
+
+    /// A condition as read: nil when its field is retired.
+    private struct ReadCondition: Decodable {
+        var condition: FilterCondition?
+
+        private enum CodingKeys: String, CodingKey { case field }
+
+        init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            if let field = try? container.decode(String.self, forKey: .field), FilterField.retiredNames.contains(field) {
+                condition = nil
+            } else {
+                condition = try FilterCondition(from: decoder)
+            }
+        }
     }
 
     /// Matches every pull request.
@@ -425,10 +464,6 @@ public enum FilterSummary {
             let wantsDraft = Set(values) == ["true"] ? true : Set(values) == ["false"] ? false : nil
             guard let wantsDraft else { return not ? "nothing" : "a draft or not" }
             return wantsDraft != not ? "a draft" : "not a draft"
-        case .repositoryStarred:
-            let wantsStarred = Set(values) == ["true"] ? true : Set(values) == ["false"] ? false : nil
-            guard let wantsStarred else { return not ? "nothing" : "in any repository" }
-            return wantsStarred != not ? "in a starred repository" : "not in a starred repository"
         }
     }
 

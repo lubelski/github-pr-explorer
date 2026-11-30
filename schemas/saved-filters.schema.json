@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/lubelski/pr-inspector/schemas/saved-filters.schema.json",
   "title": "pr-inspector saved filters",
-  "description": "saved-filters.json in the configuration folder (~/Library/Application Support/pr-inspector/config): the saved filters, in the order Saved Filters lists them. Everything, which matches every open pull request, is built in, always first, not among the saved filters, and cannot be changed. A folder with no file uses the defaults, Needs my review and Mine. A file that does not validate is not applied, and the app keeps using the last version that worked. The keys groupBy, starredOnTop and groupOrder on a saved filter, and everything at the top, are retired: they are accepted and ignored, so a file written before they went still loads. The filter object is the one filter language: a layout rule or a search that needs a filter writes the same shape.",
+  "description": "saved-filters.json in the configuration folder (~/Library/Application Support/pr-inspector/config): the saved filters, which the app calls lists, in the order of its navigation list. Everything, the Pull Requests row, which matches every open pull request, is built in, always first, not among the saved filters, and cannot be changed. A folder with no file uses the defaults, Needs my review and Mine. A file that does not validate is not applied, and the app keeps using the last version that worked. The keys groupBy, starredOnTop and groupOrder on a saved filter, and everything at the top, are retired: they are accepted and ignored, so a file written before they went still loads. A condition on the retired field repositoryStarred is left out when the file is read. The filter object is the one filter language: a layout rule or a search that needs a filter writes the same shape.",
   "type": "object",
   "required": ["formatVersion", "savedFilters"],
   "additionalProperties": false,
@@ -95,7 +95,7 @@
         "field": {
           "description": "What the condition tests.",
           "type": "string",
-          "enum": ["status", "organization", "repository", "author", "reviewState", "draft", "repositoryStarred"]
+          "enum": ["status", "organization", "repository", "author", "reviewState", "draft"]
         },
         "operator": {
           "description": "is: the pull request has one of the values. isNot: it has none of them. Default: is.",
@@ -104,7 +104,7 @@
           "default": "is"
         },
         "values": {
-          "description": "Alternatives. status: draft, merging, mergeConflicts, checkFailed, changesRequested, running, failing, threads, waitingOnReview, needsReviewer, behind, checking, ready, merged, closed. The former values blocked (mergeConflicts or checkFailed) and waiting (waitingOnReview or needsReviewer) still read, with those meanings. organization: a name such as acme. repository: owner/name such as acme/api. author: a login such as ada-park, or @me for the signed-in person. reviewState: approved, changesRequested, reviewRequired, noDecision, or waitingOnMe for a review asked of the signed-in person or one of their teams. draft: true or false. repositoryStarred: true when the repository is starred in stars.json, false otherwise. Organization, repository and author ignore case.",
+          "description": "Alternatives. status: draft, merging, mergeConflicts, checkFailed, changesRequested, running, failing, threads, waitingOnReview, needsReviewer, behind, checking, ready, merged, closed. The former values blocked (mergeConflicts or checkFailed) and waiting (waitingOnReview or needsReviewer) still read, with those meanings. organization: a name such as acme. repository: owner/name such as acme/api. author: a login such as ada-park, or @me for the signed-in person. reviewState: approved, changesRequested, reviewRequired, noDecision, or waitingOnMe for a review asked of the signed-in person or one of their teams. draft: true or false. Organization, repository and author ignore case.",
           "type": "array",
           "minItems": 1,
           "items": { "type": "string", "minLength": 1 }

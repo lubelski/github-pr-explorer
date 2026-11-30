@@ -1,13 +1,13 @@
 import Foundation
 
-/// Adding, changing, moving and removing saved filters. Each change writes `saved-filters.json`
+/// Adding, changing, moving and removing saved filters, which the window calls lists. Each change writes `saved-filters.json`
 /// whole, atomically, and records it as one version. Everything is built in and none of these
 /// touch it.
 extension ConfigurationStore {
     /// Adds a saved filter, last or at `position`: 1 is first after Everything.
     @discardableResult
     public func addSavedFilter(_ saved: SavedFilter, at position: Int? = nil, author: ChangeAuthor) throws(ConfigurationError) -> SavedFilter {
-        try changeSavedFilters(author: author, summary: "Added the saved filter \(saved.name)") { (filters) throws(ConfigurationError) in
+        try changeSavedFilters(author: author, summary: "Added the list \(saved.name)") { (filters) throws(ConfigurationError) in
             if saved.id == SavedFilter.everythingID {
                 throw ConfigurationError("Everything is built in and always first. Pick another id.")
             }
@@ -41,11 +41,8 @@ extension ConfigurationStore {
             filters[index] = saved
             changed = saved
         } summarize: { before, after in
-            guard let old = before.first(where: { $0.id == id }), let new = changed else { return "Changed the saved filter \(id)" }
+            guard let old = before.first(where: { $0.id == id }), let new = changed else { return "Changed the list \(id)" }
             return Self.describeChange(from: old, to: new)
-        } beforeRecording: { () throws(ConfigurationError) in
-            // A star follows its saved filter to a new id, in the same version.
-            if let changed { try moveSavedFilterStar(from: id, to: changed.id) }
         }
         return changed!
     }
@@ -60,7 +57,7 @@ extension ConfigurationStore {
             filters.insert(saved, at: to)
             name = saved.name
         } summarize: { _, _ in
-            "Moved the saved filter \(name) to position \(position)"
+            "Moved the list \(name) to position \(position)"
         }
     }
 
@@ -72,7 +69,7 @@ extension ConfigurationStore {
             name = filters[index].name
             filters.remove(at: index)
         } summarize: { _, _ in
-            "Removed the saved filter \(name)"
+            "Removed the list \(name)"
         }
     }
 
@@ -89,8 +86,7 @@ extension ConfigurationStore {
     /// checks the result as a file, writes it, and records the change.
     private func changeSavedFilters(author: ChangeAuthor, summary: String?,
                                     _ change: (inout [SavedFilter]) throws(ConfigurationError) -> Void,
-                                    summarize: (([SavedFilter], [SavedFilter]) -> String)? = nil,
-                                    beforeRecording: () throws(ConfigurationError) -> Void = {}) throws(ConfigurationError) {
+                                    summarize: (([SavedFilter], [SavedFilter]) -> String)? = nil) throws(ConfigurationError) {
         var before: [SavedFilter] = []
         var after: [SavedFilter] = []
         try changeSavedFilterFile(author: author) { (file) throws(ConfigurationError) in
@@ -98,17 +94,14 @@ extension ConfigurationStore {
             try change(&file.savedFilters)
             after = file.savedFilters
         } summarize: {
-            summary ?? summarize?(before, after) ?? "Changed the saved filters"
-        } beforeRecording: { () throws(ConfigurationError) in
-            try beforeRecording()
+            summary ?? summarize?(before, after) ?? "Changed the lists"
         }
     }
 
     /// The whole file as it stands, changed, checked, written and recorded as one version.
     private func changeSavedFilterFile(author: ChangeAuthor,
                                        _ change: (inout SavedFilterFile) throws(ConfigurationError) -> Void,
-                                       summarize: () -> String,
-                                       beforeRecording: () throws(ConfigurationError) -> Void = {}) throws(ConfigurationError) {
+                                       summarize: () -> String) throws(ConfigurationError) {
         try prepare(author: author)
         if let problem = snapshot.problems.first(where: { $0.file == SavedFilterFile.fileName && $0.refusesFile }) {
             throw ConfigurationError("\(SavedFilterFile.fileName) has a problem, so it was not changed: \(problem). Fix the file, or restore an earlier version from History.")
@@ -123,7 +116,6 @@ extension ConfigurationStore {
             throw ConfigurationError(error.description)
         }
         try write(data, to: SavedFilterFile.fileName)
-        try beforeRecording()
         reload(committingAs: author, summary: summarize())
     }
 
@@ -159,6 +151,6 @@ extension ConfigurationStore {
         if old.filter != new.filter { parts.append("changed its conditions") }
         if old.showsAsTab != new.showsAsTab { parts.append(new.showsAsTab ? "showed it as a tab" : "took it off the tab bar") }
         let what = parts.isEmpty ? "changed nothing" : parts.joined(separator: ", ")
-        return "Saved filter \(old.name): \(what)"
+        return "List \(old.name): \(what)"
     }
 }

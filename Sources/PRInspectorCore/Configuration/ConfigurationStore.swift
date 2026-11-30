@@ -46,17 +46,14 @@ public struct ConfigurationSnapshot: Sendable, Hashable {
     public var shorthands: Shorthands
     /// The saved filters from `saved-filters.json`, in their order, without Everything.
     public var savedFilters: [SavedFilter]
-    /// From `stars.json`, in the favorites' order. None when the file is missing.
-    public var stars: Stars
     public var problems: [ConfigurationProblem]
 
     public init(settings: ConfigurationSettings = .defaults, shorthands: Shorthands = .none,
                 savedFilters: [SavedFilter] = SavedFilterFile.defaults.savedFilters,
-                stars: Stars = .none, problems: [ConfigurationProblem] = []) {
+                problems: [ConfigurationProblem] = []) {
         self.settings = settings
         self.shorthands = shorthands
         self.savedFilters = savedFilters
-        self.stars = stars
         self.problems = problems
     }
 
@@ -79,9 +76,10 @@ public struct ConfigurationError: Error, Sendable, Hashable, CustomStringConvert
 
 /// The configuration folder: reads it, checks it, writes changes to it, and keeps its history.
 ///
-/// The folder holds `settings.json`, `shorthands.json` and `stars.json` when any are set, `saved-filters.json`,
-/// and a `README.md` that explains them. A folder from before 2026-11-29 may also hold a
-/// `layouts/` folder of layout files. Nothing reads them any more, and they are left as they are. A file that does not validate is never applied: the last version that
+/// The folder holds `settings.json`, `shorthands.json` when any are set, `saved-filters.json`,
+/// and a `README.md` that explains them. A folder from before 2026-11-29 may also hold
+/// `stars.json` and a `layouts/` folder of layout files (`retiredFiles`). Nothing reads them any
+/// more, and they are left as they are. A file that does not validate is never applied: the last version that
 /// worked stays in use and the problem is reported with the file, where in it, and what is
 /// wrong. Every valid change is committed to the folder's git repository, whoever made it, by
 /// `ConfigurationHistory`. History never stops a save: when git fails, the change is made and
@@ -91,6 +89,10 @@ public struct ConfigurationError: Error, Sendable, Hashable, CustomStringConvert
 /// uses it on the main actor, and `ctl` from its one thread.
 public final class ConfigurationStore {
     public static let readmeFileName = "README.md"
+    /// Files and folders that earlier versions kept here and nothing reads now. They are left as
+    /// they are, never checked and never a problem, and History keeps their versions.
+    /// `stars.json` held the stars and the favorites' order until 2026-11-29.
+    public static let retiredFiles: Set<String> = ["stars.json", "layouts"]
 
     /// `~/Library/Application Support/pr-inspector/config`, inside `SupportFolder.defaultFolder`.
     /// Only the app and `ctl` use it, after `SupportFolder.prepareForLaunch()` has moved the
@@ -108,7 +110,6 @@ public final class ConfigurationStore {
     private var lastGoodSettings: ConfigurationSettings?
     private var lastGoodShorthands: ShorthandsFile?
     private var lastGoodSavedFilters: SavedFilterFile?
-    private var lastGoodStars: StarsFile?
 
     public init(folder: URL, gitPath: String = ConfigurationHistory.defaultGitPath, commitDate: (() -> Date)? = nil) {
         self.folder = folder
@@ -119,7 +120,6 @@ public final class ConfigurationStore {
     public var settingsURL: URL { folder.appending(path: ConfigurationSettings.fileName) }
     public var shorthandsURL: URL { folder.appending(path: ShorthandsFile.fileName) }
     public var savedFiltersURL: URL { folder.appending(path: SavedFilterFile.fileName) }
-    public var starsURL: URL { folder.appending(path: StarsFile.fileName) }
     public func url(for file: String) -> URL { folder.appending(path: file) }
 
     // MARK: Loading
@@ -218,30 +218,13 @@ public final class ConfigurationStore {
             lastGoodSavedFilters = nil
         }
 
-        // stars.json. Missing means none.
-        var stars = Stars.none
-        if let data = try? Data(contentsOf: starsURL) {
-            do throws(LayoutFileError) {
-                let file = try StarsFile.decode(data)
-                lastGoodStars = file
-                stars = file.lookup
-            } catch {
-                if lastGoodStars == nil, let committed = committedContents(StarsFile.fileName) {
-                    lastGoodStars = try? StarsFile.decode(committed)
-                }
-                problems.append(ConfigurationProblem(error, file: StarsFile.fileName, lastGoodInUse: lastGoodStars != nil))
-                stars = lastGoodStars?.lookup ?? .none
-            }
-        } else {
-            lastGoodStars = nil
-        }
-
         // A folder from before 2026-11-29 may hold layouts/, with files that once drew the pull
-        // request page. Nothing reads them now, so they are not checked and never a problem.
+        // request page, and stars.json, which held the stars and favorites the main window had.
+        // Nothing reads them now, so they are not checked and never a problem.
 
         snapshot = ConfigurationSnapshot(settings: settings, shorthands: shorthands,
                                          savedFilters: savedFilters.savedFilters,
-                                         stars: stars, problems: problems)
+                                         problems: problems)
 
         if let author, exists {
             let refused = Set(problems.filter(\.refusesFile).map(\.file))

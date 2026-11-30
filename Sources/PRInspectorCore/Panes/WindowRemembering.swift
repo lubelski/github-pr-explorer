@@ -1,33 +1,52 @@
 import Foundation
 
 // What the main window remembers across launches, and how what the windows before it
-// remembered is carried into it once.
+// remembered is carried into it.
+//
+// It is kept as it was kept when the window was a chain of panes, `{"entries": [...]}`, with an
+// entry per pane such as `filter:needs-my-review` and `pullRequest:PR_1`, so a value written by
+// any earlier build still reads, and one written by this build reads in an earlier one.
 
-extension WindowNavigation {
-    /// The chain that shows a saved filter's list, and the pull request `selection` in it: from
-    /// its favorite in the navigation list when it is starred, from All Pull Requests for
-    /// Everything, and through Saved Filters otherwise.
-    public static func opening(savedFilter id: String, selection: PullRequest.ID?, stars: Stars) -> WindowNavigation {
-        let filter = WindowPane.savedFilter(id: id).entry
-        var entries = id == SavedFilter.everythingID || stars.isStarred(savedFilter: id)
-            ? [filter] : [WindowPane.collection(.savedFilters).entry, filter]
-        if let selection { entries.append(WindowPane.pullRequest(id: selection).entry) }
-        return WindowNavigation(entries: entries)
+extension MainWindowSelection {
+    /// The value kept in `UserDefaults`: `{"entries":["filter:<list>","pullRequest:<id>"]}`.
+    public var storedValue: String {
+        var entries = ["filter:\(listID)"]
+        if let pullRequestID { entries.append("pullRequest:\(pullRequestID)") }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        return (try? encoder.encode(Stored(entries: entries))).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
+    }
+
+    /// What the window opens on from what it remembered. Nil when nothing was remembered, or it
+    /// cannot be read.
+    ///
+    /// A chain from before the navigation list held only lists opens this way:
+    /// - a saved filter's list, chosen from the navigation list or from Saved Filters, opens on
+    ///   that list;
+    /// - anything else, such as Saved Filters, Repositories or People themselves, a repository,
+    ///   a person, or nothing selected, opens on Pull Requests;
+    /// - the pull request selected in the chain stays selected.
+    public static func remembered(_ storedValue: String?) -> MainWindowSelection? {
+        guard let storedValue, let stored = try? JSONDecoder().decode(Stored.self, from: Data(storedValue.utf8)) else { return nil }
+        let entries = stored.entries
+        func value(_ entry: String?, kind: String) -> String? {
+            guard let entry, entry.hasPrefix(kind + ":") else { return nil }
+            let value = String(entry.dropFirst(kind.count + 1))
+            return value.isEmpty ? nil : value
+        }
+        let list = value(entries.first, kind: "filter")
+            ?? (entries.first == "collection:savedFilters" ? value(entries.dropFirst().first, kind: "filter") : nil)
+        let pullRequest = entries.lazy.compactMap { value($0, kind: "pullRequest") }.first
+        return MainWindowSelection(listID: list ?? SavedFilter.everythingID, pullRequestID: pullRequest)
+    }
+
+    private struct Stored: Codable {
+        var entries: [String]
     }
 }
 
-/// What the window remembers, as plain values: window state, never configuration. The app
-/// keeps it in `UserDefaults` under `Window.` keys.
-public struct RememberedWindowState: Sendable, Equatable {
-    public var navigation: WindowNavigation
-
-    public init(navigation: WindowNavigation = WindowNavigation()) {
-        self.navigation = navigation
-    }
-}
-
-/// The state the two windows before this one remembered, read once and carried into it. See
-/// `RememberedWindowState.carried`.
+/// The state the two windows before the one window remembered, read once and carried into it.
+/// See `MainWindowSelection.carried`.
 public struct EarlierWindowState: Sendable, Equatable {
     /// The window with a row of tabs, under `MainWindow.`.
     public struct TabbedWindow: Sendable, Equatable {
@@ -49,7 +68,7 @@ public struct EarlierWindowState: Sendable, Equatable {
 
     /// The stack of panes' window, under `PaneStackWindow.`.
     public struct StackWindow: Sendable, Equatable {
-        /// `navigation`, as `WindowNavigation.storedValue`.
+        /// `navigation`, kept as `MainWindowSelection.storedValue` is.
         public var navigation: String?
 
         public init(navigation: String? = nil) {
@@ -68,22 +87,16 @@ public struct EarlierWindowState: Sendable, Equatable {
     }
 }
 
-extension RememberedWindowState {
+extension MainWindowSelection {
     /// What the window opens on the first time, from what the windows before it remembered.
     ///
-    /// The window with tabs comes first: its chosen tab becomes that saved filter selected in
-    /// the navigation list (its favorite when starred, All Pull Requests for Everything,
-    /// otherwise through Saved Filters), with the selected pull request selected in it. A tab
-    /// chosen before saved filters, one of the three fixed views, reads as the saved filter that
-    /// took its place. When it remembered nothing, the stack's chain is taken as it is. When
-    /// neither did, the window opens on All Pull Requests.
-    public static func carried(from earlier: EarlierWindowState, stars: Stars) -> RememberedWindowState {
-        if earlier.tabbed.isEmpty && !earlier.stack.isEmpty {
-            let navigation = WindowNavigation.remembered(earlier.stack.navigation) ?? WindowNavigation()
-            return RememberedWindowState(navigation: navigation)
-        }
-        guard !earlier.tabbed.isEmpty else {
-            return RememberedWindowState(navigation: .opening(savedFilter: SavedFilter.everythingID, selection: nil, stars: stars))
+    /// The window with tabs comes first: its chosen tab's saved filter is selected, with its
+    /// selected pull request. A tab chosen before saved filters, one of the three fixed views,
+    /// reads as the saved filter that took its place. When it remembered nothing, the stack's
+    /// chain is read as `remembered` reads one. When neither did, Pull Requests.
+    public static func carried(from earlier: EarlierWindowState) -> MainWindowSelection {
+        if earlier.tabbed.isEmpty {
+            return remembered(earlier.stack.navigation) ?? .pullRequests
         }
         let tabbed = earlier.tabbed
         let filter = tabbed.selectedFilter ?? {
@@ -95,6 +108,6 @@ extension RememberedWindowState {
         }()
         let prefix = "pull-request:"
         let selection = tabbed.selection.flatMap { $0.hasPrefix(prefix) ? String($0.dropFirst(prefix.count)) : nil }
-        return RememberedWindowState(navigation: .opening(savedFilter: filter, selection: selection, stars: stars))
+        return MainWindowSelection(listID: filter, pullRequestID: selection)
     }
 }

@@ -121,7 +121,7 @@ public final class ConfigurationHistory {
     /// that did not validate. Returns the new version, or nil when nothing had changed.
     ///
     /// - Parameter summary: What changed. When nil, it is worked out from the files: "Changed
-    ///   settings.json", "Added stars.json".
+    ///   settings.json", "Added shorthands.json".
     @discardableResult
     public func commitPending(summary: String?, author: ChangeAuthor, excluding: Set<String> = []) throws(ConfigurationHistoryError) -> ConfigurationVersion? {
         try ensureRepository()

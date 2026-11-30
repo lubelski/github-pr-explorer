@@ -24,23 +24,12 @@ final class AppModel {
     /// The short names drawn for repositories and people, from `shorthands.json`. None by
     /// default, and then every label is as it was.
     var shorthands = Shorthands.none
-    /// What is starred, from `stars.json`: repositories and saved filters in one list. See
-    /// `AppModel+Stars.swift`.
-    var stars = Stars.none
-    /// `watchedRepositories` from `settings.json`, for the "starred, not watched" mark.
-    var watchedRepositories: [String] = []
-    /// Whether pull requests come from GitHub, from `pullRequestSource`. Only then can a
-    /// starred repository be "not watched". Renders set it to show the mark.
-    var pullRequestsComeFromGitHub = false
-    /// Writes stars and watched repositories to the configuration folder. Set by the app, and
-    /// by renders to a temporary folder. Without one, the window cannot change stars.
-    @ObservationIgnored var starStore: StarStore?
 
     /// Everything, then the saved filters from `saved-filters.json`, in their order. See
     /// `AppModel+SavedFilters.swift`.
     var savedFilters: [SavedFilter] = [.everything] + SavedFilterFile.defaults.savedFilters
     /// A filter applied from the Filter popover and not saved. It takes the place of the list's
-    /// saved filter, and the list's title bar shows a dot. Like the search it is window state
+    /// saved filter, and the list's header says "Filtered". Like the search it is window state
     /// that is not remembered: it is dropped on Clear, on choosing another saved filter, and on
     /// quitting.
     var appliedFilter: PullRequestFilter?
@@ -51,8 +40,8 @@ final class AppModel {
     /// Writes saved filters to the configuration folder. Set by the app, and by renders to a
     /// temporary folder. Without one, the window cannot change saved filters.
     @ObservationIgnored var savedFilterStore: SavedFilterStore?
-    /// The pull request selected, or nil. The window's chain of selections
-    /// (`PaneStackNavigator`) sets it, and is what is remembered.
+    /// The pull request selected, or nil. The window's selection (`PaneStackNavigator`) sets
+    /// it, and is what is remembered.
     var selection: PullRequest.ID? {
         didSet {
             if let selection, selection != oldValue { onSelect?(selection) }
@@ -60,7 +49,7 @@ final class AppModel {
     }
 
     /// The saved filter the list shows, by id. Choosing one drops a filter applied on it before.
-    /// The window's chain says which saved filter's list is open, and sets this to match.
+    /// The window's selection says which list is open, and sets this to match.
     var selectedFilterID: String = SavedFilter.everythingID {
         didSet {
             guard selectedFilterID != oldValue else { return }
@@ -90,7 +79,7 @@ final class AppModel {
             statusByID[pr.id] = pr.statusSentence(for: index.viewer, now: now)
         }
         let known = statusByID, viewer = index.viewer, now = now
-        return FilterContext(viewer: viewer, stars: stars) { known[$0.id] ?? $0.statusSentence(for: viewer, now: now) }
+        return FilterContext(viewer: viewer) { known[$0.id] ?? $0.statusSentence(for: viewer, now: now) }
     }
 
     /// Whether Sync Now means anything: only when pull requests come from GitHub.
@@ -126,9 +115,6 @@ final class AppModel {
     /// Takes in a change to the configuration, from Settings, a hand edit or `ctl`.
     func apply(_ configuration: ConfigurationSnapshot, previous: ConfigurationSnapshot?) {
         shorthands = configuration.shorthands
-        stars = configuration.stars
-        watchedRepositories = configuration.settings.watchedRepositories
-        pullRequestsComeFromGitHub = configuration.settings.pullRequestSource == .github
         applySavedFilters(configuration.filters)
     }
 

@@ -1,8 +1,15 @@
+import CryptoKit
 import Foundation
 
 /// The files written into a new configuration folder besides the settings.
 enum ConfigurationReadme {
-    /// `README.md`, for a person or an agent who opens the folder.
+    /// `README.md`, for a person or an agent who opens the folder. It says what the folder is
+    /// and points at `configuration-guide` for the details, which are built from the app's own
+    /// definitions and so cannot fall behind it the way a copy here did.
+    ///
+    /// When this text changes, add the digest of the text it replaces to `earlierTextDigests`,
+    /// so folders that still hold the earlier one get the new one. A test fails until that is
+    /// done.
     static let text = """
         # PR Inspector configuration
 
@@ -10,80 +17,34 @@ enum ConfigurationReadme {
         Settings writes these same files, so you, an editor, or a coding agent can change
         them directly. The app watches the folder and applies a change as soon as it is saved.
 
+        ## Start here: the configuration guide
+
+        The app ships a command line tool, `pr-inspector-ctl`, inside the app, at
+        `Contents/Helpers/pr-inspector-ctl`. Settings, Command Line Tool shows its full path
+        and an MCP server configuration to copy. Run:
+
+            pr-inspector-ctl configuration-guide
+
+        It prints everything there is to configure: each file, every filter field and value,
+        the sort and grouping keys, every setting with its values and default, which command
+        changes each, and how to go from the placeholder pull requests to real ones from
+        GitHub. `--json` prints the same as JSON.
+
+        The same tool is an MCP server, `pr-inspector-ctl mcp`. An agent connected to it
+        should call the `configuration_guide` tool first.
+
         ## Files
 
         - `settings.json`: the general settings.
-          - `formatVersion`: always `1`. Required.
-          - `appearance`: `"system"`, `"light"` or `"dark"`.
-          - `updatesAutomatically`: `true` for a release build to check for, download and install
-            updates on its own. `false` to check only with Check for Updates.
-          - `experiments`: features being tried, by name, such as `{"someExperiment": true}`.
-            One left out is off.
-          - `pullRequestSource`: `"mock"` for the built-in placeholder pull requests, or
-            `"github"` to read real ones through the `gh` login on this Mac.
-          - `syncIntervalSeconds`: how often the list of pull requests is checked while the
-            source is GitHub, from 60 to 3600. Default 300.
-          - `watchedRepositories`: repositories, as `"owner/name"`, whose every open pull
-            request is fetched, besides the ones that involve you.
-          A key left out takes its default. A key the app does not know makes the file invalid.
-          `hidesBotEventsInActivity` and `defaultLayout` are no longer settings: a file that
-          still has either loads, and the key is ignored.
+        - `lists.json`: the lists in the main window's navigation list, in order, below Pull
+          Requests, with the sort and grouping of Pull Requests itself.
         - `shorthands.json`: short names drawn in place of repositories, people and
-          organizations, so lists are quicker to scan. `formatVersion` (`1`) and `shorthands`,
-          a list such as `{"kind": "repository", "for": "acme/web", "shorthand": "Web"}`,
-          `{"kind": "person", "for": "ada-park", "shorthand": "Ada"}` or
-          `{"kind": "organization", "for": "acme", "shorthand": "Acme"}`. Display only: titles,
-          comments, links and anything sent to GitHub are unchanged. Missing means none.
-          `pr-inspector-ctl shorthands set`, its MCP tools and Settings, Shorthands write
-          it.
-        - `lists.json`: the lists in the main window's navigation list, in its order, under
-          `lists`, below Pull Requests. Pull Requests is built in, always first and not among
-          them; only its sort and grouping can change, and its id on the command line is
-          `pull-requests`. Each list has `id` (lowercase letters, digits and hyphens), `name`,
-          `filter`, and optionally `showsAsTab` (kept from when the window had tabs; nothing
-          reads it now). `groupBy`, `starredOnTop` and `groupOrder` on a list, and
-          `everything`, are no longer read: a file that still has them loads, and they are
-          ignored. Until 2026-11-29 this file was `saved-filters.json`, with the lists under
-          `savedFilters`; the app moves such a file to `lists.json` once. A list's filter is `sets` of `conditions`: a pull request
-          matches when any set matches, and a set matches when all its conditions do. A
-          condition is `field` (`status`, `organization`, `repository`, `author`,
-          `reviewState`, `draft`), `operator` (`is` or `isNot`, default `is`) and `values`,
-          which are alternatives. For example:
-          `{"field": "author", "operator": "isNot", "values": ["dependabot[bot]"]}`.
-          `@me` as an author is you, and `waitingOnMe` as a review state, which the app shows
-          as "Review requested from me", is a review requested from you or one of your teams. A folder with no file uses the defaults, "Needs my review" and
-          "Mine". To check a filter before saving it, run
-          `pr-inspector-ctl lists evaluate --filter '<json>'`.
-          A list may also have:
-          - `description`: one line shown quietly in the list's header, after its count.
-          - `sortLevels`: how the list is sorted, such as
-            `[{"by": "status"}, {"by": "updated", "direction": "ascending"}]`. `by` is
-            `updated`, `created`, `size` (lines added plus removed) or `status` (most urgent
-            first: merge conflicts, check failed, changes requested, threads unresolved,
-            optional check failed, behind base, no reviewer, waiting on review, checks running,
-            ready, in merge queue, draft, merged, closed). `direction` is `descending`, the default, which puts the
-            newest, largest or most urgent on top, or `ascending`. Later levels break ties, and
-            after the last one the list is most recently updated first. With none, it is most
-            recently updated first.
-          - `grouping`: such as `{"by": "repository", "order": "count", "startsOpen": false}`.
-            `by` is `none`, `repository`, `author` or `status`. `order` is `name`, `count` (the
-            most pull requests first) or, for `status` only, `status`, which is its default;
-            `name` is the default otherwise. `startsOpen` is `true` by default.
-          `pullRequestsList`, at the top of the file, holds the `sortLevels` and `grouping` of
-          Pull Requests. A sort or grouping value the app does not have does not stop the file
-          being used: that sort level is left out, or the list is not grouped, or its groups
-          take the default order, and the problem is shown in Settings and by
-          `pr-inspector-ctl config validate`. `pr-inspector-ctl lists change` sets all of
-          these too.
+          organizations. Missing means none.
+        - `README.md`: this file. Not configuration.
 
-        A folder made by an earlier version may also hold `layouts/`, with layout files that
-        once drew the pull request page, and `stars.json`, which held stars and favorites. The
-        app no longer reads them, so they do nothing and are never reported as a problem. A
-        condition on `repositoryStarred` in a list is left out when the file is read,
-        and so is the status value `checking`, which is no longer a status.
-        Keep them or delete them as you like.
-
-        The JSON Schemas for each are in the app's repository, under `schemas/`.
+        The JSON Schemas for each are in the app's repository, under `schemas/`. A folder made
+        by an earlier version may also hold files the app no longer reads, such as
+        `stars.json` or `layouts/`. They do nothing, and you can delete them.
 
         Pull request data fetched from GitHub is never kept here. It is a cache in the `index`
         folder next to this one, and deleting that folder is always safe.
@@ -99,15 +60,51 @@ enum ConfigurationReadme {
         ## History
 
         This folder is a git repository. Every valid change is committed, whoever made it, with
-        a message that says what changed and who made it: "Settings window", "edited on disk",
-        or "ctl". To see and bring back versions:
+        a message that says what changed and who made it, such as "Settings window", "edited on
+        disk", "ctl" or "MCP". To see and bring back versions:
 
             pr-inspector-ctl config history
             pr-inspector-ctl config diff <version>
             pr-inspector-ctl config restore <version> [file]
 
         Restoring adds a new version, so nothing is lost. Settings, History does the same.
+
+        ## This file
+
+        The app wrote this file. When a later version of the app has a newer text, it replaces
+        this file at launch, or before `pr-inspector-ctl` makes a change, and records that as a
+        version. It does so only while the file is exactly a text the app wrote: once you edit
+        it, the app leaves it alone.
         """
+
+    /// SHA-256 digests of every text earlier versions of the app wrote as `README.md`, from the
+    /// first on 2026-11-25 to the one before this. A README that is exactly one of these was
+    /// written by the app and never edited, so the app may replace it with `text`.
+    static let earlierTextDigests: Set<String> = [
+        "9c0fb0475f9e9e1d98ac68587a6cae6dccc0f3c7cb335816f91aa12b5354b537",
+        "9cfa2d19ac296f0573172e15747f7b7b8745a2644739453b7547ba7952aa5647",
+        "32020d3ed0791849bf5ea0f9732b5ce35d02bf50925af59d9ed02ecc12a9c0d4",
+        "ff260f69c89eb427c5e4cb9dfcadd83e981c0201d2cd3ec64e96c4a9fdca4610",
+        "9b1b32d799837ff57de90ef48105379a8c8b74dde11ea3061bbcef2f21af1dbb",
+        "67323e785b2cdbcc52e5d25aa422c3894a38c66327adeb198d11dd9cbe113e82",
+        "cd07f0d8a8e9da42f24765b7efd3e4ac3209a26acb58c0390aa456c5d116e0c3",
+        "ed12c2bb3954c3db76e9c950d594dabea0ac354efe0cfefcf0492986d2ac705e",
+        "239e7cfecb1776ab1bed40338f3942c491f18f5b5076113bb1029aa62e564d05",
+        "fc00421a66283b571480c04293882f31cb3d8abbdfc293da0800d58d7338c635",
+        "e8f102f244efc5277ea9625ae399ea41dd690881c87a3b0d74dd8502c4e9b9af",
+        "7435101d2c214f7198fe31f12a9a7a5a76f06ce18e037a70a84f9ffe1dd061a6",
+        "c2e7dd1e628d8f817c5d0b5197ab35f1976747473683d6380c1521c95a0e49ab",
+        "af0542f2732738392f1dce4268e1d90caf680a7b0490bc302d5309cf9cc511f7",
+        "c883c46d229cda2d9fa7c0885d03a8dc13e3a711d5cbe8dfad76d231d699c689",
+        "26a5c7839f161775cea530ac0d663102eaa4458b68597ea1469edac821bbac7f",
+        "95e0588f64302d89e0aa699a1fb6b2f050e80baa71b40a9ac0bd2d66a1b36741",
+        "e198ed84aafbc1f522cf993a5ed49add088a5b84f9965d344742316b19db77eb",
+        "3264bfc81428464824204180e739de33d2fba79646dd9986d6c64bb0041244b5",
+    ]
+
+    static func digest(_ data: Data) -> String {
+        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
 
     /// `.gitignore`: files that are never configuration.
     static let gitignore = """

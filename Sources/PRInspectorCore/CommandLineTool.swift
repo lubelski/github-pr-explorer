@@ -17,6 +17,10 @@ public struct CommandLineTool: Sendable, Hashable {
     public static let serverArgument = "mcp"
     /// The command an agent runs first, to learn how everything is set up.
     public static let guideArgument = "configuration-guide"
+    /// The app's bundle identifier, as `scripts/bundle.sh` writes it, for the tool to tell
+    /// whether the app is running. It kept its name from before the rename, so installed copies
+    /// keep updating.
+    public static let appBundleIdentifier = "dev.lubelski.github-pr-explorer"
 
     /// The tool's file.
     public let url: URL

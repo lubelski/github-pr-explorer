@@ -10,7 +10,7 @@ import Foundation
 // This grew out of `ListFilter.Clause`, the "field is one of values" condition the filter menu
 // already produced. That condition is now `FilterCondition`, and `ListFilter.Clause` is a name
 // for it, so everything that needs a condition writes it the same way. The extension is the smallest that carries saved filters: an operator ("is" or
-// "is not") on each condition, an `organization` field, the review state "waiting on me", the
+// "is not") on each condition, an `organization` field, the review state "review requested from me", the
 // author "@me", and sets joined by "or".
 //
 // In a file a filter is JSON:
@@ -18,7 +18,9 @@ import Foundation
 //     {"sets": [{"conditions": [{"field": "status", "operator": "is", "values": ["mergeConflicts"]}]}]}
 //
 // The status values "blocked" and "waiting", from before each status named its reason, still
-// read: each is replaced by the statuses it was split into when a condition is decoded.
+// read: each is replaced by the statuses it was split into when a condition is decoded. The
+// status value "checking", retired on 2026-11-29, still reads too: it is left out, and a
+// condition it leaves with no values goes (`StatusSentence.Badge.retiredFilterValues`).
 //
 // `schemas/saved-filters.schema.json` describes it, and a test keeps the two in step.
 
@@ -121,8 +123,15 @@ public enum FilterOperator: String, Codable, Sendable, Hashable, CaseIterable, I
 public enum FilterValues {
     /// For `author`: the viewer, whoever is signed in.
     public static let me = "@me"
-    /// For `reviewState`: a review is asked of the viewer or one of the viewer's teams.
+    /// For `reviewState`: a review is asked of the viewer or one of the viewer's teams. The
+    /// stored value keeps its first name. A person reads `waitingOnMeTitle`.
     public static let waitingOnMe = "waitingOnMe"
+    /// What a person reads for `waitingOnMe`, in GitHub's words: after "Review state is" in the
+    /// filter editor, and on its quick-start button. It was "Waiting on me" until 2026-11-29,
+    /// when the owner asked what that meant.
+    public static let waitingOnMeTitle = "Review requested from me"
+    /// The same, for the middle of the filter's plain-words summary.
+    public static let waitingOnMeWords = "review requested from me"
 
     /// The values a field allows, or nil when it takes names from the index (organization,
     /// repository, author).
@@ -169,10 +178,11 @@ public struct FilterCondition: Codable, Sendable, Hashable {
     }
 
     /// Each former status value replaced by the statuses it was split into, keeping the order
-    /// and leaving out repeats.
+    /// and leaving out repeats and retired values.
     static func replacingFormerStatusValues(_ values: [String]) -> [String] {
         var seen = Set<String>()
         return values
+            .filter { !StatusSentence.Badge.retiredFilterValues.contains($0) }
             .flatMap { StatusSentence.Badge.formerFilterValues[$0]?.map(\.rawValue) ?? [$0] }
             .filter { seen.insert($0).inserted }
     }
@@ -267,7 +277,8 @@ public struct PullRequestFilter: Codable, Sendable, Hashable {
     private enum CodingKeys: String, CodingKey { case sets }
 
     /// Reads a filter, leaving out a condition on a retired field (`FilterField.retiredNames`),
-    /// so a saved filter written before still loads. A set left with no conditions by that is
+    /// or one whose values were all retired (`StatusSentence.Badge.retiredFilterValues`), so a
+    /// saved filter written before still loads. A set left with no conditions by that is
     /// left out too, as long as another set remains, so the condition no longer narrows the
     /// filter but never turns one of its sets into "every pull request". A filter whose only
     /// sets were emptied that way keeps every pull request.
@@ -294,19 +305,23 @@ public struct PullRequestFilter: Codable, Sendable, Hashable {
         }
     }
 
-    /// A condition as read: nil when its field is retired.
+    /// A condition as read: nil when its field is retired, or when every value it had is.
     private struct ReadCondition: Decodable {
         var condition: FilterCondition?
 
-        private enum CodingKeys: String, CodingKey { case field }
+        private enum CodingKeys: String, CodingKey { case field, values }
 
         init(from decoder: any Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
             if let field = try? container.decode(String.self, forKey: .field), FilterField.retiredNames.contains(field) {
                 condition = nil
-            } else {
-                condition = try FilterCondition(from: decoder)
+                return
             }
+            let read = try FilterCondition(from: decoder)
+            let written = (try? container.decode([String].self, forKey: .values)) ?? []
+            let allRetired = read.field == .status && !written.isEmpty
+                && written.allSatisfy(StatusSentence.Badge.retiredFilterValues.contains)
+            condition = allRetired ? nil : read
         }
     }
 
@@ -342,7 +357,7 @@ public struct PullRequestFilter: Codable, Sendable, Hashable {
     }
 
     /// The filter in plain words, such as "Merge conflicts or changes requested, in acme/api,
-    /// not by ci-bot. Or waiting on me and not a draft."
+    /// not by ci-bot. Or review requested from me and not a draft."
     public var summary: String { FilterSummary.text(for: self) }
 
     /// What is wrong with the filter, with where in it, or nil when it is fine.
@@ -472,7 +487,7 @@ public enum FilterSummary {
     }
 
     static func reviewWord(_ value: String) -> String {
-        if value == FilterValues.waitingOnMe { return "waiting on me" }
+        if value == FilterValues.waitingOnMe { return FilterValues.waitingOnMeWords }
         guard let state = ListFilter.ReviewState(rawValue: value) else { return value }
         return state.name.prefix(1).lowercased() + state.name.dropFirst()
     }

@@ -51,15 +51,43 @@ public enum PullRequestFileKind: String, Sendable, Hashable, CaseIterable, Ident
         let folders = components.dropLast().map { $0.lowercased() }
         let ext = lowerName.contains(".") ? String(lowerName.split(separator: ".").last ?? "") : ""
 
-        if folders.contains(where: Self.testFolders.contains) || Self.isTestName(name, lowerName: lowerName, ext: ext) {
-            self = .tests
-        } else if Self.docExtensions.contains(ext) {
-            self = .docs
-        } else if Self.codeExtensions.contains(ext) {
-            self = .application
-        } else {
-            self = .other
+        let isTest = folders.contains(where: Self.testFolders.contains) || Self.isTestName(name, lowerName: lowerName, ext: ext)
+        self = Self.precedence.first { kind in
+            switch kind {
+            case .tests: isTest
+            case .docs: Self.docExtensions.contains(ext)
+            case .application: Self.codeExtensions.contains(ext)
+            case .other: true
+            }
+        } ?? .other
+    }
+
+    /// The order the kinds are tried in. A file is the first kind that fits, so `init(path:)`
+    /// and `explanation` both read it.
+    static let precedence: [PullRequestFileKind] = [.tests, .docs, .application, .other]
+
+    /// Examples of each kind's extensions, for `explanation`. A test checks each is in its set.
+    static let docExample = "md"
+    static let codeExamples = ["swift", "ts"]
+
+    /// When a file is this kind, as `explanation` words it.
+    var rule: String {
+        switch self {
+        case .tests: "it is in a test folder or named as a test"
+        case .docs: "it is prose (.\(Self.docExample) and the like)"
+        case .application: "it is code (" + Self.codeExamples.map { "." + $0 }.joined(separator: ", ") + " and the like)"
+        case .other: "anything else"
         }
+    }
+
+    /// How a file's kind is decided, in one sentence, written from the rules above so it cannot
+    /// drift from them. Shown on hovering the counts of lines changed by kind.
+    public static var explanation: String {
+        let parts = precedence.map { kind in
+            kind == .other ? "\(kind.title) for \(kind.rule)" : "\(kind.title) if \(kind.rule)"
+        }
+        let list = parts.dropLast().joined(separator: ", ") + ", and " + parts.last!
+        return "Each file counts under the first kind that fits: \(list)."
     }
 
     /// `checkout.test.ts`, `session_test.go`, `test_session.py`, `SessionTests.swift`.

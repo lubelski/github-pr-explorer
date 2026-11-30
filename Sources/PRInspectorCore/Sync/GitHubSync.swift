@@ -5,7 +5,9 @@ import Foundation
 ///
 /// It fetches in tiers (see `GitHubQueries`): a light list pass on a timer, then computed
 /// fields in small batches and full detail, with per-file patches from REST, for pull requests
-/// that are new, have changed, or were asked for. A view never calls it to fetch: it may ask
+/// that are new, have changed, or were asked for. A pull request whose mergeability comes back
+/// unknown has its computed fields asked for again a few seconds later, a few times at most
+/// (`mergeabilityRecheckDelays`). A view never calls it to fetch: it may ask
 /// for a pull request sooner with `requestSooner`, and the sync decides when.
 ///
 /// It keeps to half of GitHub's hourly limits, reads the limit from every answer, waits when
@@ -44,6 +46,11 @@ public actor GitHubSync {
     static let requestedMaxAge: TimeInterval = 60
     static let viewerMaxAge: TimeInterval = 6 * 3600
     static let codeOwnersMaxAge: TimeInterval = 6 * 3600
+    /// When to ask GitHub again whether a pull request can merge, after an answer of "unknown",
+    /// counted from that answer. GitHub works mergeability out only once it is asked, so the
+    /// second answer usually has it. One entry per extra ask: three at most for a head commit,
+    /// then the pull request waits for the list pass like any other.
+    static let mergeabilityRecheckDelays: [TimeInterval] = [5, 20, 60]
     /// The share of each hourly limit the sync may spend.
     static let budgetShare = 0.5
     /// Stop when this share or less is left, whoever spent it, to leave room for other tools.
@@ -63,6 +70,8 @@ public actor GitHubSync {
     private var nextFullRunAt: Date?
     private var runCounts = GitHubRequestCounts()
     private var sequence = 0
+    /// Pull requests whose mergeability came back unknown, by id. See `mergeabilityRecheckDelays`.
+    private var mergeabilityRechecks: [String: MergeabilityRecheck] = [:]
     /// Points spent by this sync in each limit's current window, by resource.
     private var spent: [String: (resetAt: Date, points: Int)] = [:]
 
@@ -135,11 +144,54 @@ public actor GitHubSync {
                 var next = now().addingTimeInterval(interval)
                 if let until = snapshot.status.problem?.waitsUntil, until > next { next = until }
                 nextFullRunAt = next
-            } else if !requested.isEmpty, snapshot.status.problem?.waitsUntil.map({ $0 <= current }) ?? true {
+            } else if !requested.isEmpty || nextMergeabilityRecheck.map({ $0 <= current }) == true,
+                      snapshot.status.problem?.waitsUntil.map({ $0 <= current }) ?? true {
                 await run(.focused)
             }
             try? await Task.sleep(for: .milliseconds(500))
         }
+    }
+
+    // MARK: Asking again about mergeability
+
+    /// One pull request waiting to be asked again whether it can merge.
+    struct MergeabilityRecheck: Sendable, Hashable {
+        /// The head commit the unknown answer was for. A push starts the count again.
+        var headCommitID: String
+        /// How many times it has been asked again for this head commit.
+        var sent: Int
+        /// When to ask next, or nil when it has been asked and the answer is not back, or when
+        /// every ask for this head commit is spent.
+        var dueAt: Date?
+    }
+
+    /// When the next pull request is due to be asked again whether it can merge, or nil.
+    var nextMergeabilityRecheck: Date? { mergeabilityRechecks.values.compactMap(\.dueAt).min() }
+
+    /// Notes a computed answer: schedules the next ask while mergeability is unknown on an
+    /// open pull request, and forgets the pull request once it is known.
+    private func noteMergeability(of pr: PullRequest, fetchedAt: Date) {
+        guard pr.state == .open, pr.mergeState.mergeability == .unknown else {
+            mergeabilityRechecks[pr.id] = nil
+            return
+        }
+        var entry = mergeabilityRechecks[pr.id]
+        if entry?.headCommitID != pr.headCommitID { entry = MergeabilityRecheck(headCommitID: pr.headCommitID, sent: 0) }
+        let delays = Self.mergeabilityRecheckDelays
+        entry!.dueAt = entry!.sent < delays.count ? fetchedAt.addingTimeInterval(delays[entry!.sent]) : nil
+        mergeabilityRechecks[pr.id] = entry
+    }
+
+    /// The pull requests due to be asked again, each counted as asked.
+    private func takeDueMergeabilityRechecks(at current: Date, among ids: Set<String>) -> [String] {
+        let due = mergeabilityRechecks.filter { ids.contains($0.key) && ($0.value.dueAt.map { $0 <= current } ?? false) }
+            .sorted { ($0.value.dueAt!, $0.key) < ($1.value.dueAt!, $1.key) }
+            .map(\.key)
+        for id in due {
+            mergeabilityRechecks[id]?.sent += 1
+            mergeabilityRechecks[id]?.dueAt = nil
+        }
+        return due
     }
 
     /// Makes the next tick run the list pass, as Check Again does.
@@ -373,6 +425,7 @@ public actor GitHubSync {
         }
         snapshot.pullRequests = InMemoryPullRequestIndex(pullRequests: pullRequests, viewer: snapshot.viewer ?? GitHubIndexSnapshot.unknownViewer).allPullRequests
         snapshot.records = records
+        mergeabilityRechecks = mergeabilityRechecks.filter { records[$0.key] != nil }
         snapshot.status.lastListAt = fetchedAt
     }
 
@@ -389,7 +442,13 @@ public actor GitHubSync {
             if !fresh { asked.append(id) }
         }
         requested.removeAll()
-        if kind == .focused { return (asked, asked, asked) }
+        let recheck = takeDueMergeabilityRechecks(at: current, among: byID)
+        func ordered(_ ids: [String]) -> [String] {
+            var seen: Set<String> = []
+            return ids.filter { seen.insert($0).inserted }
+        }
+        // Asking again about mergeability needs only the computed fields.
+        if kind == .focused { return (ordered(asked + recheck), asked, asked) }
 
         var changed: [String] = []
         var stale: [String] = []
@@ -403,12 +462,8 @@ public actor GitHubSync {
                 stale.append(pr.id)
             }
         }
-        func ordered(_ ids: [String]) -> [String] {
-            var seen: Set<String> = []
-            return ids.filter { seen.insert($0).inserted }
-        }
         let detail = Array(ordered(asked + changed).prefix(Self.detailLimitPerRun))
-        return (ordered(detail + stale), detail, detail)
+        return (ordered(detail + recheck + stale), detail, detail)
     }
 
     private func fetchTiers(token: String, kind: RunKind) async throws(GitHubRequestError) {
@@ -457,6 +512,7 @@ public actor GitHubSync {
             guard let position = position(of: node.id) else { continue }
             GitHubMapping.apply(node, to: &snapshot.pullRequests[position], fetchedAt: fetchedAt)
             snapshot.records[node.id]?.computedFetchedAt = fetchedAt
+            noteMergeability(of: snapshot.pullRequests[position], fetchedAt: fetchedAt)
         }
     }
 

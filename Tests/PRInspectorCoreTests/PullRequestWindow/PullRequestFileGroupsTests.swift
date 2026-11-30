@@ -39,6 +39,23 @@ import Testing
         #expect(PullRequestFileKind(path: path) == kind)
     }
 
+    /// The sentence shown on hovering the counts is written from the rules, in their order.
+    @Test func theKindsAreExplainedFromTheRules() {
+        #expect(PullRequestFileKind.explanation == "Each file counts under the first kind that fits: "
+            + "Tests if it is in a test folder or named as a test, Docs if it is prose (.md and the like), "
+            + "App if it is code (.swift, .ts and the like), and Other for anything else.")
+        #expect(PullRequestFileKind.precedence == [.tests, .docs, .application, .other])
+        #expect(Set(PullRequestFileKind.precedence) == Set(PullRequestFileKind.allCases))
+        // Its examples are what the rules say they are.
+        #expect(PullRequestFileKind(path: "notes." + PullRequestFileKind.docExample) == .docs)
+        for code in PullRequestFileKind.codeExamples {
+            #expect(PullRequestFileKind(path: "app/session." + code) == .application)
+            #expect(PullRequestFileKind(path: "tests/session." + code) == .tests)
+        }
+        // Two sentences at most.
+        #expect(PullRequestFileKind.explanation.components(separatedBy: ". ").count <= 2)
+    }
+
     @Test func aNameEndingInTestOnlyCountsWithTheCase() {
         // "Contest" ends in "test" but is not a test.
         #expect(PullRequestFileKind(path: "Sources/Contest.swift") == .application)

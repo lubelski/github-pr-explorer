@@ -287,7 +287,7 @@ final class MCPServer {
                                     "operator": ["type": "string", "enum": FilterOperator.allCases.map(\.rawValue), "default": "is"],
                                     "values": [
                                         "type": "array", "minItems": 1, "items": ["type": "string"],
-                                        "description": "Alternatives. status: \(StatusSentence.Badge.allCases.map(\.rawValue).joined(separator: ", ")) (the former blocked and waiting still read, each meaning the two statuses it was split into). reviewState: \((FilterValues.fixed(for: .reviewState) ?? []).joined(separator: ", ")) (waitingOnMe: a review asked of the signed-in person or their team). draft: true or false. author: a login, or @me. repository: owner/name. organization: a name.",
+                                        "description": "Alternatives. status: \(StatusSentence.Badge.allCases.map(\.rawValue).joined(separator: ", ")) (the former blocked and waiting still read, each meaning the two statuses it was split into; the former checking is no longer a status and is left out). reviewState: \((FilterValues.fixed(for: .reviewState) ?? []).joined(separator: ", ")) (waitingOnMe: a review requested from the signed-in person or their team, which the app shows as \(FilterValues.waitingOnMeTitle)). draft: true or false. author: a login, or @me. repository: owner/name. organization: a name.",
                                     ] as [String: Any],
                                 ] as [String: Any],
                             ] as [String: Any],

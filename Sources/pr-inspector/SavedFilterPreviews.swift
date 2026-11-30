@@ -33,7 +33,7 @@ enum SavedFilterPreviews {
                                    FilterCondition(field: .draft, values: ["false"])]))
 
     /// The filter Figma row 11 draws: blocked or changes requested in api or web, not by a bot,
-    /// or waiting on me and not a draft.
+    /// or with a review requested from me and not a draft.
     static let figmaFilter = PullRequestFilter(sets: [
         FilterConditionSet([FilterCondition(field: .status, values: ["mergeConflicts", "checkFailed", "changesRequested"]),
                             FilterCondition(field: .repository, values: ["acme/api", "acme/web"]),

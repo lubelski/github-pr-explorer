@@ -191,10 +191,25 @@ import Testing
         #expect(Self.status(pr).text == "◐ Behind release/2026.11")
     }
 
-    @Test func mergeabilityUnknown() {
+    /// GitHub not having worked out mergeability yet is not a status: the pull request has the
+    /// status it would have otherwise, and a note says GitHub has not said yet.
+    @Test func mergeabilityUnknownShowsTheStatusItWouldOtherwiseHave() {
         var pr = Self.ready()
+        #expect(Self.status(pr).mergeabilityNote == nil)
         pr.mergeState.mergeability = .unknown
-        #expect(Self.status(pr).text == "◐ Checking for conflicts")
+        let status = Self.status(pr)
+        #expect(status.state == .readyToMerge)
+        #expect(status.badge == .ready)
+        #expect(status.mergeabilityNote == "GitHub has not said yet whether it can merge.")
+        #expect(status.reasons.contains("not yet known whether it can merge"))
+
+        // The next status in the precedence still wins over ready.
+        pr.mergeState.isBehindBase = true
+        #expect(Self.status(pr).badge == .behind)
+        pr.mergeState.isBehindBase = false
+        pr.reviewDecision = .changesRequested
+        #expect(Self.status(pr).badge == .changesRequested)
+        #expect(Self.status(pr).mergeabilityNote != nil)
     }
 
     @Test func reviewRequestedFromTheViewerDirectly() {

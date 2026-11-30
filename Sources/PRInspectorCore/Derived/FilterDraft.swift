@@ -249,7 +249,7 @@ public struct FilterValueNames: Sendable {
         case .status:
             return StatusSentence.Badge(rawValue: value)?.name ?? value
         case .reviewState:
-            if value == FilterValues.waitingOnMe { return "Waiting on me" }
+            if value == FilterValues.waitingOnMe { return FilterValues.waitingOnMeTitle }
             return ListFilter.ReviewState(rawValue: value)?.name ?? value
         case .draft:
             return value == "true" ? "Yes" : value == "false" ? "No" : value

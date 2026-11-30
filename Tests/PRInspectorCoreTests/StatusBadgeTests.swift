@@ -13,7 +13,7 @@ import Testing
             .mergeConflicts: .mergeConflicts, .requiredChecksFailed: .checkFailed,
             .changesRequested: .changesRequested, .checksRunning: .running, .checksQueued: .running,
             .optionalChecksFailed: .failing, .threadsUnresolved: .threads, .waitingOnReviewers: .waitingOnReview,
-            .needsReview: .needsReviewer, .behindBase: .behind, .mergeabilityUnknown: .checking, .readyToMerge: .ready,
+            .needsReview: .needsReviewer, .behindBase: .behind, .readyToMerge: .ready,
         ]
         #expect(Set(expected.keys) == Set(StatusSentence.State.allCases))
         for (state, badge) in expected {
@@ -34,7 +34,7 @@ import Testing
             .draft: "Draft", .merging: "In merge queue", .mergeConflicts: "Merge conflicts", .checkFailed: "Check failed",
             .changesRequested: "Changes requested", .running: "Checks running", .failing: "Optional check failed",
             .threads: "Threads unresolved", .waitingOnReview: "Waiting on review", .needsReviewer: "Needs a reviewer",
-            .behind: "Behind base", .checking: "Checking conflicts", .ready: "Ready to merge", .merged: "Merged", .closed: "Closed",
+            .behind: "Behind base", .ready: "Ready to merge", .merged: "Merged", .closed: "Closed",
         ]
         #expect(Set(names.keys) == Set(Badge.allCases))
         for badge in Badge.allCases {
@@ -194,7 +194,8 @@ import Testing
 
         pr = Fixture.ready()
         pr.mergeState.mergeability = .unknown
-        #expect(Fixture.status(pr).detail == "Waiting on GitHub")
+        // Not known yet whether it can merge: the detail is ready's own.
+        #expect(Fixture.status(pr).detail == Fixture.status(Fixture.ready()).detail)
 
         pr.state = .merged
         #expect(Fixture.status(pr).detail == "Merged")

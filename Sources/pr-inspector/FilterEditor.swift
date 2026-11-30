@@ -102,7 +102,7 @@ struct FilterStarter: View {
     let start: (FilterField, String?) -> Void
 
     private var suggestions: [(title: String, field: FilterField, value: String)] {
-        [("Waiting on me", .reviewState, FilterValues.waitingOnMe),
+        [(FilterValues.waitingOnMeTitle, .reviewState, FilterValues.waitingOnMe),
          ("By me", .author, FilterValues.me),
          (StatusSentence.Badge.mergeConflicts.name, .status, StatusSentence.Badge.mergeConflicts.rawValue),
          (StatusSentence.Badge.checkFailed.name, .status, StatusSentence.Badge.checkFailed.rawValue),

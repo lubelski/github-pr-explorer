@@ -48,15 +48,16 @@ enum ConfigurationReadme {
           `reviewState`, `draft`), `operator` (`is` or `isNot`, default `is`) and `values`,
           which are alternatives. For example:
           `{"field": "author", "operator": "isNot", "values": ["dependabot[bot]"]}`.
-          `@me` as an author is you, and `waitingOnMe` as a review state is a review asked of
-          you or your team. A folder with no file uses the defaults, "Needs my review" and
+          `@me` as an author is you, and `waitingOnMe` as a review state, which the app shows
+          as "Review requested from me", is a review requested from you or one of your teams. A folder with no file uses the defaults, "Needs my review" and
           "Mine". To check a filter before saving it, run
           `pr-inspector-ctl filters evaluate --filter '<json>'`.
 
         A folder made by an earlier version may also hold `layouts/`, with layout files that
         once drew the pull request page, and `stars.json`, which held stars and favorites. The
         app no longer reads them, so they do nothing and are never reported as a problem. A
-        condition on `repositoryStarred` in a saved filter is left out when the file is read.
+        condition on `repositoryStarred` in a saved filter is left out when the file is read,
+        and so is the status value `checking`, which is no longer a status.
         Keep them or delete them as you like.
 
         The JSON Schemas for each are in the app's repository, under `schemas/`.

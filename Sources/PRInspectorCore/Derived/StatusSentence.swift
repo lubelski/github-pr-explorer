@@ -22,8 +22,12 @@ import Foundation
 /// 10. **Waiting on reviewers** `◐`, counting pending requests, a team as one: "Waiting on 1 reviewer".
 ///     **Needs a review** `◐` when GitHub wants a review and none is requested.
 /// 11. **Behind the base branch** `◐`: "Behind main".
-/// 12. **Checking for conflicts** `◐`, while GitHub has not worked out mergeability.
-/// 13. **Ready to merge** `✓`.
+/// 12. **Ready to merge** `✓`.
+///
+/// While GitHub has not worked out whether the pull request can merge, it has the status it
+/// would have if that were not in question, and `mergeabilityNote` says GitHub has not said
+/// yet. That is not a status of its own: "Checking" went on 2026-11-29, when the owner asked
+/// what it was. The sync asks GitHub again soon after (`GitHubSync`).
 ///
 /// For any open pull request that is not a draft, when a review is requested from the viewer
 /// or one of the viewer's teams, the sentence ends with "Review requested from you."
@@ -50,7 +54,6 @@ public struct StatusSentence: Codable, Sendable, Hashable {
         case waitingOnReviewers
         case needsReview
         case behindBase
-        case mergeabilityUnknown
         case readyToMerge
     }
 
@@ -78,6 +81,13 @@ public struct StatusSentence: Codable, Sendable, Hashable {
     /// name in its tone: a draft with merge conflicts reads "Merge conflicts" in red beside
     /// "Draft". Nil otherwise.
     public var detailLeadBadge: Badge?
+    /// Says that GitHub has not yet worked out whether an open pull request can merge, for
+    /// the details pane and the badge's hover readout. Nil otherwise. The status itself does
+    /// not depend on it.
+    public var mergeabilityNote: String?
+
+    /// What `mergeabilityNote` says.
+    public static let mergeabilityUnknownNote = "GitHub has not said yet whether it can merge."
 
     /// The symbol and the sentence, as a list row shows them.
     public var text: String { "\(symbol.rawValue) \(sentence)" }
@@ -87,7 +97,7 @@ public struct StatusSentence: Codable, Sendable, Hashable {
 
     /// `detail` defaults to the sentence.
     public init(state: State, symbol: Symbol, sentence: String, reasons: [String], isReviewRequestedFromViewer: Bool,
-                detail: String? = nil, detailLeadBadge: Badge? = nil) {
+                detail: String? = nil, detailLeadBadge: Badge? = nil, mergeabilityNote: String? = nil) {
         self.state = state
         self.symbol = symbol
         self.sentence = sentence
@@ -95,6 +105,7 @@ public struct StatusSentence: Codable, Sendable, Hashable {
         self.isReviewRequestedFromViewer = isReviewRequestedFromViewer
         self.detail = detail ?? sentence
         self.detailLeadBadge = detailLeadBadge
+        self.mergeabilityNote = mergeabilityNote
     }
 
     /// Works out the status. `now` times running checks, so the result never reads the clock.
@@ -172,9 +183,6 @@ public struct StatusSentence: Codable, Sendable, Hashable {
         } else if pr.mergeState.isBehindBase {
             (state, symbol, headline) = (.behindBase, .halfCircle, "Behind \(pr.baseBranch)")
             particular = "\(pr.baseBranch) has moved on"
-        } else if pr.mergeState.mergeability == .unknown {
-            (state, symbol, headline) = (.mergeabilityUnknown, .halfCircle, "Checking for conflicts")
-            particular = "Waiting on GitHub"
         } else {
             (state, symbol, headline) = (.readyToMerge, .check, "Ready to merge")
             let review = pr.reviewDecision == .approved ? "Approved" : "No review required"
@@ -202,7 +210,8 @@ public struct StatusSentence: Codable, Sendable, Hashable {
         let asksViewer = !pr.isDraft && facts.isRequestedFromViewer
         let sentence = asksViewer ? headline + ". " + Facts.requestedFromViewerSentence : headline
         self.init(state: state, symbol: symbol, sentence: sentence, reasons: facts.reasons,
-                  isReviewRequestedFromViewer: asksViewer, detail: detail ?? "", detailLeadBadge: detailLeadBadge)
+                  isReviewRequestedFromViewer: asksViewer, detail: detail ?? "", detailLeadBadge: detailLeadBadge,
+                  mergeabilityNote: pr.mergeState.mergeability == .unknown ? Self.mergeabilityUnknownNote : nil)
     }
 
     /// Capitalizes the first phrase when it is one of the fixed ones, such as "merge conflicts".
@@ -218,10 +227,12 @@ public struct StatusSentence: Codable, Sendable, Hashable {
         static let changesRequestedReason = "changes requested"
         static let requestedFromViewerSentence = "Review requested from you."
         static let requestedFromViewerReason = "review requested from you"
+        /// Listed among the reasons, though it never decides the status.
+        static let mergeabilityUnknownReason = "not yet known whether it can merge"
         /// Phrases this type writes itself, which may start a detail with a capital letter.
         /// Anything else at the start is a check's name.
         static let fixedPhrases = [conflictsReason, changesRequestedReason, "in the merge queue", "waiting on",
-                                   "needs a review", "behind ", "checking for conflicts", "draft"]
+                                   "needs a review", "behind ", "draft"]
 
         let pr: PullRequest
         let now: Date
@@ -328,7 +339,7 @@ public struct StatusSentence: Codable, Sendable, Hashable {
             reasons.append(contentsOf: pr.reviewRequests.map { "waiting on \($0.reviewer.handle)" })
             if pendingReviewerCount == 0 && pr.reviewDecision == .reviewRequired { reasons.append("needs a review") }
             if pr.mergeState.isBehindBase { reasons.append("behind \(pr.baseBranch)") }
-            if pr.mergeState.mergeability == .unknown { reasons.append("checking for conflicts") }
+            if pr.mergeState.mergeability == .unknown { reasons.append(Self.mergeabilityUnknownReason) }
             if isRequestedFromViewer { reasons.append(Self.requestedFromViewerReason) }
             return reasons
         }
@@ -365,7 +376,6 @@ extension StatusSentence {
         case waitingOnReview
         case needsReviewer
         case behind
-        case checking
         case ready
         case merged
         case closed
@@ -403,7 +413,6 @@ extension StatusSentence {
             case .waitingOnReviewers: .waitingOnReview
             case .needsReview: .needsReviewer
             case .behindBase: .behind
-            case .mergeabilityUnknown: .checking
             case .readyToMerge: .ready
             }
         }
@@ -422,7 +431,6 @@ extension StatusSentence {
             case .waitingOnReview: "Waiting on review"
             case .needsReviewer: "Needs a reviewer"
             case .behind: "Behind base"
-            case .checking: "Checking conflicts"
             case .ready: "Ready to merge"
             case .merged: "Merged"
             case .closed: "Closed"
@@ -443,7 +451,6 @@ extension StatusSentence {
             case .waitingOnReview: "A reviewer was asked and has not answered"
             case .needsReviewer: "A review is needed and nobody has been asked"
             case .behind: "The base branch has moved on"
-            case .checking: "GitHub has not said yet whether it can merge"
             case .ready: "Nothing stands in the way"
             case .merged: "Merged"
             case .closed: "Closed without merging"
@@ -455,7 +462,7 @@ extension StatusSentence {
             case .ready: .positive
             case .mergeConflicts, .checkFailed, .changesRequested: .negative
             case .running, .merging: .progress
-            case .failing, .threads, .waitingOnReview, .needsReviewer, .behind, .checking: .attention
+            case .failing, .threads, .waitingOnReview, .needsReviewer, .behind: .attention
             case .draft, .closed: .neutral
             case .merged: .done
             }
@@ -471,6 +478,14 @@ extension StatusSentence {
             "blocked": [.mergeConflicts, .checkFailed],
             "waiting": [.waitingOnReview, .needsReviewer],
         ]
+
+        /// Status values the filter language no longer has, with nothing they became. `checking`
+        /// stood for GitHub not having worked out yet whether a pull request can merge, which
+        /// stopped being a status on 2026-11-29. Reading a filter leaves the value out, and a
+        /// condition left with no values goes, as a condition on a retired field does
+        /// (`PullRequestFilter.init(from:)`). Nothing is "checking" any more, so "is not checking"
+        /// loses nothing, and "is checking" stops narrowing its set.
+        public static let retiredFilterValues: Set<String> = ["checking"]
     }
 }
 

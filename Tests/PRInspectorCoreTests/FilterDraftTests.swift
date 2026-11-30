@@ -123,7 +123,7 @@ import Testing
     @Test func valuesAreNamedInWords() {
         let names = FilterValueNames(pullRequests: world.pullRequests)
         #expect(names.title("changesRequested", field: .status) == StatusSentence.Badge.changesRequested.name)
-        #expect(names.title(FilterValues.waitingOnMe, field: .reviewState) == "Waiting on me")
+        #expect(names.title(FilterValues.waitingOnMe, field: .reviewState) == "Review requested from me")
         #expect(names.title("false", field: .draft) == "No")
         #expect(names.title(MockCast.adaPark.login, field: .author) == MockCast.adaPark.displayName)
         #expect(names.title("someone-unknown", field: .author) == "someone-unknown")

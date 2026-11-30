@@ -145,10 +145,10 @@ import Testing
                                 condition(.author, .isNot, "dependabot")]),
             FilterConditionSet([condition(.reviewState, .is, FilterValues.waitingOnMe), condition(.draft, .is, "false")]),
         ])
-        #expect(filter.summary == "Merge conflicts, check failed or changes requested, in acme/api or acme/web, not by dependabot. Or waiting on me and not a draft.")
+        #expect(filter.summary == "Merge conflicts, check failed or changes requested, in acme/api or acme/web, not by dependabot. Or review requested from me and not a draft.")
         #expect(PullRequestFilter.everything.summary == "Every open pull request.")
         #expect(SavedFilter.mine.summary == "By me.")
-        #expect(SavedFilter.needsMyReview.summary == "Waiting on me.")
+        #expect(SavedFilter.needsMyReview.summary == "Review requested from me.")
         #expect(PullRequestFilter([condition(.draft, .isNot, "false")]).summary == "A draft.")
         #expect(PullRequestFilter([condition(.organization, .is, "acme"), condition(.reviewState, .isNot, "approved", "noDecision")]).summary
                 == "In acme and not approved or no review decision.")
@@ -182,6 +182,43 @@ import Testing
         // Not a second way to write a condition: the former values are not offered or written.
         #expect(!(FilterValues.fixed(for: .status) ?? []).contains("blocked"))
         #expect(!(String(decoding: try blocked.encoded(), as: UTF8.self)).contains("blocked"))
+    }
+
+    /// "checking" stood for GitHub not having worked out yet whether a pull request can merge,
+    /// and stopped being a status on 2026-11-29. A filter that names it still reads: the value
+    /// is left out, and a condition it leaves with no values goes, as a retired field's does.
+    @Test func theRetiredCheckingStatusIsLeftOutWhenRead() throws {
+        func read(_ conditions: String) throws -> PullRequestFilter {
+            try PullRequestFilter.decode(Data(#"{"sets": [\#(conditions)]}"#.utf8))
+        }
+        let checking = #"{"field": "status", "values": ["checking"]}"#
+        let draft = #"{"field": "draft", "values": ["false"]}"#
+        // Beside another value, it is left out.
+        #expect(try read(#"{"conditions": [{"field": "status", "values": ["checking", "ready"]}]}"#)
+                == PullRequestFilter([condition(.status, .is, "ready")]))
+        // Beside another condition, it no longer narrows.
+        #expect(try read(#"{"conditions": [\#(checking), \#(draft)]}"#) == PullRequestFilter([condition(.draft, .is, "false")]))
+        // "Is not checking" loses nothing: nothing is checking any more.
+        #expect(try read(#"{"conditions": [{"field": "status", "operator": "isNot", "values": ["checking"]}, \#(draft)]}"#)
+                == PullRequestFilter([condition(.draft, .is, "false")]))
+        // A set of its own goes, so it does not turn the filter into every pull request.
+        #expect(try read(#"{"conditions": [\#(draft)]}, {"conditions": [\#(checking)]}"#) == PullRequestFilter([condition(.draft, .is, "false")]))
+        // Alone, it keeps every open pull request.
+        #expect(try read(#"{"conditions": [\#(checking)]}"#) == .everything)
+        // It is not offered, and a filter that wrote it never writes it again.
+        #expect(!(FilterValues.fixed(for: .status) ?? []).contains("checking"))
+        // An empty list of values is still a problem: only a retired value is let go.
+        #expect(throws: (any Error).self) { try read(#"{"conditions": [{"field": "status", "values": []}]}"#) }
+    }
+
+    /// "Waiting on me" reads as GitHub puts it, a review requested from me. The stored value
+    /// keeps its name, so saved lists keep working.
+    @Test func reviewRequestedFromMeIsTheWordingAndWaitingOnMeTheValue() throws {
+        #expect(FilterValues.waitingOnMe == "waitingOnMe")
+        #expect(FilterValues.waitingOnMeTitle == "Review requested from me")
+        let filter = try PullRequestFilter.decode(Data(#"{"sets": [{"conditions": [{"field": "reviewState", "values": ["waitingOnMe"]}]}]}"#.utf8))
+        #expect(filter.summary == "Review requested from me.")
+        #expect(String(decoding: try filter.encoded(), as: UTF8.self).contains("waitingOnMe"))
     }
 
     @Test(arguments: [

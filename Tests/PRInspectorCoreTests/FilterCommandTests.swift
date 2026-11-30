@@ -20,7 +20,7 @@ let blockedInAPIFilter = #"{"sets": [{"conditions": [{"field": "status", "values
         #expect(result.exitCode == 0, "\(result.errorOutput)")
         #expect(result.output == """
             everything\t218\tEverything\tEvery open pull request.
-            needs-my-review\t53\tNeeds my review\tWaiting on me.
+            needs-my-review\t53\tNeeds my review\tReview requested from me.
             mine\t12\tMine\tBy me.
 
             """)

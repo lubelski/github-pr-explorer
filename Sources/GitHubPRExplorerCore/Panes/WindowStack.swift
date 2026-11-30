@@ -3,7 +3,7 @@ import Foundation
 // The main window as a chain of selections, with no window: what each pane is (`WindowPane`),
 // the chain (`WindowNavigation`), and the favorites' order (`Favorites`).
 //
-// The base is a navigation list: favorites on top, then the built-in collections. Selecting a
+// The base is a navigation list: the built-in collections, then the favorites below them. Selecting a
 // row shows its list, selecting a row of that list shows the next thing, and so on. Releasing a
 // selection closes what it showed and everything after it.
 
@@ -21,16 +21,11 @@ public enum WindowPane: Sendable, Hashable {
     case author(login: String)
     /// A pull request, selected in a list: its details.
     case pullRequest(id: String)
-    /// Settings: the list of its sections, in the order of `SettingsSection`. Opened by
-    /// the navigation list's Settings row.
-    case settings
-    /// One section of Settings, the pane over that list. The id is the section's name, such as
-    /// `general` or `history`; the app knows which names there are.
-    case settingsSection(id: String)
 
     /// Reads a path entry, such as `filter:needs-my-review`. Nil for anything else, among them
-    /// the overviews the window before this one had (`overview:list`, `group:…`), so a chain
-    /// remembered with one ends just before it.
+    /// the overviews the window before this one had (`overview:list`, `group:…`) and Settings'
+    /// panes from when Settings was part of the window (`settings:sections`,
+    /// `settingsSection:…`), so a chain remembered with one ends just before it.
     public init?(entry: String) {
         guard let colon = entry.firstIndex(of: ":") else { return nil }
         let kind = entry[..<colon], value = String(entry[entry.index(after: colon)...])
@@ -43,10 +38,6 @@ public enum WindowPane: Sendable, Hashable {
         case "repository": self = .repository(fullName: value)
         case "author": self = .author(login: value)
         case "pullRequest": self = .pullRequest(id: value)
-        case "settings":
-            guard value == "sections" else { return nil }
-            self = .settings
-        case "settingsSection": self = .settingsSection(id: value)
         default: return nil
         }
     }
@@ -59,8 +50,6 @@ public enum WindowPane: Sendable, Hashable {
         case .repository(let fullName): "repository:\(fullName)"
         case .author(let login): "author:\(login)"
         case .pullRequest(let id): "pullRequest:\(id)"
-        case .settings: "settings:sections"
-        case .settingsSection(let id): "settingsSection:\(id)"
         }
     }
 
@@ -70,7 +59,7 @@ public enum WindowPane: Sendable, Hashable {
     }
 }
 
-/// The built-in lists of things, below the favorites in the navigation list.
+/// The built-in lists of things, at the top of the navigation list.
 public enum WindowCollection: String, Sendable, Hashable, CaseIterable {
     case savedFilters
     case repositories
@@ -92,22 +81,27 @@ public enum NavigationRow: Sendable, Hashable, Identifiable {
     /// Every open pull request: the built-in Everything filter.
     case allPullRequests
     case collection(WindowCollection)
-    /// Settings, as a list of its sections. Selecting it opens that list as a pane, as any
-    /// other row does; Command-comma selects it too.
-    case settings
 
     public var id: String {
         switch self {
         case .favorite(let star): "favorite:\(star.id)"
         case .allPullRequests: "allPullRequests"
         case .collection(let collection): "collection:\(collection.rawValue)"
-        case .settings: "settings"
         }
     }
 
-    /// The collections, in the order the list shows them. There is no Home row and no footer.
+    /// Every row of the navigation list, in the order it shows them and the arrow keys move
+    /// through them: the fixed rows first, then the favorites. With nothing starred there are
+    /// only the fixed rows, and no Favorites heading.
+    public static func rows(favorites: [Star]) -> [NavigationRow] {
+        collections + favorites.map(NavigationRow.favorite)
+    }
+
+    /// The fixed rows, in the order the list shows them. There is no Home row and no footer.
+    /// Settings is not among them: it opens over the window, from the title bar's menu and
+    /// Command-comma.
     public static let collections: [NavigationRow] = [
-        .allPullRequests, .collection(.savedFilters), .collection(.repositories), .collection(.people), .settings,
+        .allPullRequests, .collection(.savedFilters), .collection(.repositories), .collection(.people),
     ]
 
     /// The pane selecting the row opens.
@@ -120,7 +114,6 @@ public enum NavigationRow: Sendable, Hashable, Identifiable {
             }
         case .allPullRequests: .savedFilter(id: SavedFilter.everythingID)
         case .collection(let collection): .collection(collection)
-        case .settings: .settings
         }
     }
 
@@ -217,6 +210,18 @@ public struct WindowNavigation: Sendable, Hashable, Codable {
         self = value
     }
 
+    /// What the window opens on from what it remembered. A chain the window no longer has
+    /// any of, such as Settings, which was once panes of the window and now opens over it,
+    /// opens on All Pull Requests, as a first launch does, instead of on an empty window. Nil
+    /// when nothing was remembered, or it cannot be read.
+    public static func remembered(_ storedValue: String?) -> WindowNavigation? {
+        guard let stored = storedValue.flatMap(WindowNavigation.init(storedValue:)) else { return nil }
+        if let first = stored.entries.first, WindowPane(entry: first) == nil {
+            return WindowNavigation(entries: [WindowPane.savedFilter(id: SavedFilter.everythingID).entry])
+        }
+        return stored
+    }
+
     // MARK: Moving through a list
 
     /// The row `offset` places from `current`, for the arrow keys. It stops at either end. With
@@ -230,7 +235,7 @@ public struct WindowNavigation: Sendable, Hashable, Codable {
     }
 }
 
-/// The favorites at the top of the navigation list: what is starred, in the order of
+/// The favorites below the fixed rows of the navigation list: what is starred, in the order of
 /// `stars.json`. A star on a saved filter that no longer exists is kept in the file but not
 /// shown.
 public enum Favorites {

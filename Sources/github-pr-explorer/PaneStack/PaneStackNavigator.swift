@@ -29,8 +29,15 @@ final class PaneStackNavigator {
     init(model: AppModel, windowState: UserDefaults? = nil) {
         self.model = model
         self.windowState = windowState
-        navigation = windowState?.string(forKey: Self.windowStateKey).flatMap(WindowNavigation.init(storedValue:)) ?? WindowNavigation()
+        let stored = windowState?.string(forKey: Self.windowStateKey)
+        let opened = WindowNavigation.remembered(stored) ?? WindowNavigation()
+        navigation = opened
         showsNavigationList = (windowState?.object(forKey: Self.showsNavigationListKey) as? Bool) ?? true
+        // A chain read differently from how it was kept, such as Settings from when it was
+        // panes of the window, is kept as it now opens.
+        if stored != nil, let windowState, opened.storedValue != stored {
+            windowState.set(opened.storedValue, forKey: Self.windowStateKey)
+        }
     }
 
     // MARK: Carrying over what the windows before remembered
@@ -91,34 +98,9 @@ final class PaneStackNavigator {
     // MARK: Selecting
 
     /// A click on a row of the navigation list: it selects the row, or releases it when it is
-    /// the selected one. Settings is a row like the others: its pane is its list of sections.
+    /// the selected one.
     func click(_ row: NavigationRow) {
         toggle(row.pane, at: 0)
-    }
-
-    // MARK: Settings
-
-    /// Command-comma, Settings… in the app menu and under the cog, and the places that open
-    /// Settings on a section (Manage Saved Filters…): selects Settings in the navigation list,
-    /// and the section when one is given. With no section, a section already open stays open,
-    /// so Command-comma never closes what is shown; with Settings not yet selected, its list
-    /// opens with nothing chosen. Never a release.
-    func openSettings(_ section: SettingsSection? = nil) {
-        var next = navigation
-        if next.selection(at: 0) != WindowPane.settings.entry {
-            next.select(.settings, at: 0)
-        }
-        if let section {
-            let pane = WindowPane.settingsSection(id: section.rawValue)
-            if next.selection(at: 1) != pane.entry { next.select(pane, at: 1) }
-        }
-        if next != navigation { commit(next) }
-    }
-
-    /// The section a Settings section pane shows, or nil for a name the app does not have.
-    static func settingsSection(_ pane: WindowPane?) -> SettingsSection? {
-        guard case .settingsSection(let id)? = pane else { return nil }
-        return SettingsSection(rawValue: id)
     }
 
     /// Selects a row of the pane at a depth, opening its pane over it in place of a sibling's.
@@ -186,10 +168,6 @@ final class PaneStackNavigator {
         let checked = current.validated { pane, depth in
             switch pane {
             case .savedFilter(let id): return ids.contains(id)
-            // Settings is selected in the navigation list only, and a section only over it.
-            case .settings: return depth == 1
-            case .settingsSection:
-                return current.pane(at: depth - 1) == .settings && Self.settingsSection(pane) != nil
             default: return true
             }
         }

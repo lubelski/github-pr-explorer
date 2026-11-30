@@ -6,15 +6,15 @@ import SwiftUI
 // 2026-11-29 in place of the window of stacked panes; see `planning/experiments/listAndDetailsWindow.md`.
 //
 // It draws the navigation list (`NavigationPane`), the lists of saved filters, repositories and
-// people (`CollectionPane`), Settings' panes (`SettingsListPane`, `SettingsSectionPane`), the
-// Filter popover, the title bar and its status. It moves through a chain of selections,
-// `PaneStackNavigator`, so Settings… and Command-comma, the favorites, and what was open are
-// remembered.
+// people (`CollectionPane`), the Filter popover, the title bar and its status. It moves through
+// a chain of selections, `PaneStackNavigator`, so the favorites and what was open are
+// remembered. Settings opens over it as a sheet (`SettingsSheet`).
 
 /// The window: navigation list, list, details.
 struct ListAndDetailsWindowView: View {
     @Bindable var model: AppModel
     @Bindable var navigator: PaneStackNavigator
+    @Bindable var settingsPresenter: SettingsPresenter
     var updater: AppUpdater
     let settings: SettingsPaneContext
 
@@ -55,7 +55,10 @@ struct ListAndDetailsWindowView: View {
         .onGeometryChange(for: CGFloat.self, of: \.size.width) { windowWidth = $0 }
         .standardTitleBar(leading: AnyView(NavigationListButton(navigator: navigator))) {
             TitleBarStatus(model: model, updater: updater, compact: windowWidth < Self.compactTitleBarWidth,
-                           openSettings: { [navigator] in navigator.openSettings() })
+                           openSettings: { [settingsPresenter] in settingsPresenter.open() })
+        }
+        .sheet(isPresented: $settingsPresenter.isPresented) {
+            SettingsSheet(presenter: settingsPresenter, settings: settings)
         }
         .environment(\.openSettingsSection, openSettingsSection)
         .environment(\.shorthands, model.shorthands)
@@ -66,7 +69,7 @@ struct ListAndDetailsWindowView: View {
     }
 
     private var openSettingsSection: OpenSettingsSectionAction {
-        OpenSettingsSectionAction { [navigator] section in navigator.openSettings(section) }
+        OpenSettingsSectionAction { [settingsPresenter] section in settingsPresenter.open(section) }
     }
 
     // MARK: The middle column
@@ -79,8 +82,6 @@ struct ListAndDetailsWindowView: View {
         case .collection(let collection, let depth):
             CollectionPane(model: model, navigator: navigator, collection: collection, depth: depth,
                            focusedDepth: $focusedDepth)
-        case .settings(let depth):
-            SettingsListPane(navigator: navigator, depth: depth, focusedDepth: $focusedDepth)
         case .list(let pane, let depth, let from):
             ListAndDetailsList(model: model, navigator: navigator, pane: pane, depth: depth, from: from,
                                focusedDepth: $focusedDepth)
@@ -94,12 +95,6 @@ struct ListAndDetailsWindowView: View {
         switch shown.details {
         case .nothing(let text):
             QuietEmptyState(text: text)
-        case .settingsSection(let pane):
-            if let section = PaneStackNavigator.settingsSection(pane) {
-                SettingsSectionPane(section: section, settings: settings)
-            } else {
-                QuietEmptyState(text: "This section is not in Settings.")
-            }
         case .pullRequest(let id):
             if let pullRequest = model.index.pullRequest(id: id) {
                 ListAndDetailsPane(model: model, pullRequest: pullRequest)
@@ -117,14 +112,12 @@ struct ListAndDetailsShown {
     enum Middle {
         case nothing
         case collection(WindowCollection, depth: Int)
-        case settings(depth: Int)
         /// A list of pull requests at a depth, and the collection it was chosen from, if any.
         case list(WindowPane, depth: Int, from: WindowCollection?)
     }
 
     enum Details {
         case nothing(String)
-        case settingsSection(WindowPane)
         case pullRequest(PullRequest.ID)
     }
 
@@ -154,13 +147,6 @@ struct ListAndDetailsShown {
             } else {
                 middle = .collection(collection, depth: 1)
                 details = .nothing("Choose one to see its pull requests.")
-            }
-        case .settings?:
-            middle = .settings(depth: 1)
-            if let section = navigation.pane(at: 2), case .settingsSection = section {
-                details = .settingsSection(section)
-            } else {
-                details = .nothing("Choose a section of Settings.")
             }
         default:
             middle = .nothing

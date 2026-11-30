@@ -100,13 +100,13 @@ public struct ListAndDetailsTimeInStatus: Sendable, Hashable {
             consider(lastEvent([.readyForReview]), "since it was marked ready for review")
             if let latest { return .init(since: clamp(latest.0), basis: latest.1) }
             return opened
-        case .mergeConflicts, .behind, .checking:
+        case .mergeConflicts, .behind:
             return lastPush()
         }
     }
 }
 
-/// A length of time as the list's badge writes it: "under 1 min", "12 min", "5 h", "3 d", "2 w".
+/// A length of time as the badge's hover readout and the details pane write it: "under 1 min", "12 min", "5 h", "3 d", "2 w".
 public enum ListAndDetailsDuration {
     public static func text(_ seconds: TimeInterval) -> String {
         let minutes = Int(seconds / 60)
@@ -122,33 +122,18 @@ public enum ListAndDetailsDuration {
 
 // MARK: - The badge
 
-/// The status badge on a row: a short name for the status, then the time in it, such as
-/// "Ready · 5 h" or "Checks failed · 40 min". The short names fit the row's narrow badge; the
-/// full name is `StatusSentence.Badge.name`, which the badge's hover readout shows.
+/// The status badge on a row: the status only, such as "Ready" or "Conflicts". The time in
+/// the status is in the badge's hover readout and the details pane, not on the badge: the owner
+/// found it did not work there (2026-11-29). Most names are the status's full name
+/// (`StatusSentence.Badge.name`). Three are shorter, where the short one reads as well alone.
 public enum ListAndDetailsBadge {
     public static func shortName(_ badge: StatusSentence.Badge) -> String {
         switch badge {
-        case .draft: "Draft"
-        case .merging: "Queued"
         case .mergeConflicts: "Conflicts"
-        case .checkFailed: "Checks failed"
-        case .changesRequested: "Changes"
-        case .running: "Checks"
-        case .failing: "Check failed"
-        case .threads: "Threads"
-        case .waitingOnReview: "Waiting"
         case .needsReviewer: "No reviewer"
-        case .behind: "Behind"
-        case .checking: "Checking"
         case .ready: "Ready"
-        case .merged: "Merged"
-        case .closed: "Closed"
+        default: badge.name
         }
-    }
-
-    /// "Ready · 5 h".
-    public static func text(_ badge: StatusSentence.Badge, seconds: TimeInterval) -> String {
-        "\(shortName(badge)) · \(ListAndDetailsDuration.text(seconds))"
     }
 }
 
@@ -210,17 +195,19 @@ public struct ListAndDetailsPillSegment: Sendable, Hashable, Identifiable {
 // MARK: - A row of the list
 
 /// Everything one row of the list shows, always three lines: the title with its badge, who and
-/// where, and the pill.
+/// where, and the lines changed by kind of file.
 public struct ListAndDetailsRow: Sendable, Hashable, Identifiable {
     public var id: PullRequest.ID
     /// Line one: the title, which the row cuts at one line.
     public var title: String
     public var badge: StatusSentence.Badge
-    /// "Ready · 5 h".
+    /// "Ready".
     public var badgeText: String
-    /// "5 h".
+    /// "5 h", for the badge's hover readout.
     public var timeText: String
     public var timeInStatus: ListAndDetailsTimeInStatus
+    /// That GitHub has not said yet whether it can merge, for the badge's hover readout.
+    public var mergeabilityNote: String?
     /// Line two: "acme/api #4790 · Lee Chen".
     public var whoAndWhere: String
     /// Line three. Empty when no lines changed, and the row says so in its place.
@@ -236,7 +223,8 @@ public struct ListAndDetailsRow: Sendable, Hashable, Identifiable {
         title = pr.title
         badge = status.badge
         timeInStatus = time
-        badgeText = ListAndDetailsBadge.text(status.badge, seconds: time.seconds(now: now))
+        badgeText = ListAndDetailsBadge.shortName(status.badge)
+        mergeabilityNote = status.mergeabilityNote
         timeText = ListAndDetailsDuration.text(time.seconds(now: now))
         whoAndWhere = "\(repositoryName ?? pr.repository.fullName) #\(pr.number) \u{00B7} \(ListAndDetailsRow.author(pr, name: authorName))"
         segments = ListAndDetailsPillSegment.segments(pr.files)
@@ -361,6 +349,8 @@ public struct ListAndDetailsStatusCard: Sendable, Hashable {
     /// "Approved by Ada Park", "Changes requested", "Waiting on 2", "Nobody yet".
     public var review: String
     public var reviewTone: Tone
+    /// That GitHub has not said yet whether it can merge, or nil.
+    public var mergeabilityNote: String?
 
     public enum Tone: String, Sendable, Hashable {
         case positive, negative, progress, neutral
@@ -368,6 +358,7 @@ public struct ListAndDetailsStatusCard: Sendable, Hashable {
 
     public init(pullRequest pr: PullRequest, status: StatusSentence, now: Date) {
         name = status.badge.name
+        mergeabilityNote = status.mergeabilityNote
         time = ListAndDetailsDuration.text(ListAndDetailsTimeInStatus.of(pr, status: status, now: now).seconds(now: now))
 
         let failed = pr.checks.count { $0.state == .failed }

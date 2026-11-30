@@ -51,11 +51,20 @@ import Testing
         #expect(ListAndDetailsDuration.text(seconds) == text)
     }
 
+    /// The badge names the status only, with no time in it.
     @Test func badgeText() {
-        #expect(ListAndDetailsBadge.text(.ready, seconds: 5 * 3600) == "Ready \u{00B7} 5 h")
-        #expect(ListAndDetailsBadge.text(.checkFailed, seconds: 40 * 60) == "Checks failed \u{00B7} 40 min")
-        // Every status has a short name.
-        for badge in StatusSentence.Badge.allCases { #expect(!ListAndDetailsBadge.shortName(badge).isEmpty) }
+        let expected: [StatusSentence.Badge: String] = [
+            .draft: "Draft", .merging: "In merge queue", .mergeConflicts: "Conflicts", .checkFailed: "Check failed",
+            .changesRequested: "Changes requested", .running: "Checks running", .failing: "Optional check failed",
+            .threads: "Threads unresolved", .waitingOnReview: "Waiting on review", .needsReviewer: "No reviewer",
+            .behind: "Behind base", .ready: "Ready", .merged: "Merged", .closed: "Closed",
+        ]
+        #expect(Set(expected.keys) == Set(StatusSentence.Badge.allCases))
+        for badge in StatusSentence.Badge.allCases {
+            #expect(ListAndDetailsBadge.shortName(badge) == expected[badge], "\(badge)")
+        }
+        // No two statuses share a badge.
+        #expect(Set(expected.values).count == expected.count)
     }
 
     // MARK: Time in status
@@ -145,8 +154,10 @@ import Testing
         pr.reviews = [Review(id: "r1", reviewer: sam, state: .approved, submittedAt: ago(minutes: 300))]
         let row = ListAndDetailsRow(pullRequest: pr, status: status(.readyToMerge), now: now, repositoryName: "Web")
         #expect(row.title == pr.title)
-        #expect(row.badgeText == "Ready \u{00B7} 5 h")
+        #expect(row.badgeText == "Ready")
+        // The time is still worked out, for the badge's hover readout.
         #expect(row.timeText == "5 h")
+        #expect(row.mergeabilityNote == nil)
         #expect(row.whoAndWhere == "Web #9112 \u{00B7} Ada Park")
         #expect(row.segments.map(\.kind) == [.application, .tests])
     }

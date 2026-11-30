@@ -211,7 +211,7 @@ struct ListAndDetailsHeaderButtons: View {
 // MARK: - A row
 
 /// One row: always three lines. The title cut at one line with the status badge at its right,
-/// who and where, and the pill of lines changed by kind of file.
+/// who and where, and the lines changed by kind of file, drawn quietly as a footnote.
 struct ListAndDetailsRowView: View {
     let row: ListAndDetailsRow
 
@@ -234,7 +234,7 @@ struct ListAndDetailsRowView: View {
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .truncationMode(.middle)
-            ListAndDetailsPill(segments: row.segments)
+            ListAndDetailsLineCounts(segments: row.segments)
         }
         .padding(.horizontal, 6)
         .frame(maxWidth: .infinity, minHeight: Self.height, maxHeight: Self.height, alignment: .leading)
@@ -243,8 +243,8 @@ struct ListAndDetailsRowView: View {
     }
 }
 
-/// The badge: a short status name and the time in it, in the status's tone. Resting the pointer
-/// on it shows the status and how long, and what the time is counted from, in a hover readout
+/// The badge: the status's name, in the status's tone. Resting the pointer on it shows the
+/// status and how long it has had it, and what the time is counted from, in a hover readout
 /// that appears and goes with no animation.
 struct ListAndDetailsBadgeView: View {
     let row: ListAndDetailsRow
@@ -260,7 +260,7 @@ struct ListAndDetailsBadgeView: View {
             .padding(.vertical, 2)
             .background(RoundedRectangle(cornerRadius: 4).fill(color.opacity(row.badge.tone == .neutral ? 0.12 : 0.15)))
             .hoverReadout { ListAndDetailsStatusReadout(row: row) }
-            .accessibilityLabel("\(row.badge.name), \(row.badgeText)")
+            .accessibilityLabel("\(row.badge.name), for \(row.timeText)")
     }
 }
 
@@ -287,6 +287,11 @@ struct ListAndDetailsStatusReadout: View {
                     .font(.system(size: 11))
                     .foregroundStyle(.tertiary)
             }
+            if let note = row.mergeabilityNote {
+                Text(note)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+            }
         }
         .fixedSize(horizontal: false, vertical: true)
         .frame(width: 260, alignment: .leading)
@@ -294,10 +299,13 @@ struct ListAndDetailsStatusReadout: View {
     }
 }
 
-/// Lines changed by kind of file, as one segmented pill: "App +128 −80 | Tests +71 −4". It takes
-/// the fullest form that fits the column (`ListAndDetailsPillSegment.Form`): numbers shortened
-/// to thousands, then labels shortened to their first letter. It is never clipped.
-struct ListAndDetailsPill: View {
+/// Lines changed by kind of file: "App +128 −80 · Tests +71 −4". It is the row's footnote, so
+/// it is drawn quietly: small regular text, the kinds in the secondary color, the numbers in a
+/// muted green and red, and no border. The plus and minus signs tell added from removed without
+/// the color. It takes the fullest form that fits the column (`ListAndDetailsPillSegment.Form`):
+/// numbers shortened to thousands, then labels shortened to their first letter. It is never
+/// clipped. Resting the pointer on it says how a file's kind is decided.
+struct ListAndDetailsLineCounts: View {
     let segments: [ListAndDetailsPillSegment]
 
     var body: some View {
@@ -305,28 +313,25 @@ struct ListAndDetailsPill: View {
             Text(ListAndDetailsRow.noLinesChanged)
                 .font(.system(size: 11))
                 .foregroundStyle(.tertiary)
-                .frame(height: 20)
+                .frame(height: 16)
         } else {
             ViewThatFits(in: .horizontal) {
                 ForEach(ListAndDetailsPillSegment.Form.allCases, id: \.self) { form in
-                    pill(form)
+                    counts(form)
                 }
             }
+            .help(PullRequestFileKind.explanation)
         }
     }
 
-    private func pill(_ form: ListAndDetailsPillSegment.Form) -> some View {
-        HStack(spacing: 0) {
-            ForEach(Array(segments.enumerated()), id: \.element.id) { offset, segment in
-                if offset > 0 {
-                    Rectangle().fill(Style.hairline).frame(width: 1)
+    private func counts(_ form: ListAndDetailsPillSegment.Form) -> some View {
+        HStack(spacing: 10) {
+            ForEach(segments) { segment in
+                HStack(spacing: 3) {
+                    Text(segment.label(form)).foregroundStyle(.secondary)
+                    Text(segment.added(form)).foregroundStyle(Style.addedMuted)
+                    Text(segment.removed(form)).foregroundStyle(Style.removedMuted)
                 }
-                HStack(spacing: 4) {
-                    Text(segment.label(form)).fontWeight(.semibold)
-                    Text(segment.added(form)).foregroundStyle(Style.added)
-                    Text(segment.removed(form)).foregroundStyle(Style.removed)
-                }
-                .padding(.horizontal, 6)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(segment.text(.full))
             }
@@ -334,7 +339,6 @@ struct ListAndDetailsPill: View {
         .font(.system(size: 10.5).monospacedDigit())
         .lineLimit(1)
         .fixedSize()
-        .frame(height: 20)
-        .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Style.hairline))
+        .frame(height: 16)
     }
 }

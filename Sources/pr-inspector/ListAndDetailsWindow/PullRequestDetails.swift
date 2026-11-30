@@ -112,9 +112,10 @@ struct ListAndDetailsRail: View {
 
     private var codeChange: some View {
         let change = ListAndDetailsCodeChange(pullRequest.files)
-        return ListAndDetailsCard(title: "Code Change") {
+        return ListAndDetailsCard(title: "Code Change", help: PullRequestFileKind.explanation) {
             ForEach(change.kinds) { kind in
-                ListAndDetailsLinesRow(name: kind.kind.title, additions: kind.additions, deletions: kind.deletions, files: kind.files)
+                ListAndDetailsLinesRow(name: kind.kind.title, additions: kind.additions, deletions: kind.deletions, files: kind.files,
+                                       help: PullRequestFileKind.explanation)
             }
             if change.kinds.count > 1 || change.kinds.isEmpty {
                 Divider().padding(.vertical, 2)
@@ -129,6 +130,12 @@ struct ListAndDetailsRail: View {
             ListAndDetailsValueRow(name: card.name, value: card.time, tone: nil)
             ListAndDetailsValueRow(name: "Checks", value: card.checks, tone: card.checksTone)
             ListAndDetailsValueRow(name: "Review", value: card.review, tone: card.reviewTone)
+            if let note = card.mergeabilityNote {
+                Text(note)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 
@@ -177,6 +184,8 @@ struct ListAndDetailsRail: View {
 /// A card of the rail: a small heading in capitals, then its rows.
 struct ListAndDetailsCard<Content: View>: View {
     let title: String
+    /// A tooltip for the heading, or nil.
+    var help: String?
     @ViewBuilder let content: Content
 
     var body: some View {
@@ -185,6 +194,7 @@ struct ListAndDetailsCard<Content: View>: View {
                 .font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(.secondary)
                 .padding(.bottom, 2)
+                .help(help ?? "")
             content
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -198,6 +208,8 @@ struct ListAndDetailsLinesRow: View {
     let deletions: Int
     let files: Int
     var truncation: Text.TruncationMode = .tail
+    /// The tooltip on the row. The name by default, so a cut name can be read in full.
+    var help: String?
 
     var body: some View {
         HStack(spacing: 6) {
@@ -205,7 +217,7 @@ struct ListAndDetailsLinesRow: View {
                 .lineLimit(1)
                 .truncationMode(truncation)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .help(name)
+                .help(help ?? name)
             Group {
                 Text(verbatim: "+\(additions)").foregroundStyle(Style.added)
                 Text(verbatim: "\u{2212}\(deletions)").foregroundStyle(Style.removed)

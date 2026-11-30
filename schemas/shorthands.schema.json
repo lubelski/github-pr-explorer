@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/lubelski/github-pr-explorer/schemas/shorthands.schema.json",
+  "$id": "https://github.com/lubelski/pr-inspector/schemas/shorthands.schema.json",
   "title": "pr-inspector shorthands",
   "description": "shorthands.json in the configuration folder (~/Library/Application Support/pr-inspector/config): short names the app draws in place of repositories, people and organizations, such as Web for acme/web. Display only: titles, descriptions, comments, links, copied values and anything sent to GitHub are unchanged. A missing file means no shorthands. The app's Settings window, Set Shorthand in the pull request list, `pr-inspector-ctl shorthands` and its MCP tools write this file. A key not listed here makes the file invalid, and the app keeps using the last version that worked. Two shorthands for the same thing also make it invalid, which this schema cannot check. Two things that share one shorthand are allowed, with a warning.",
   "type": "object",

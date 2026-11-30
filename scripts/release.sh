@@ -40,9 +40,10 @@
 #
 # Environment, all optional:
 #   PR_INSPECTOR_RELEASE_REPO     The GitHub repository that hosts releases. Defaults to
-#                                 lubelski/github-pr-explorer, the repository's name from before
-#                                 the app was renamed. Installed copies download the feed and the
-#                                 zip without signing in, so it must be public.
+#                                 lubelski/pr-inspector. Installed copies download the feed and
+#                                 the zip without signing in, so it must be public. Copies built
+#                                 before the repository was renamed read the feed at its earlier
+#                                 address, which GitHub redirects here.
 #   NOTARY_KEY_FILE               The API key's .p8 file, its key ID, and its issuer ID.
 #   NOTARY_KEY_ID                 Used only when all three are set, ahead of the conf file.
 #   NOTARY_ISSUER_ID
@@ -72,7 +73,7 @@ else
   [[ "$VERSION" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || usage
 fi
 
-REPO="${PR_INSPECTOR_RELEASE_REPO:-lubelski/github-pr-explorer}"
+REPO="${PR_INSPECTOR_RELEASE_REPO:-lubelski/pr-inspector}"
 NOTARY_PROFILE="${PR_INSPECTOR_NOTARY_PROFILE:-AIMeter}"
 TAG="v$VERSION"
 SPARKLE_BIN=.build/artifacts/sparkle/Sparkle/bin

@@ -251,7 +251,7 @@ public struct FilterValueNames: Sendable {
         case .reviewState:
             if value == FilterValues.waitingOnMe { return "Waiting on me" }
             return ListFilter.ReviewState(rawValue: value)?.name ?? value
-        case .draft, .repositoryStarred:
+        case .draft:
             return value == "true" ? "Yes" : value == "false" ? "No" : value
         case .author:
             if value == FilterValues.me { return "Me" }

@@ -3,50 +3,54 @@ import PRInspectorCore
 import Observation
 import SwiftUI
 
-/// Where the main window is, and the selections that move it. See `WindowNavigation` in the
-/// core library for the model, and `ListAndDetailsWindowView` for the window.
+/// What the main window has selected, and whether its navigation list shows. See
+/// `MainWindowSelection` in the core library for the model, and `ListAndDetailsWindowView` for
+/// the window.
 ///
-/// The window is one chain of selections: the navigation list's, then the list's, then the pull
-/// request's. What a saved filter's list shows is the `AppModel`'s chosen saved filter, and the
-/// model's selected pull request, `AppModel.selection`, is kept equal to the chain.
+/// One list of the navigation list is always selected, and at most one pull request in it. The
+/// list shows the `AppModel`'s chosen saved filter, and the model's selected pull request,
+/// `AppModel.selection`, is kept equal to this one's.
 @MainActor
 @Observable
 final class PaneStackNavigator {
     let model: AppModel
-    private(set) var navigation: WindowNavigation
+    private(set) var selection: MainWindowSelection
     /// Whether the navigation list shows. Window state.
     private(set) var showsNavigationList: Bool
-    /// Where the arrow keys are in each list, by depth, while it differs from the list's
-    /// selection. Not remembered: it is where the keyboard is, not a selection.
-    private(set) var keyCursors: [Int: String] = [:]
 
     @ObservationIgnored private let windowState: UserDefaults?
-    /// Window state, not configuration: what is open, under `Window.navigation`.
+    /// Window state, not configuration: what is selected, under `Window.navigation`.
     static let windowStateKey = AppModel.WindowState.prefix + "navigation"
     /// Whether the navigation list shows, under `Window.showsNavigationList`.
     static let showsNavigationListKey = AppModel.WindowState.prefix + "showsNavigationList"
+    /// Where the system's split view keeps the columns' widths, in the same defaults.
+    static let columnWidthsName = AppModel.WindowState.prefix + "columns"
 
     init(model: AppModel, windowState: UserDefaults? = nil) {
         self.model = model
         self.windowState = windowState
         let stored = windowState?.string(forKey: Self.windowStateKey)
-        let opened = WindowNavigation.remembered(stored) ?? WindowNavigation()
-        navigation = opened
+        let opened = MainWindowSelection.remembered(stored) ?? .pullRequests
+        selection = opened
         showsNavigationList = (windowState?.object(forKey: Self.showsNavigationListKey) as? Bool) ?? true
-        // A chain read differently from how it was kept, such as Settings from when it was
-        // panes of the window, is kept as it now opens.
+        // What an earlier window kept, such as a chain through Repositories, is kept as it now
+        // opens.
         if stored != nil, let windowState, opened.storedValue != stored {
             windowState.set(opened.storedValue, forKey: Self.windowStateKey)
         }
     }
 
+    /// The name the column widths are remembered under, or nil where nothing is remembered, as
+    /// in renders.
+    var columnWidthsAutosaveName: String? { windowState == nil ? nil : Self.columnWidthsName }
+
     // MARK: Carrying over what the windows before remembered
 
-    /// On the first launch of this window, what the windows before it remembered becomes what
-    /// is open, once (`RememberedWindowState.carried`): the window that had a row of tabs under
+    /// On the first launch of the one window, what the windows before it remembered becomes what
+    /// is selected, once (`MainWindowSelection.carried`): the window that had a row of tabs under
     /// `MainWindow.`, and the stack's under `PaneStackWindow.`. Their keys are read and left as
     /// they are, and nothing writes them again. Called when the configuration is first applied,
-    /// since what is starred comes from it.
+    /// since the saved filters come from it.
     func carryEarlierState() {
         guard let windowState, windowState.object(forKey: AppModel.WindowState.prefix + AppModel.WindowState.formatVersion) == nil
         else { return }
@@ -57,147 +61,83 @@ final class PaneStackNavigator {
                           listView: windowState.string(forKey: tabbed + Keys.listView),
                           selection: windowState.string(forKey: tabbed + Keys.selection)),
             stack: .init(navigation: windowState.string(forKey: stackPrefix + "navigation")))
-        let carried = RememberedWindowState.carried(from: earlier, stars: model.stars)
         windowState.set(1, forKey: Keys.prefix + Keys.formatVersion)
-        prepareChain(carried.navigation.entries)
-        commit(carried.navigation)
+        commit(MainWindowSelection.carried(from: earlier))
         validate()
     }
 
+    // MARK: The navigation list
+
     /// The button after the window buttons, and View, Hide Navigation List.
     func toggleNavigationList() {
-        withAnimation(.snappy) { showsNavigationList.toggle() }
-        if showsNavigationList {
+        setNavigationListShown(!showsNavigationList)
+    }
+
+    /// Shows or hides the navigation list: from the button, or a drag that collapsed its column
+    /// or brought it back.
+    func setNavigationListShown(_ shown: Bool) {
+        guard shown != showsNavigationList else { return }
+        showsNavigationList = shown
+        if shown {
             windowState?.removeObject(forKey: Self.showsNavigationListKey)
         } else {
             windowState?.set(false, forKey: Self.showsNavigationListKey)
         }
     }
 
-    /// Sets what is open at once, for renders.
-    func show(_ next: WindowNavigation, showsNavigationList: Bool = true) {
-        prepareChain(next.entries)
+    /// Sets what is selected at once, for renders.
+    func show(_ next: MainWindowSelection, showsNavigationList: Bool = true) {
         commit(next)
         self.showsNavigationList = showsNavigationList
     }
 
-    // MARK: What is open
-
-    /// The saved filter a pane shows, or nil when it is gone.
-    func savedFilter(_ id: String) -> SavedFilter? { model.savedFilters.first { $0.id == id } }
-
-    /// What the pane at a depth has selected, as a path entry.
-    func selection(at depth: Int) -> String? { navigation.selection(at: depth) }
-
-    /// Where the arrow keys are in the list at a depth: where they were left, or else the
-    /// list's selection.
-    func cursor(at depth: Int) -> String? { keyCursors[depth] ?? selection(at: depth) }
-
-    func setCursor(_ row: String?, at depth: Int) { keyCursors[depth] = row }
-
     // MARK: Selecting
 
-    /// A click on a row of the navigation list: it selects the row, or releases it when it is
-    /// the selected one.
-    func click(_ row: NavigationRow) {
-        toggle(row.pane, at: 0)
+    /// Selects a list in the navigation list. Another list starts with no pull request
+    /// selected; the list already selected keeps its.
+    func selectList(_ id: String) {
+        guard id != selection.listID else { return }
+        commit(MainWindowSelection(listID: id))
     }
 
-    /// Selects a row of the pane at a depth, opening its pane over it in place of a sibling's.
-    /// A row already selected stays selected, and what is above its pane closes.
-    func select(_ pane: WindowPane, at depth: Int) {
-        if navigation.selection(at: depth) == pane.entry {
-            release(at: depth + 1)
-            return
-        }
-        var next = navigation
-        next.select(pane, at: depth)
-        prepare(opening: pane)
-        commit(next)
+    /// Selects a pull request in the list.
+    func selectPullRequest(_ id: PullRequest.ID) {
+        guard id != selection.pullRequestID else { return }
+        commit(MainWindowSelection(listID: selection.listID, pullRequestID: id))
     }
 
-    /// A click on a row of the pane at a depth: selects it, or releases it when it is the
-    /// selected row.
-    func toggle(_ pane: WindowPane, at depth: Int) {
-        if navigation.selection(at: depth) == pane.entry {
-            setCursor(pane.entry, at: depth)
-            release(at: depth)
-        } else {
-            setCursor(nil, at: depth)
-            select(pane, at: depth)
-        }
-    }
-
-    /// Clears the selection of the pane at a depth: its pane and every pane above close. A
-    /// click on the selected row, on empty space in a list, or the Left arrow.
-    func release(at depth: Int) {
-        var next = navigation
-        next.release(at: depth)
-        commit(next)
-    }
-
-    /// The list chose another saved filter by itself: Save as Filter… made a new one, Duplicate
-    /// copied one, or the one it showed was deleted. The new filter's list takes the place of
-    /// the one in the chain, opened the way its row would open it.
+    /// The model chose another saved filter by itself: Save as List… made a new one, Duplicate
+    /// copied one, or the one shown was deleted. Its list is selected in its place, and the pull
+    /// request selected stays selected, as it does when a list that is gone gives way to Pull
+    /// Requests (`validate`).
     func followChosenFilter(_ id: String) {
-        guard let depth = (1...max(1, navigation.depth)).first(where: { navigation.pane(at: $0)?.isSavedFilter == true }),
-              navigation.pane(at: depth) != .savedFilter(id: id) else { return }
-        // In the list of saved filters it is a sibling; anywhere else, it opens as its row does.
-        if case .collection(.savedFilters)? = navigation.pane(at: depth - 1) {
-            select(.savedFilter(id: id), at: depth - 1)
-        } else {
-            commit(.opening(savedFilter: id, selection: nil, stars: model.stars))
-        }
+        guard id != selection.listID else { return }
+        commit(MainWindowSelection(listID: id, pullRequestID: selection.pullRequestID))
     }
 
     // MARK: Keeping it valid
 
-    /// Drops the panes that are gone, and whatever was above them: a saved filter deleted
-    /// since, or a pane this window no longer has. A pull request missing from the index keeps
-    /// its pane, which says so, because in GitHub mode the window opens on the mock world before
-    /// the saved index arrives.
+    /// A list deleted since gives way to Pull Requests (`MainWindowSelection.validated`). A pull
+    /// request missing from the index stays selected, and its details say so, because in GitHub
+    /// mode the window opens on the mock world before the saved index arrives.
     func validate() {
-        let ids = Set(model.savedFilters.map(\.id))
-        // A saved filter's pane shows the model's list, so the two agree after a launch.
-        for depth in stride(from: 1, through: navigation.depth, by: 1) {
-            guard case .savedFilter(let id)? = navigation.pane(at: depth) else { continue }
-            if ids.contains(id), model.selectedFilterID != id { model.chooseFilter(id) }
-            break
-        }
-        let current = navigation
-        let checked = current.validated { pane, depth in
-            switch pane {
-            case .savedFilter(let id): return ids.contains(id)
-            default: return true
-            }
-        }
-        if checked != navigation { commit(checked) } else { syncModel() }
+        let checked = selection.validated(listIDs: Set(model.savedFilters.map(\.id)))
+        if checked != selection { commit(checked) } else { syncModel() }
     }
 
     // MARK: Helpers
 
-    /// What the model needs before a chain of panes opens at once.
-    private func prepareChain(_ entries: [String]) {
-        for entry in entries { if let pane = WindowPane(entry: entry) { prepare(opening: pane) } }
-    }
-
-    /// What the model needs before a pane opens.
-    private func prepare(opening pane: WindowPane) {
-        if case .savedFilter(let id) = pane, model.selectedFilterID != id {
-            model.chooseFilter(id)
-        }
-    }
-
-    private func commit(_ next: WindowNavigation) {
-        navigation = next
-        keyCursors = keyCursors.filter { $0.key <= next.depth }
+    private func commit(_ next: MainWindowSelection) {
+        selection = next
         syncModel()
-        windowState?.set(navigation.storedValue, forKey: Self.windowStateKey)
+        windowState?.set(selection.storedValue, forKey: Self.windowStateKey)
     }
 
-    /// Keeps the model's selected pull request equal to the chain's.
+    /// Keeps the model's saved filter and selected pull request equal to this selection.
     private func syncModel() {
-        let wanted = navigation.openPullRequestID
-        if model.selection != wanted { model.selection = wanted }
+        if model.savedFilters.contains(where: { $0.id == selection.listID }), model.selectedFilterID != selection.listID {
+            model.chooseFilter(selection.listID)
+        }
+        if model.selection != selection.pullRequestID { model.selection = selection.pullRequestID }
     }
 }

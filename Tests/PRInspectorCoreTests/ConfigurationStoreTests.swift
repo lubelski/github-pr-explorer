@@ -38,6 +38,8 @@ final class TemporaryConfiguration {
     func versions() throws -> [ConfigurationVersion] { try store.versions() }
 }
 
+/// A `stars.json` as the app wrote it until 2026-11-29. Nothing reads it now: it is a file like
+/// any other to History.
 let myStars = """
     {"formatVersion": 1, "stars": [{"kind": "repository", "for": "acme/api"}]}
     """
@@ -113,12 +115,12 @@ let myStars = """
 
         // A file that is wrong from the start is left out and reported, while a valid change
         // beside it is still committed.
-        try config.write(myStars.replacingOccurrences(of: "\"repository\"", with: "\"label\""), to: "stars.json")
+        try config.write(#"{"formatVersion": 1, "shorthands": [{"kind": "label", "for": "bug", "shorthand": "Bug"}]}"#, to: "shorthands.json")
         try config.write(#"{"formatVersion": 1, "appearance": "dark"}"#, to: "settings.json")
         snapshot = config.store.reload(committingAs: .editedOnDisk)
-        #expect(snapshot.stars == .none)
-        let starsProblem = try #require(snapshot.problems.first { $0.file == "stars.json" })
-        #expect(!starsProblem.lastGoodInUse)
+        #expect(snapshot.shorthands == .none)
+        let shorthandsProblem = try #require(snapshot.problems.first { $0.file == "shorthands.json" })
+        #expect(!shorthandsProblem.lastGoodInUse)
         let latest = try #require(try config.versions().first)
         #expect(latest.files == ["settings.json"])
 
@@ -162,6 +164,24 @@ let myStars = """
         #expect(config.store.snapshot.problems.isEmpty)
     }
 
+    @Test func aStarsFileFromBeforeIsLeftAsItIsAndIgnored() throws {
+        let config = TemporaryConfiguration()
+        try config.store.prepare(author: .app)
+        #expect(ConfigurationStore.retiredFiles.contains("stars.json"))
+        // A valid one, and one no version of the app could read: neither is a problem.
+        for text in [myStars, #"{"formatVersion": 9, "stars": [{"kind": "label"}]"#] {
+            try config.write(text, to: "stars.json")
+            let snapshot = config.store.reload(committingAs: .editedOnDisk)
+            #expect(snapshot.problems.isEmpty, "\(snapshot.problems)")
+            #expect(try config.read("stars.json") == text, "the file is never rewritten or removed")
+        }
+        // Changing the lists leaves it alone.
+        try config.store.addSavedFilter(SavedFilter(id: "api", name: "API", filter: PullRequestFilter([
+            FilterCondition(field: .repository, values: ["acme/api"])])), author: .mainWindow)
+        #expect(config.exists("stars.json"))
+        #expect(try config.versions().first?.files == ["saved-filters.json"])
+    }
+
     @Test func restoreBringsBackAnEarlierVersionAsANewOne() throws {
         let config = TemporaryConfiguration()
         try config.store.prepare(author: .app)
@@ -187,7 +207,7 @@ let myStars = """
         // One file: bring the stars back from the version that added them.
         let one = try #require(try config.store.restore(versions[0].id, file: "stars.json", author: .commandLine))
         #expect(one.files == ["stars.json"])
-        #expect(config.store.snapshot.stars.isStarred(repository: "acme/api"))
+        #expect(config.exists("stars.json"))
         #expect(config.store.snapshot.settings.appearance == .system, "other files are left alone")
 
         // A version that does not exist.
@@ -259,7 +279,7 @@ let myStars = """
 
         // Two files written one after the other, atomically, as an editor saves: both end up
         // in history.
-        try Data(myStars.utf8).write(to: config.store.starsURL, options: .atomic)
+        try Data(myStars.utf8).write(to: config.store.url(for: "stars.json"), options: .atomic)
         try Data(#"{"formatVersion": 1, "appearance": "light", "syncIntervalSeconds": 600}"#.utf8)
             .write(to: config.store.settingsURL, options: .atomic)
         try await waitUntil { config.store.snapshot.settings.syncIntervalSeconds == 600 }

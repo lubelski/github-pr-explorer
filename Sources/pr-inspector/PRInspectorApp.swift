@@ -17,7 +17,7 @@ struct PRInspectorApp: App {
     @State private var configuration: ConfigurationModel
     @State private var updater: AppUpdater
     @State private var sync: SyncModel
-    /// The window's stack of panes: what is open.
+    /// What the window has selected, and whether the navigation list shows.
     @State private var navigator: PaneStackNavigator
     /// Whether Settings is open over the window, and on which section.
     @State private var settingsPresenter: SettingsPresenter
@@ -53,8 +53,6 @@ struct PRInspectorApp: App {
         }
         // The window writes saved filters through the same model as Settings.
         model.savedFilterStore = configuration
-        // Stars, and Watch Repository from the "starred, not watched" mark, too.
-        model.starStore = configuration
         configuration.start()
         _model = State(initialValue: model)
         _configuration = State(initialValue: configuration)
@@ -73,7 +71,7 @@ struct PRInspectorApp: App {
     /// What Settings needs besides the configuration, in its sheet.
     private var settingsContext: SettingsContext {
         SettingsContext(build: .current, world: .standard, updater: updater, sync: sync,
-                        index: { [model] in model.index }, now: { [model] in model.now })
+                        index: { [model] in model.index })
     }
 
     var body: some Scene {

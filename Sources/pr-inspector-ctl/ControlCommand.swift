@@ -38,8 +38,6 @@ enum ControlCommand {
                                  organizations: list, set, remove.
           filters                Saved filters: list, show, evaluate, add, change, move,
                                  remove.
-          stars                  Starred repositories and saved filters: list, add, remove,
-                                 move.
           mcp                    Run as an MCP server over standard input and output, with
                                  the same saved filter operations as tools.
 
@@ -158,8 +156,6 @@ enum ControlCommand {
             return shorthands(rest, folder: folder)
         case "filters":
             return filters(rest, folder: folder, index: pullRequests)
-        case "stars":
-            return stars(rest, folder: folder)
         case "mcp":
             return .failure("`\(name) mcp` runs an MCP server on standard input and output. Start it from an MCP client.\n\n\(mcpHelp)\n", exitCode: 2)
         case "sync":

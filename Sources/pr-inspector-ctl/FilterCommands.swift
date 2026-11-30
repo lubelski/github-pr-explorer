@@ -89,13 +89,13 @@ extension ControlCommand {
               text: evaluation.text)
     }
 
-    /// What a filter needs, with the configuration's stars for `repositoryStarred`.
-    static func context(_ choice: IndexChoice, stars: Stars = .none) -> FilterContext {
-        FilterContext(viewer: choice.index.viewer, stars: stars, now: choice.now)
+    /// What a filter needs.
+    static func context(_ choice: IndexChoice) -> FilterContext {
+        FilterContext(viewer: choice.index.viewer, now: choice.now)
     }
 
     static func savedFilterReports(_ snapshot: ConfigurationSnapshot, choice: IndexChoice?) -> [SavedFilterReport] {
-        let context = choice.map { context($0, stars: snapshot.stars) }
+        let context = choice.map { context($0) }
         return snapshot.filters.enumerated().map { position, saved in
             var counts: SavedFilterReport.Counts?
             if let choice, let context {
@@ -107,8 +107,8 @@ extension ControlCommand {
         }
     }
 
-    static func evaluationReport(_ filter: PullRequestFilter, choice: IndexChoice, limit: Int?, stars: Stars = .none) -> FilterEvaluationReport {
-        let context = context(choice, stars: stars)
+    static func evaluationReport(_ filter: PullRequestFilter, choice: IndexChoice, limit: Int?) -> FilterEvaluationReport {
+        let context = context(choice)
         let evaluation = SavedFilter(id: "evaluated", name: "", filter: filter).evaluate(choice.index.allPullRequests, context: context)
         let shown = limit.map { Array(evaluation.matches.prefix($0)) } ?? evaluation.matches
         return FilterEvaluationReport(
@@ -198,7 +198,7 @@ extension ControlCommand {
             case .success(let found): choice = found
             case .failure(let error): return .failure(error.message)
             }
-            let report = evaluationReport(filter, choice: choice, limit: limit, stars: currentSnapshot(store).stars)
+            let report = evaluationReport(filter, choice: choice, limit: limit)
             if options.flags.contains("--json") { return encodeJSON(report) }
             var text = "\(report.summary)\n\(report.counts.text)\n"
             text += report.matches.map { "\($0.reference)\t\($0.status)\t\($0.title)\n" }.joined()
@@ -225,7 +225,7 @@ extension ControlCommand {
                                     showsAsTab: !options.flags.contains("--hidden"))
             do throws(ConfigurationError) {
                 try store.addSavedFilter(saved, at: position, author: .commandLine)
-                return .success("Added the saved filter \(saved.name): \(saved.summary)\n" + historyWarning(store))
+                return .success("Added the list \(saved.name): \(saved.summary)\n" + historyWarning(store))
             } catch {
                 return .failure(error.message + "\n")
             }

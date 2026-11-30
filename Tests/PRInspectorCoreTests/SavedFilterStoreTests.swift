@@ -35,6 +35,45 @@ import Testing
         #expect(config.store.snapshot.savedFilters.map(\.id) == ["needs-my-review", "mine", "blocked-in-api"])
     }
 
+    /// "Starred repository" went with stars on 2026-11-29. A saved filter that used it still
+    /// loads, without the condition.
+    @Test func aConditionOnTheRetiredStarredRepositoryIsLeftOutWhenRead() throws {
+        try config.store.prepare(author: .app)
+        let starred = #"{"field": "repositoryStarred", "values": ["true"]}"#
+        let api = #"{"field": "repository", "values": ["acme/api"]}"#
+        let draft = #"{"field": "draft", "values": ["false"]}"#
+        func list(_ id: String, _ sets: [[String]]) -> String {
+            let sets = sets.map { #"{"conditions": [\#($0.joined(separator: ", "))]}"# }.joined(separator: ", ")
+            return #"{"id": "\#(id)", "name": "\#(id)", "filter": {"sets": [\#(sets)]}}"#
+        }
+        let lists = [
+            list("beside-another", [[api, starred]]),
+            list("a-set-of-its-own", [[api], [starred]]),
+            list("only-starred", [[starred]]),
+            list("not-starred", [[#"{"field": "repositoryStarred", "operator": "isNot", "values": ["true"]}"#, draft]]),
+        ]
+        try config.write(#"{"formatVersion": 1, "savedFilters": [\#(lists.joined(separator: ", "))]}"#, to: "saved-filters.json")
+        let snapshot = config.store.reload(committingAs: .editedOnDisk)
+        #expect(snapshot.problems.isEmpty, "\(snapshot.problems)")
+        let filters = Dictionary(uniqueKeysWithValues: snapshot.savedFilters.map { ($0.id, $0.filter) })
+        let apiCondition = FilterCondition(field: .repository, values: ["acme/api"])
+        // Beside another condition it no longer narrows.
+        #expect(filters["beside-another"] == PullRequestFilter([apiCondition]))
+        // A set left empty by it goes, so it does not turn the filter into every pull request.
+        #expect(filters["a-set-of-its-own"] == PullRequestFilter([apiCondition]))
+        // Alone, the list keeps every open pull request.
+        #expect(filters["only-starred"] == PullRequestFilter.everything)
+        #expect(filters["only-starred"]?.matchesEverything == true)
+        #expect(filters["not-starred"] == PullRequestFilter([FilterCondition(field: .draft, values: ["false"])]))
+        // The file is left as it was until the list is next saved.
+        #expect(try config.read("saved-filters.json").contains("repositoryStarred"))
+        try config.store.changeSavedFilter(id: "beside-another", author: .mainWindow) { $0.name = "API" }
+        let written = try config.read("saved-filters.json")
+        #expect(!written.contains("repositoryStarred"))
+        // A filter given to ctl or MCP reads the same way.
+        #expect(try PullRequestFilter.decode(Data(#"{"sets": [{"conditions": [\#(starred)]}]}"#.utf8)) == .everything)
+    }
+
     @Test func addChangeMoveRemoveAreEachAVersion() throws {
         let store = config.store
         try store.addSavedFilter(blockedInAPI, author: .commandLine)
@@ -55,10 +94,10 @@ import Testing
 
         let versions = try config.versions()
         #expect(versions.map(\.summary).prefix(4) == [
-            "Removed the saved filter Needs my review",
-            "Saved filter Mine: renamed it My pull requests, took it off the tab bar",
-            "Moved the saved filter Blocked in api to position 1",
-            "Added the saved filter Blocked in api",
+            "Removed the list Needs my review",
+            "List Mine: renamed it My pull requests, took it off the tab bar",
+            "Moved the list Blocked in api to position 1",
+            "Added the list Blocked in api",
         ])
         #expect(versions[0].author == "MCP")
         #expect(versions[1].author == "Settings window")

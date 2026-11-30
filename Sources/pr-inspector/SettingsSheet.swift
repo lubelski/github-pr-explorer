@@ -4,8 +4,7 @@ import Observation
 import SwiftUI
 
 // Settings opens as a sheet over the main window, from Settings… under the title bar's cog,
-// Settings… in the app menu with Command-comma, and the places that open it on a section, such
-// as Manage Saved Filters…. The owner: "Settings should become a modal again and get to it
+// and Settings… in the app menu with Command-comma. The owner: "Settings should become a modal again and get to it
 // through top right menu." Before this it was a row of the navigation list, with its sections
 // in the window's middle column.
 //

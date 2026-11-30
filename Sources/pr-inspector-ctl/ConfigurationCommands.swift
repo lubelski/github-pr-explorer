@@ -7,16 +7,16 @@ extension ControlCommand {
     static let configHelp = """
         \(name) config <command> [--config <folder>]
 
-        The configuration folder holds settings.json, shorthands.json, saved-filters.json and
-        stars.json. The app watches it and applies a change as soon as it is
-        saved. Every valid change is kept as a version. `\(name) shorthands` changes
-        shorthands.json, and `\(name) stars` changes stars.json.
+        The configuration folder holds settings.json, shorthands.json and saved-filters.json.
+        The app watches it and applies a change as soon as it is saved. Every valid change is
+        kept as a version. `\(name) shorthands` changes shorthands.json, and `\(name) filters`
+        changes saved-filters.json.
 
         Commands:
           config path                      Print where the folder is.
           config validate                  Check every file. Exits 1 when any has a problem.
-          config show [--json]             The settings, the saved filters, the shorthands, the
-                                           stars and any problems.
+          config show [--json]             The settings, the saved filters, the shorthands and
+                                           any problems.
           config set <key> <value>         Change one setting. Keys: \(ConfigurationStore.settableKeys.joined(separator: ", ")).
           config history [--limit N] [--json]
                                            The versions, newest first: id, time (UTC), who, what.
@@ -124,8 +124,7 @@ extension ControlCommand {
         }
         let snapshot = store.reload()
         let shorthandsFile = FileManager.default.fileExists(atPath: store.shorthandsURL.path) ? [ShorthandsFile.fileName] : []
-        let starsFile = FileManager.default.fileExists(atPath: store.starsURL.path) ? [StarsFile.fileName] : []
-        let files = [ConfigurationSettings.fileName] + shorthandsFile + [SavedFilterFile.fileName] + starsFile
+        let files = [ConfigurationSettings.fileName] + shorthandsFile + [SavedFilterFile.fileName]
         var lines: [String] = []
         for file in files {
             let problems = snapshot.problems.filter { $0.file == file }
@@ -156,7 +155,6 @@ extension ControlCommand {
         var shorthands: ShorthandsReport
         /// Everything first, then the saved filters in their order.
         var savedFilters: [SavedFilter]
-        var stars: StarsReport
         var problems: [ConfigurationProblem]
     }
 
@@ -166,7 +164,6 @@ extension ControlCommand {
             folder: store.folder.path, folderExists: store.exists, settings: snapshot.settings,
             shorthands: ShorthandsReport(snapshot.shorthands),
             savedFilters: snapshot.filters,
-            stars: StarsReport(snapshot),
             problems: snapshot.problems)
     }
 
@@ -195,8 +192,6 @@ extension ControlCommand {
         text += "\nShorthands (shorthands.json)\n"
         let shorthands = (store.exists ? store.snapshot : .builtIn).shorthands
         text += shorthandLines(shorthands).split(separator: "\n").map { "  \($0)\n" }.joined()
-        text += "\nStars (\(StarsFile.fileName)), in order\n"
-        text += starLines(store.exists ? store.snapshot : .builtIn).split(separator: "\n").map { "  \($0)\n" }.joined()
         if !report.problems.isEmpty {
             text += "\nProblems\n" + report.problems.map { "  \($0.description)\n" }.joined()
         }

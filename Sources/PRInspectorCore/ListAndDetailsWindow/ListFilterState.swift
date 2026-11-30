@@ -41,6 +41,26 @@ public struct ListFilterState: Sendable, Hashable {
         applied ?? chosen.filter
     }
 
+    /// How the list is sorted and grouped: the chosen list's own arrangement. Nothing changes
+    /// it here yet. The view editor is to let a person try a sort or grouping before saving it,
+    /// as a filter is tried today, and will add an arrangement applied beside `applied`.
+    public var arrangement: ListArrangement {
+        chosen.arrangement
+    }
+
+    /// The chosen list's description, one line, or nil. Pull Requests has none.
+    public var description: String? {
+        SavedFilter.cleanDescription(chosen.description)
+    }
+
+    /// The line under the list's title: the count, then the description where the list has
+    /// one, "7 pull requests · What stops a merge in the API".
+    public func headerLine(matching: Int, open: Int) -> String {
+        let count = countText(matching: matching, open: open)
+        guard let description else { return count }
+        return "\(count) \u{00B7} \(description)"
+    }
+
     /// True when a filter is applied that the chosen list does not have.
     public var hasChange: Bool {
         applied.map { !$0.isEquivalent(to: chosen.filter) } ?? false

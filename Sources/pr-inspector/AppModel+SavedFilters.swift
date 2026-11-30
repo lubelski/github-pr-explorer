@@ -26,6 +26,14 @@ extension AppModel {
     /// list's header says "Filtered" or "Edited" and offers to clear or save it.
     var hasUnsavedFilter: Bool { lists.hasChange }
 
+    /// The list's pull requests as it shows them: the filter shown, then the chosen list's sort
+    /// and grouping (`ListArrangement.arranged`).
+    func arrangedPullRequests() -> ArrangedPullRequests {
+        let context = filterContext
+        let matching = currentFilter.pullRequests(in: openPullRequests, context: context)
+        return lists.arrangement.arranged(matching, context: ListArrangementContext(filter: context, shorthands: shorthands))
+    }
+
     /// The open pull requests in the index, which a filter's count is out of.
     var openPullRequests: [PullRequest] {
         index.allPullRequests.filter { $0.state == .open }

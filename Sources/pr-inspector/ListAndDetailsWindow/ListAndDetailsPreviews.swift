@@ -5,7 +5,8 @@ import SwiftUI
 /// world: a pull request selected, nothing selected, a laptop's width, the hard cases (a very
 /// long title, every kind of file, an empty description, a very long description with images,
 /// a selection far down a long list), a saved list selected in the navigation list, the window
-/// at its least size as it is first drawn, and Settings over the window.
+/// at its least size as it is first drawn, Settings over the window, and lists sorted, grouped
+/// and with a description.
 ///
 /// The hard cases the mock world lacks are put together here, for renders only, in an index of
 /// their own, so the mock world, which the other renders and the tests share, does not change.
@@ -60,9 +61,39 @@ enum ListAndDetailsPreviews {
         // A saved list selected in the navigation list, with its first pull request selected.
         add("list-and-details-saved-list", nil) { model in
             model.chooseFilter(SavedFilter.needsMyReview.id)
-            let first = model.currentFilter.pullRequests(in: model.openPullRequests, context: model.filterContext).first
+            let first = model.arrangedPullRequests().pullRequests.first
             return MainWindowSelection(listID: SavedFilter.needsMyReview.id, pullRequestID: first?.id)
         }
+        // Pull Requests grouped by repository, the worked example selected: each heading names its
+        // repository and count, and the rows leave the repository out.
+        states.append(SettingsPreviews.State(name: "list-and-details-grouped-by-repository", size: size) {
+            window(example, replacing: false, opener: true, navigation: nil,
+                   lists: [.everything(arranged: ListArrangement(grouping: ListGrouping(by: .repository)))] + SavedFilterFile.defaults.savedFilters)
+        })
+        // Pull Requests grouped by status in the status order, with its first group closed by a
+        // click and a pull request of the second selected.
+        states.append(SettingsPreviews.State(name: "list-and-details-grouped-by-status-one-closed", size: size) {
+            let arrangement = ListArrangement(grouping: ListGrouping(by: .status))
+            return window(nil, replacing: false, opener: true, navigation: { model in
+                let groups = model.arrangedPullRequests().groups ?? []
+                return MainWindowSelection(pullRequestID: groups.dropFirst().first?.pullRequests.first?.id)
+            }, lists: [.everything(arranged: arrangement)] + SavedFilterFile.defaults.savedFilters) { windowSelection in
+                if let first = windowSelection.model.arrangedPullRequests().groups?.first {
+                    windowSelection.setGroup(first, open: false)
+                }
+            }
+        })
+        // A saved list with a description and a sort of two levels: Status, most urgent first,
+        // then Updated, oldest first.
+        states.append(SettingsPreviews.State(name: "list-and-details-description-and-sort", size: size) {
+            var needsMyReview = SavedFilter.needsMyReview
+            needsMyReview.description = "Reviews asked of me, the most urgent first"
+            needsMyReview.arrangement = ListArrangement(sortLevels: [ListSortLevel(.status), ListSortLevel(.updated, .ascending)])
+            return window(nil, replacing: false, opener: true, navigation: { model in
+                model.chooseFilter(needsMyReview.id)
+                return MainWindowSelection(listID: needsMyReview.id, pullRequestID: model.arrangedPullRequests().pullRequests.first?.id)
+            }, lists: [.everything, needsMyReview, .mine])
+        })
         // Settings open over the window, on General, with a pull request selected behind it.
         states.append(SettingsPreviews.State(name: "list-and-details-settings-modal", size: size) {
             let settings = settingsContext(for: nil)
@@ -73,8 +104,12 @@ enum ListAndDetailsPreviews {
     }
 
     /// The window over a model of the mock world, with `pullRequest` selected in Pull Requests. With `replacing`, the pull request takes the place of the one with its id.
+    /// `lists`, when given, takes the place of the default lists, so a render can give a list a
+    /// sort, a grouping or a description. `prepare` gets the window's selection once it shows,
+    /// such as to close a group.
     static func window(_ pullRequest: PullRequest?, replacing: Bool, opener: Bool,
-                       navigation: ((AppModel) -> MainWindowSelection)?, settings: SettingsSheetContext? = nil) -> AnyView {
+                       navigation: ((AppModel) -> MainWindowSelection)?, settings: SettingsSheetContext? = nil,
+                       lists: [SavedFilter]? = nil, prepare: ((MainWindowSelectionModel) -> Void)? = nil) -> AnyView {
         let world = MockWorld.standard
         var pullRequests = world.pullRequests
         if replacing, let pullRequest, let index = pullRequests.firstIndex(where: { $0.id == pullRequest.id }) {
@@ -82,8 +117,10 @@ enum ListAndDetailsPreviews {
         }
         let index = InMemoryPullRequestIndex(pullRequests: pullRequests, viewer: world.viewer)
         let model = AppModel(index: index, now: world.now, selection: pullRequest?.reference, build: .preview)
+        if let lists { model.applySavedFilters(lists) }
         let windowSelection = MainWindowSelectionModel(model: model)
         windowSelection.show(navigation?(model) ?? MainWindowSelection(pullRequestID: pullRequest?.id))
+        prepare?(windowSelection)
         let settings = settings ?? settingsContext(for: model)
         return AnyView(ListAndDetailsWindowView(model: model, windowSelection: windowSelection, settingsPresenter: SettingsPresenter(),
                                                 updater: .unavailable(), settings: settings)

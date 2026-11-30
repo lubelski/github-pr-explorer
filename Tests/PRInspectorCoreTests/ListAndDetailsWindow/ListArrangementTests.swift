@@ -220,3 +220,24 @@ import Testing
         #expect(ListGroupKey.none.orders.isEmpty)
     }
 }
+
+/// What the list's header and the window's list take from the chosen list.
+@Suite struct ListArrangementStateTests {
+    @Test func theHeaderLineAddsTheDescription() {
+        var mine = SavedFilter.mine
+        mine.description = "What I opened"
+        mine.arrangement = ListArrangement(grouping: ListGrouping(by: .author))
+        var state = ListFilterState(lists: [.everything, .needsMyReview, mine], chosenID: mine.id)
+        #expect(state.headerLine(matching: 12, open: 218) == "12 pull requests \u{00B7} What I opened")
+        #expect(state.arrangement.grouping.by == .author)
+        state.choose(SavedFilter.needsMyReview.id)
+        #expect(state.headerLine(matching: 53, open: 218) == "53 pull requests", "no description, the line as before")
+        #expect(state.arrangement.isStandard)
+        // Pull Requests' own arrangement comes with it, and a filtered count still reads "of".
+        state.takeIn([.everything(arranged: ListArrangement(sortLevels: [ListSortLevel(.size)])), .needsMyReview, mine])
+        state.choose(SavedFilter.everythingID)
+        state.apply(PullRequestFilter([FilterCondition(field: .author, values: ["@me"])]))
+        #expect(state.headerLine(matching: 12, open: 218) == "12 of 218 pull requests")
+        #expect(state.arrangement.sortLevels == [ListSortLevel(.size)])
+    }
+}

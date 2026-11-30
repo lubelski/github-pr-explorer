@@ -27,7 +27,12 @@ enum ControlCommand {
         change its configuration, from the command line. The index is the built-in mock world,
         or the pull requests synced from GitHub. Only `sync run` and `sync check` use the network.
 
+        Start here: `\(name) configuration-guide` prints the files, every filter field and
+        value, the sort and grouping keys, the settings, and which command changes each.
+
         Commands:
+          configuration-guide    How to configure the app: files, filter language, sort,
+                                 grouping, settings, and the command for each. --json for JSON.
           pull-requests list     One line per pull request: reference, status, title.
           pull-request show      Every section of one pull request.
           sync                   GitHub: run one sync, check the gh login, or report status.
@@ -39,7 +44,8 @@ enum ControlCommand {
           filters                Saved filters: list, show, evaluate, add, change, move,
                                  remove.
           mcp                    Run as an MCP server over standard input and output, with
-                                 the same saved filter operations as tools.
+                                 the guide, the settings, the history, the saved filters and
+                                 the shorthands as tools.
 
         Options:
           --version              Print the version of the app this tool shipped in.
@@ -161,6 +167,8 @@ enum ControlCommand {
                 return .failure("Unknown command: mock-data \(rest.first ?? "").\n\n\(exportHelp)\n", exitCode: 2)
             }
             return export(Array(rest.dropFirst()), world: world)
+        case "configuration-guide":
+            return configurationGuide(rest, folder: folder)
         case "config":
             return config(rest, folder: folder)
         case "shorthands":

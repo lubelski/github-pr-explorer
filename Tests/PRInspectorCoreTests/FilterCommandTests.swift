@@ -135,6 +135,8 @@ let blockedInAPIFilter = #"{"sets": [{"conditions": [{"field": "status", "values
         let list = try send(server, ["jsonrpc": "2.0", "id": 2, "method": "tools/list"])
         let tools = try #require((list["result"] as? [String: Any])?["tools"] as? [[String: Any]])
         #expect(tools.compactMap { $0["name"] as? String } == [
+            "configuration_guide", "configuration_show", "setting_set", "configuration_validate",
+            "configuration_versions_list", "configuration_version_diff", "configuration_version_restore",
             "saved_filters_list", "saved_filter_show", "filter_evaluate", "saved_filter_add",
             "saved_filter_change", "saved_filter_move", "saved_filter_remove",
             "shorthands_list", "shorthand_set", "shorthand_remove",

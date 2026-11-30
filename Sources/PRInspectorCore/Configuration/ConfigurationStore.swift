@@ -289,6 +289,53 @@ public final class ConfigurationStore {
          "pullRequestSource", "syncIntervalSeconds", "watchedRepositories"] + Experiment.allCases.map { "experiments.\($0.key)" }
     }
 
+    /// One setting `set(key:value:)` takes, described for the configuration guide: what it
+    /// does, the values it takes, and its default. Built from the same types `set` checks
+    /// against, so the two cannot drift.
+    public struct SettingDescription: Codable, Sendable, Hashable {
+        public var key: String
+        public var meaning: String
+        /// The values it takes, when they are a fixed list.
+        public var values: [String]?
+        /// What a value is, when the values are not a fixed list.
+        public var form: String?
+        /// The default, as `config set` would take it.
+        public var defaultValue: String
+    }
+
+    /// Every key in `settableKeys`, described, in the same order.
+    public static var settingDescriptions: [SettingDescription] {
+        settableKeys.compactMap(settingDescription(for:))
+    }
+
+    /// Nil for a key `set` does not take. A test checks every settable key has one.
+    public static func settingDescription(for key: String) -> SettingDescription? {
+        let defaults = ConfigurationSettings.defaults
+        let flag = ["true", "false"]
+        switch key {
+        case "appearance":
+            return .init(key: key, meaning: "Light, dark, or whatever the system uses.",
+                         values: Appearance.allCases.map(\.rawValue), defaultValue: defaults.appearance.rawValue)
+        case "updatesAutomatically":
+            return .init(key: key, meaning: "Whether a release build checks for, downloads and installs updates without asking.",
+                         values: flag, defaultValue: String(defaults.updatesAutomatically))
+        case "pullRequestSource":
+            return .init(key: key, meaning: "Where the pull requests come from: mock is the built-in placeholder pull requests, github reads real ones through the gh login on this Mac.",
+                         values: PullRequestSource.allCases.map(\.rawValue), defaultValue: defaults.pullRequestSource.rawValue)
+        case "syncIntervalSeconds":
+            let range = ConfigurationSettings.syncIntervalRange
+            return .init(key: key, meaning: "How often the list of pull requests is synced while the source is github.",
+                         form: "a whole number of seconds from \(range.lowerBound) to \(range.upperBound)", defaultValue: String(defaults.syncIntervalSeconds))
+        case "watchedRepositories":
+            return .init(key: key, meaning: "Repositories whose every open pull request is synced, besides the ones that involve the signed-in person.",
+                         form: "repositories written as owner/name, separated by commas, such as \"acme/api, acme/web\". An empty value watches none",
+                         defaultValue: defaults.watchedRepositories.joined(separator: ", "))
+        default:
+            guard key.hasPrefix("experiments."), let experiment = Experiment(key: String(key.dropFirst("experiments.".count))) else { return nil }
+            return .init(key: key, meaning: "The experiment \(experiment.title): \(experiment.summary)", values: flag, defaultValue: "false")
+        }
+    }
+
     /// Sets one setting from text, as `ctl config set` does. Returns what changed, in a sentence.
     @discardableResult
     public func set(key: String, value: String, author: ChangeAuthor) throws(ConfigurationError) -> String {

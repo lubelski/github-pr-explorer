@@ -1,0 +1,398 @@
+import Foundation
+import PRInspectorCore
+
+/// `configuration-guide` and MCP's `configuration_guide`: everything an agent needs to configure
+/// the app with this tool alone. Where the folder is, each file, the filter language with every
+/// field, operator and value, the sort and grouping keys, the general settings, which command and
+/// tool changes each thing, and one worked example.
+///
+/// Every list of names and values in it is built from the types the app and the validator use
+/// (`FilterField`, `FilterValues`, `ListSortKey`, `ListGroupKey`, `ConfigurationStore.settingDescriptions`
+/// and the rest), so a new field or value shows here without anyone editing this file. The plain
+/// text is drawn from the same value `--json` prints.
+struct ConfigurationGuide: Codable, Equatable {
+    struct File: Codable, Equatable {
+        var name: String
+        var holds: String
+        /// The commands that change it, as `pr-inspector-ctl` takes them. Empty for one that is
+        /// not configuration.
+        var changedWith: [String]
+    }
+
+    struct Value: Codable, Equatable {
+        var value: String
+        var meaning: String
+    }
+
+    struct Field: Codable, Equatable {
+        var field: String
+        /// The field's name in the window's filter editor.
+        var title: String
+        /// The values it takes, when they are fixed words.
+        var values: [Value]?
+        /// What a value is, when the field takes names instead.
+        var valueForm: String?
+        var example: String
+    }
+
+    struct Operator: Codable, Equatable {
+        var `operator`: String
+        var meaning: String
+    }
+
+    struct FilterLanguage: Codable, Equatable {
+        var shape: String
+        var example: String
+        var operators: [Operator]
+        var defaultOperator: String
+        var fields: [Field]
+    }
+
+    struct SortKey: Codable, Equatable {
+        var key: String
+        var title: String
+        var meaning: String
+        var descending: String
+        var ascending: String
+    }
+
+    struct Sorting: Codable, Equatable {
+        var shape: String
+        var keys: [SortKey]
+        var directions: [String]
+        var defaultDirection: String
+        var withNoLevels: String
+    }
+
+    struct GroupKey: Codable, Equatable {
+        var key: String
+        var title: String
+        /// The orders its groups can take. Empty for none.
+        var orders: [String]
+        var defaultOrder: String?
+    }
+
+    struct GroupOrder: Codable, Equatable {
+        var order: String
+        var title: String
+        var meaning: String
+    }
+
+    struct Grouping: Codable, Equatable {
+        var shape: String
+        var keys: [GroupKey]
+        var orders: [GroupOrder]
+        var startsOpenByDefault: Bool
+    }
+
+    struct ShorthandKind: Codable, Equatable {
+        var kind: String
+        var `for`: String
+    }
+
+    /// One thing a person may ask for, and how to do it.
+    struct Task: Codable, Equatable {
+        var what: String
+        var command: String
+        /// Nil where there is no tool, such as for a sync, which uses the network.
+        var mcpTool: String?
+    }
+
+    struct Step: Codable, Equatable {
+        var what: String
+        /// The arguments after `pr-inspector-ctl`.
+        var arguments: [String]
+        var mcpTool: String
+        /// The tool's arguments, as JSON.
+        var mcpArguments: String
+    }
+
+    var title: String
+    var folder: String
+    var about: [String]
+    var files: [File]
+    var savedFiltersAreLists: String
+    var savedFilterRules: [String]
+    var filterLanguage: FilterLanguage
+    var sorting: Sorting
+    var grouping: Grouping
+    var settings: [ConfigurationStore.SettingDescription]
+    var shorthandKinds: [ShorthandKind]
+    var tasks: [Task]
+    var example: [Step]
+
+    // MARK: Building it
+
+    static func make(folder: URL) -> ConfigurationGuide {
+        let ctl = ControlCommand.name
+        let fields = FilterField.allCases.map { field -> Field in
+            if let fixed = FilterValues.fixed(for: field) {
+                return Field(field: field.rawValue, title: field.name,
+                             values: fixed.map { Value(value: $0, meaning: FilterValues.meaning(of: $0, for: field) ?? $0) },
+                             valueForm: nil, example: fixed[0])
+            }
+            let form = field.openValueForm
+            return Field(field: field.rawValue, title: field.name, values: nil, valueForm: form?.form, example: form?.example ?? "")
+        }
+        let operators = FilterOperator.allCases.map { op in
+            Operator(operator: op.rawValue, meaning: op == .is
+                     ? "the pull request has one of the values"
+                     : "the pull request has none of the values")
+        }
+        let sortKeys = ListSortKey.allCases.map {
+            SortKey(key: $0.rawValue, title: $0.title, meaning: $0.meaning,
+                    descending: $0.words(.descending), ascending: $0.words(.ascending))
+        }
+        let groupKeys = ListGroupKey.allCases.map {
+            GroupKey(key: $0.rawValue, title: $0.title, orders: $0.orders.map(\.rawValue),
+                     defaultOrder: $0 == .none ? nil : $0.defaultOrder.rawValue)
+        }
+        let groupOrders = ListGroupOrder.allCases.map { order in
+            let onlyFor = ListGroupKey.allCases.filter { $0.orders.contains(order) }
+            let limit = onlyFor.count == 1 ? " Only for grouping by \(onlyFor[0].rawValue)." : ""
+            return GroupOrder(order: order.rawValue, title: order.title, meaning: order.words + "." + limit)
+        }
+
+        return ConfigurationGuide(
+            title: "PR Inspector: how to configure it",
+            folder: folder.path,
+            about: [
+                "Everything that can be configured is a plain file in the configuration folder. The app watches the folder and applies a change as soon as a file is saved, so there is nothing to restart.",
+                "Change the files with \(ctl) or its MCP tools, which check a change before writing it. Editing a file by hand also works. A file that does not validate is never applied: the app keeps the last version that worked and shows the problem. Run `\(ctl) config validate` after a hand edit.",
+                "Every valid change is kept as a version in the folder's history, with who made it, so any change can be undone with `\(ctl) config restore`.",
+                "Every command takes --config <folder> to use another folder.",
+            ],
+            files: [
+                File(name: ConfigurationSettings.fileName,
+                     holds: "The general settings, listed under General settings below.",
+                     changedWith: ["config set <key> <value>"]),
+                File(name: SavedFilterFile.fileName,
+                     holds: "The saved filters, in the order the navigation list shows them, after the built-in Pull Requests row. Also pullRequestsList, the sort and grouping of Pull Requests itself. A folder with no file uses two saved filters, \(SavedFilterFile.defaults.savedFilters.map { "\"\($0.name)\"" }.joined(separator: " and ")).",
+                     changedWith: ["filters add", "filters change", "filters move", "filters remove"]),
+                File(name: ShorthandsFile.fileName,
+                     holds: "Short names the app draws in place of repositories, people and organizations, such as Web for acme/web. Display only: nothing sent to GitHub changes. Missing means none.",
+                     changedWith: ["shorthands set", "shorthands remove"]),
+                File(name: "README.md",
+                     holds: "An explanation of the folder for whoever opens it. Not configuration.",
+                     changedWith: []),
+            ],
+            savedFiltersAreLists: "A saved filter is what the app's window calls a list: a row in the navigation list, below Pull Requests, that shows the open pull requests its filter matches, in its sort and grouping. The commands, tools and files say \"saved filter\"; the window says \"list\". They are the same thing.",
+            savedFilterRules: [
+                "Each saved filter has an id (lowercase letters, digits and hyphens, such as blocked-in-api), a name, a filter, and optionally a description (one line shown quietly in the list's header), sort levels and a grouping.",
+                "Pull Requests is the built-in saved filter with the id \(SavedFilter.everythingID). It is always first and matches every open pull request. Only its sort and grouping can change.",
+                "A filter applies to the open pull requests in the index: the built-in placeholder pull requests, or the ones synced from GitHub, as the pullRequestSource setting says.",
+                "Try a filter with `filters evaluate --filter <json>` before saving it. It prints how many match and which.",
+            ],
+            filterLanguage: FilterLanguage(
+                shape: "A filter is {\"sets\": [...]}. The sets are joined by OR: a pull request matches when any set matches. A set is {\"conditions\": [...]}, joined by AND: it matches when every condition does. A set with no conditions matches every pull request. A condition is {\"field\": ..., \"operator\": ..., \"values\": [...]}, and its values are alternatives. Sets do not nest.",
+                example: exampleFilterJSON,
+                operators: operators,
+                defaultOperator: FilterOperator.is.rawValue,
+                fields: fields),
+            sorting: Sorting(
+                shape: "sortLevels is a list of {\"by\": key, \"direction\": direction}, first to last. Later levels break the ties of earlier ones. On the command line: --sort status,updated:ascending.",
+                keys: sortKeys,
+                directions: ListSortDirection.allCases.map(\.rawValue),
+                defaultDirection: ListSortKey.defaultDirection.rawValue,
+                withNoLevels: "With no sort levels a list is \(ListArrangement.fallbackWords), and after the last level ties go \(ListArrangement.fallbackWords). --sort none clears them."),
+            grouping: Grouping(
+                shape: "grouping is {\"by\": key, \"order\": order, \"startsOpen\": true or false}. On the command line: --group-by, --group-order and --groups-start open|closed.",
+                keys: groupKeys, orders: groupOrders,
+                startsOpenByDefault: ListGrouping(by: .repository).startsOpen),
+            settings: ConfigurationStore.settingDescriptions,
+            shorthandKinds: PRInspectorCore.ShorthandKind.allCases.map { ShorthandKind(kind: $0.rawValue, for: $0.identityDescription) },
+            tasks: tasks,
+            example: example)
+    }
+
+    static let tasks: [Task] = [
+        Task(what: "Read this guide", command: "configuration-guide [--json]", mcpTool: "configuration_guide"),
+        Task(what: "See every setting, saved filter, shorthand and problem", command: "config show [--json]", mcpTool: "configuration_show"),
+        Task(what: "Change a general setting", command: "config set <key> <value>", mcpTool: "setting_set"),
+        Task(what: "Check every file", command: "config validate", mcpTool: "configuration_validate"),
+        Task(what: "List the saved filters, with counts", command: "filters list [--json]", mcpTool: "saved_filters_list"),
+        Task(what: "Show one saved filter", command: "filters show <id> [--json]", mcpTool: "saved_filter_show"),
+        Task(what: "Try a filter before saving it", command: "filters evaluate --filter <json>", mcpTool: "filter_evaluate"),
+        Task(what: "Add a list", command: "filters add <id> --name <name> --filter <json> [--description <text>] [--sort <levels>] [--group-by <key>] [--group-order <order>] [--groups-start open|closed] [--position N]", mcpTool: "saved_filter_add"),
+        Task(what: "Change a list's name, id, filter, description, sort or grouping", command: "filters change <id> [--name <name>] [--new-id <id>] [--filter <json>] [list options]", mcpTool: "saved_filter_change"),
+        Task(what: "Change how Pull Requests is sorted or grouped", command: "filters change \(SavedFilter.everythingID) [--sort <levels>] [--group-by <key>] [--group-order <order>] [--groups-start open|closed]", mcpTool: "saved_filter_change"),
+        Task(what: "Move a list (1 is first after Pull Requests)", command: "filters move <id> <position>", mcpTool: "saved_filter_move"),
+        Task(what: "Remove a list", command: "filters remove <id>", mcpTool: "saved_filter_remove"),
+        Task(what: "List the shorthands", command: "shorthands list [--json]", mcpTool: "shorthands_list"),
+        Task(what: "Set a shorthand", command: "shorthands set <kind> <for> <shorthand>", mcpTool: "shorthand_set"),
+        Task(what: "Remove a shorthand", command: "shorthands remove <kind> <for>", mcpTool: "shorthand_remove"),
+        Task(what: "List the versions of the configuration, newest first", command: "config history [--limit N] [--json]", mcpTool: "configuration_versions_list"),
+        Task(what: "See what a version changed", command: "config diff <version>", mcpTool: "configuration_version_diff"),
+        Task(what: "Bring back the folder, or one file, as it was in a version", command: "config restore <version> [file]", mcpTool: "configuration_version_restore"),
+        Task(what: "Check the gh login before reading from GitHub (one small request)", command: "sync check", mcpTool: nil),
+        Task(what: "Sync from GitHub now (uses the network)", command: "sync run", mcpTool: nil),
+    ]
+
+    // MARK: The worked example
+
+    static let exampleID = "blocked-in-api"
+
+    /// Pull requests in acme/api that cannot merge: a merge conflict or a failed required check.
+    static var exampleFilter: PullRequestFilter {
+        PullRequestFilter([
+            FilterCondition(field: .status, .is, values: [StatusSentence.Badge.mergeConflicts.rawValue, StatusSentence.Badge.checkFailed.rawValue]),
+            FilterCondition(field: .repository, .is, values: ["acme/api"]),
+        ])
+    }
+
+    static var exampleFilterJSON: String { compactJSON(exampleFilter) }
+
+    static var example: [Step] {
+        let filter = exampleFilterJSON
+        let sort = [ListSortLevel(.status), ListSortLevel(.updated, .ascending)]
+        let sortArgument = sort.map { "\($0.by.rawValue)\($0.direction == ListSortKey.defaultDirection ? "" : ":\($0.direction.rawValue)")" }.joined(separator: ",")
+        let sortJSON = compactJSON(sort)
+        return [
+            Step(what: "Try the filter: pull requests in acme/api with merge conflicts or a failed check.",
+                 arguments: ["filters", "evaluate", "--filter", filter, "--limit", "5"],
+                 mcpTool: "filter_evaluate", mcpArguments: #"{"filter": \#(filter), "limit": 5}"#),
+            Step(what: "Save it as a list, most urgent first and then the oldest, grouped by author.",
+                 arguments: ["filters", "add", exampleID, "--name", "Blocked in api", "--filter", filter,
+                             "--description", "What stops a merge in acme/api", "--sort", sortArgument,
+                             "--group-by", ListGroupKey.author.rawValue],
+                 mcpTool: "saved_filter_add",
+                 mcpArguments: #"{"id": "\#(exampleID)", "name": "Blocked in api", "filter": \#(filter), "description": "What stops a merge in acme/api", "sortLevels": \#(sortJSON), "groupBy": "\#(ListGroupKey.author.rawValue)"}"#),
+            Step(what: "Check it: its count, its conditions, its sort and grouping.",
+                 arguments: ["filters", "show", exampleID],
+                 mcpTool: "saved_filter_show", mcpArguments: #"{"id": "\#(exampleID)"}"#),
+        ]
+    }
+
+    static func compactJSON(_ value: some Encodable) -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        return String(decoding: (try? encoder.encode(value)) ?? Data(), as: UTF8.self)
+    }
+
+    /// An argument as a shell reads it back: in single quotes when it holds anything but plain
+    /// characters.
+    static func shellQuoted(_ argument: String) -> String {
+        if argument.wholeMatch(of: /[A-Za-z0-9_.,:\/@=-]+/) != nil { return argument }
+        return "'" + argument.replacingOccurrences(of: "'", with: #"'\''"#) + "'"
+    }
+
+    // MARK: Plain text
+
+    var text: String {
+        let ctl = ControlCommand.name
+        var lines: [String] = [title, ""]
+        func section(_ heading: String) { lines += ["", heading, String(repeating: "-", count: heading.count)] }
+        func item(_ text: String, indent: String = "  ") { lines.append(indent + text) }
+
+        lines += about
+        section("Configuration folder")
+        item(folder)
+
+        section("Files")
+        let width = (files.map(\.name.count).max() ?? 0) + 2
+        for file in files {
+            item(file.name.padding(toLength: width, withPad: " ", startingAt: 0) + file.holds)
+            if !file.changedWith.isEmpty {
+                item(String(repeating: " ", count: width) + "Changed with: " + file.changedWith.map { "\(ctl) \($0)" }.joined(separator: ", "))
+            }
+        }
+
+        section("Saved filters are lists")
+        lines.append(savedFiltersAreLists)
+        lines += savedFilterRules.map { "- " + $0 }
+
+        section("Filter language")
+        lines.append(filterLanguage.shape)
+        lines.append("Example: " + filterLanguage.example)
+        lines.append("Operators (\(filterLanguage.defaultOperator) when left out):")
+        for op in filterLanguage.operators { item("\(op.operator): \(op.meaning)") }
+        lines.append("Fields:")
+        for field in filterLanguage.fields {
+            item("\(field.field) (\(field.title))")
+            if let values = field.values {
+                for value in values { item("\(value.value): \(value.meaning)", indent: "      ") }
+            } else if let form = field.valueForm {
+                item("A value is \(form). Example: \(field.example)", indent: "      ")
+            }
+        }
+
+        section("Sort")
+        lines.append(sorting.shape)
+        lines.append("Keys:")
+        for key in sorting.keys {
+            item("\(key.key) (\(key.title)): \(key.meaning). descending is \(key.descending), ascending \(key.ascending).")
+        }
+        lines.append("Directions: \(sorting.directions.joined(separator: ", ")). Default: \(sorting.defaultDirection).")
+        lines.append(sorting.withNoLevels)
+
+        section("Grouping")
+        lines.append(grouping.shape)
+        lines.append("Keys:")
+        for key in grouping.keys {
+            if key.orders.isEmpty {
+                item("\(key.key): not grouped.")
+            } else {
+                item("\(key.key) (\(key.title)): orders \(key.orders.joined(separator: ", ")). Default order: \(key.defaultOrder ?? "").")
+            }
+        }
+        lines.append("Orders:")
+        for order in grouping.orders { item("\(order.order) (\(order.title)): \(order.meaning)") }
+        lines.append("startsOpen is \(grouping.startsOpenByDefault) by default. A person can still open and close each group in the window.")
+
+        section("General settings (\(ConfigurationSettings.fileName))")
+        lines.append("Change one with `\(ctl) config set <key> <value>`. A key left out of the file takes its default.")
+        for setting in settings {
+            item("\(setting.key): \(setting.meaning)")
+            let takes = setting.values.map { "Values: " + $0.joined(separator: ", ") + "." } ?? setting.form.map { "A value is " + $0 + "." } ?? ""
+            item("\(takes) Default: \(setting.defaultValue.isEmpty ? "none" : setting.defaultValue).", indent: "      ")
+        }
+
+        if !settings.contains(where: { $0.key.hasPrefix("experiments.") }) {
+            item("experiments: features being tried, each off by default. There are none right now.")
+        }
+
+        section("Shorthands (\(ShorthandsFile.fileName))")
+        lines.append("A shorthand is {kind, for, shorthand}. Kinds:")
+        for kind in shorthandKinds { item("\(kind.kind): for is \(kind.for)") }
+        lines.append("Example: \(ctl) shorthands set repository acme/web Web")
+
+        section("What changes what")
+        for task in tasks {
+            item(task.what)
+            item("\(ctl) \(task.command)" + (task.mcpTool.map { "   MCP: \($0)" } ?? "   (no MCP tool)"), indent: "      ")
+        }
+
+        section("Worked example: add a list")
+        for (number, step) in example.enumerated() {
+            lines.append("\(number + 1). \(step.what)")
+            item(([ctl] + step.arguments.map(Self.shellQuoted)).joined(separator: " "), indent: "     ")
+            item("MCP: \(step.mcpTool) \(step.mcpArguments)", indent: "     ")
+        }
+        return lines.joined(separator: "\n") + "\n"
+    }
+}
+
+extension ControlCommand {
+    static let configurationGuideHelp = """
+        \(name) configuration-guide [--json] [--config <folder>]
+
+        Start here. Prints what an agent or a person needs to configure PR Inspector with this
+        tool alone: where the configuration folder is, each file and what it holds, every filter
+        field with its operators and values, the sort and grouping keys, the general settings
+        with their values, which command or MCP tool changes each thing, and a worked example of
+        adding a list. It reads nothing from the folder and changes nothing.
+
+        Options:
+          --json              Print the same as JSON.
+          --config <folder>   Name this folder in the guide instead of the app's.
+        """
+
+    static func configurationGuide(_ arguments: [String], folder: URL) -> ControlCommandResult {
+        if arguments.contains("--help") || arguments.contains("-h") { return .success(configurationGuideHelp + "\n") }
+        if let unknown = arguments.first(where: { $0 != "--json" }) {
+            return .failure("Unknown option: \(unknown).\n\n\(configurationGuideHelp)\n", exitCode: 2)
+        }
+        let guide = ConfigurationGuide.make(folder: folder)
+        return arguments.contains("--json") ? encodeJSON(guide) : .success(guide.text)
+    }
+}

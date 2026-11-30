@@ -102,7 +102,7 @@ final class MCPServer {
                 "protocolVersion": version,
                 "capabilities": ["tools": ["listChanged": false]],
                 "serverInfo": ["name": "github-pr-explorer", "version": "1"],
-                "instructions": "Saved filters, shorthands and stars for github-pr-explorer. The saved filter Everything is built in and always first. Try a filter with filter_evaluate before saving it. Filters use one language: sets joined by OR, each holding conditions joined by AND.",
+                "instructions": "Saved filters, shorthands and stars for PR Inspector. The saved filter Everything is built in and always first. Try a filter with filter_evaluate before saving it. Filters use one language: sets joined by OR, each holding conditions joined by AND.",
             ]
         case "ping":
             result = [:]

@@ -1,6 +1,6 @@
 # Plan
 
-The current plan for github-pr-explorer. It changes as we learn. [VISION.md](VISION.md) holds what does not change, and [planning/decided.md](planning/decided.md) holds what is settled.
+The current plan for PR Inspector. It changes as we learn. [VISION.md](VISION.md) holds what does not change, and [planning/decided.md](planning/decided.md) holds what is settled.
 
 Last updated 2026-11-29, after the owner adopted two new windows as the app and the old window was removed.
 

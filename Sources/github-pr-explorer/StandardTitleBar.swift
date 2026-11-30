@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The app's name as shown to people.
 enum AppName {
-    static let display = "GitHub PR Explorer"
+    static let display = "PR Inspector"
 }
 
 /// Gives the window it sits in a plain title bar with the app's name centered in it, so every

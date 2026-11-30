@@ -5,7 +5,7 @@
 > There is no history to mine, so each line traces to something the owner said, not to merged work.
 > "Teams add their own facts and actions" and "An agent can set it up" were added the same day, from the owner's second note.
 
-`github-pr-explorer` exists so that finding, reading, and deciding on a pull request never waits on a web page.
+PR Inspector exists so that finding, reading, and deciding on a pull request never waits on a web page.
 It serves people and teams who spend their day in GitHub pull requests.
 It owns exactly one thing: a copy of the pull requests you care about, kept current on this Mac, and a native page for each one that the team arranges for itself.
 

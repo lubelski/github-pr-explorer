@@ -78,8 +78,9 @@ struct ListAndDetailsWindowView: View {
 
 // MARK: - The list
 
-/// The list of pull requests: a header with the list's name, its count and Filter…, then rows of
-/// three lines each, on the system's list, in the chosen list's sort (`ListArrangement`).
+/// The list of pull requests: a header with the list's name, its count and the view editor's
+/// button, then rows of three lines each, on the system's list, in the list's sort and grouping
+/// as shown (`ListArrangement`), which may be a trial from the view editor.
 ///
 /// A click selects, Up and Down select as they move, and a double-click or Return opens the
 /// selected pull request in its own window. A click on empty space clears nothing: the system
@@ -166,8 +167,9 @@ struct ListAndDetailsList: View {
                                  omitting: omitted)
     }
 
+    /// The list's name as shown: on a saved list, the name tried in the view editor.
     private var title: String {
-        NavigationListRow.title(of: model.selectedFilter)
+        model.selectedFilter.isEverything ? NavigationListRow.title(of: model.selectedFilter) : model.lists.name
     }
 
     private func header(count: Int) -> some View {
@@ -196,7 +198,7 @@ struct ListAndDetailsList: View {
             }
             Spacer(minLength: 8)
             ListAndDetailsHeaderButtons(model: model)
-            ListAndDetailsFilterButton(model: model)
+            ViewEditorButton(model: model)
         }
         .padding(.horizontal, 16)
         .padding(.top, 14)
@@ -259,22 +261,9 @@ struct ListAndDetailsGroupHeading: View {
     }
 }
 
-/// "Filter…": opens the Filter popover on the list's saved filter.
-struct ListAndDetailsFilterButton: View {
-    @Bindable var model: AppModel
-
-    var body: some View {
-        Button("Filter\u{2026}") { model.showsFilterPopover.toggle() }
-            .controlSize(.small)
-            .help("Filter the list by status, organization, repository, author, review state or draft")
-            .popover(isPresented: $model.showsFilterPopover, arrowEdge: .bottom) {
-                FilterPopover(model: model) { model.showsFilterPopover = false }
-            }
-    }
-}
-
-/// The buttons before Filter… while the list's filter is changed and not saved: Clear and Save
-/// List… on Pull Requests, Revert and Save on a saved list (`ListFilterState.headerButtons`).
+/// The buttons before the view editor's button while the list is changed and not saved: Clear
+/// and Save List… on Pull Requests, Revert and Save on a saved list
+/// (`ListFilterState.headerButtons`). They do what the view editor's footer does.
 struct ListAndDetailsHeaderButtons: View {
     @Bindable var model: AppModel
 
@@ -283,14 +272,22 @@ struct ListAndDetailsHeaderButtons: View {
             Group {
                 switch button.kind {
                 case .clear, .revert:
-                    Button(button.title) { model.discardFilterChange() }
+                    Button(button.title) { model.revertTypedTextAndChange() }
                 case .save:
-                    Button(button.title) { model.saveFilterChangeToSelectedList() }
-                case .saveList:
-                    Button(button.title) { model.showsSaveListPopover.toggle() }
-                        .popover(isPresented: $model.showsSaveListPopover, arrowEdge: .bottom) {
-                            SaveListPopover(model: model, filter: model.currentFilter) { model.showsSaveListPopover = false }
-                        }
+                    Button(button.title) {
+                        model.commitTypedText()
+                        model.saveChangeToSelectedList()
+                    }
+                case .saveList, .saveAsNewList:
+                    Button(button.title) {
+                        model.commitTypedText()
+                        model.showsSaveListPopover.toggle()
+                    }
+                    .popover(isPresented: $model.showsSaveListPopover, arrowEdge: .bottom) {
+                        NewListPopover(model: model) { model.showsSaveListPopover = false }
+                    }
+                case .deleteList:
+                    EmptyView()
                 }
             }
             .controlSize(.small)

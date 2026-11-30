@@ -25,10 +25,11 @@ final class AppModel {
     /// default, and then every label is as it was.
     var shorthands = Shorthands.none
 
-    /// The lists, the one chosen, and a filter applied on it and not saved (`ListFilterState`).
-    /// The lists are Everything, then the saved filters from `saved-filters.json`, in their
-    /// order. The filter applied is window state that is not remembered: it is dropped on Clear
-    /// and Revert, on choosing another list, and on quitting. See `AppModel+SavedFilters.swift`.
+    /// The lists, the one chosen, and what is tried on it in the view editor and not saved
+    /// (`ListFilterState`). The lists are Everything, then the saved filters from
+    /// `saved-filters.json`, in their order. What is tried is window state that is not
+    /// remembered: it is dropped on Clear and Revert, on choosing another list, and on
+    /// quitting. See `AppModel+SavedFilters.swift`.
     var lists = ListFilterState() {
         didSet {
             if lists.chosenID != oldValue.chosenID { didChooseFilter(from: oldValue.chosenID) }
@@ -36,15 +37,19 @@ final class AppModel {
     }
     /// Everything, then the saved filters, in their order.
     var savedFilters: [SavedFilter] { lists.lists }
-    /// A filter applied from the Filter popover and not saved. It takes the place of the list's
-    /// saved filter, and the list's header says "Filtered" or "Edited".
-    var appliedFilter: PullRequestFilter? { lists.applied }
-    /// The saved filter whose editing popover is open, from its row's right-click menu.
-    var editingFilterID: String?
-    /// Whether the Filter popover is open.
-    var showsFilterPopover = false
+    /// Whether the view editor is open, from its button in the list's header or Edit List… on
+    /// a list's row.
+    var showsViewEditor = false
     /// Whether Save List…’s popover is open, from the header of a filtered Pull Requests.
     var showsSaveListPopover = false
+    /// Whether the name popover of the view editor's Save List… or Save as New List… is open.
+    var showsEditorNewListPopover = false
+    /// The name and description typed in the view editor and not yet tried on the list. They
+    /// wait for a pause in typing (`typingPause`), so the list, its counts and the navigation
+    /// list are not worked out again on every key. See `typeListName`.
+    @ObservationIgnored var typedName: String?
+    @ObservationIgnored var typedDescription: String?
+    @ObservationIgnored var typedTextTask: Task<Void, Never>?
     /// Writes saved filters to the configuration folder. Set by the app, and by renders to a
     /// temporary folder. Without one, the window cannot change saved filters.
     @ObservationIgnored var savedFilterStore: SavedFilterStore?

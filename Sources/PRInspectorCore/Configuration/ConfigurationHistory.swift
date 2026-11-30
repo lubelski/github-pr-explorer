@@ -5,7 +5,7 @@ import Foundation
 public enum ChangeAuthor: String, Sendable, Hashable, CaseIterable {
     /// The app's Settings window.
     case settingsWindow = "Settings window"
-    /// The main window, such as saving a filter from the Filter popover or a saved filter's menu.
+    /// The main window, such as saving a list from the view editor or a list's menu.
     case mainWindow = "main window"
     /// A person, an editor, or an agent changed a file, and the app or `ctl` noticed it.
     case editedOnDisk = "edited on disk"

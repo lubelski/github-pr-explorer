@@ -1,7 +1,6 @@
 import Foundation
 
-/// A filter while it is being edited in the window: the Filter popover and the popover that
-/// edits a saved filter both hold one. It is the filter language's sets and conditions, with
+/// A filter while it is being edited in the window: the view editor holds one. It is the filter language's sets and conditions, with
 /// an identity on each so a view can keep track of them while they move, and with room for a
 /// condition that has no value yet.
 ///

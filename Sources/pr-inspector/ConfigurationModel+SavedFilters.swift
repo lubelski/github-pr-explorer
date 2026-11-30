@@ -23,4 +23,9 @@ extension ConfigurationModel: SavedFilterStore {
     func removeSavedFilter(id: String) -> Bool {
         change { try store.removeSavedFilter(id: id, author: .mainWindow) }
     }
+
+    @discardableResult
+    func changeListArrangement(id: String, to arrangement: ListArrangement) -> Bool {
+        change { try store.changeListArrangement(id: id, author: .mainWindow) { $0 = arrangement } }
+    }
 }

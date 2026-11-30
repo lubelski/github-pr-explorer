@@ -102,14 +102,14 @@ enum SettingsPreviews {
 
     /// The window with Settings open on `section`, over the configuration `model` holds.
     static func window(_ model: ConfigurationModel, _ section: SettingsSection, sync: SyncModel = previewSync(),
-                       sheetHeight: CGFloat? = nil) -> AnyView {
+                       commandLineTool: CommandLineTool? = nil, sheetHeight: CGFloat? = nil) -> AnyView {
         let world = MockWorld.standard
         let app = AppModel(index: world.index, now: world.now, build: .preview)
         app.apply(model.snapshot, previous: nil)
         let windowSelection = MainWindowSelectionModel(model: app)
         windowSelection.show(.pullRequests)
         let context = SettingsContext(build: .preview, world: world, updater: .unavailable(), sync: sync,
-                                      index: { [app] in app.index })
+                                      index: { [app] in app.index }, commandLineTool: commandLineTool)
         let settings = SettingsSheetContext(configuration: model, context: context)
         let window = ListAndDetailsWindowView(model: app, windowSelection: windowSelection, settingsPresenter: SettingsPresenter(),
                                               updater: .unavailable(), settings: settings)
@@ -222,6 +222,17 @@ enum SettingsPreviews {
             State(name: "settings-shorthands-clash", size: CGSize(width: 900, height: 900)) {
                 window(model(shorthandStore([(.repository, "acme/docs", "Web")])), .shorthands)
             },
+            // Command Line Tool: in an installed copy, at a placeholder path, and run without a bundle.
+            State(name: "settings-command-line-tool") {
+                let store = store()
+                _ = try? store.prepare(author: .app)
+                return window(model(store), .commandLineTool, commandLineTool: placeholderTool)
+            },
+            State(name: "settings-command-line-tool-unavailable") {
+                let store = store()
+                _ = try? store.prepare(author: .app)
+                return window(model(store), .commandLineTool)
+            },
             State(name: "settings-experiments") {
                 let store = store()
                 _ = try? store.prepare(author: .app)
@@ -241,6 +252,9 @@ enum SettingsPreviews {
             },
         ]
     }
+
+    /// The tool as an installed copy in /Applications has it. A placeholder, never this Mac's.
+    static let placeholderTool = CommandLineTool(url: URL(filePath: "/Applications/PR Inspector.app/Contents/Helpers/pr-inspector-ctl"))
 
     /// A sync that has run a while, with placeholder counts.
     static var syncedStatus: GitHubSyncStatus {

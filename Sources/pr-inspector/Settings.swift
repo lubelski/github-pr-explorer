@@ -11,6 +11,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
     case history
     case github
     case shorthands
+    case commandLineTool
     case experiments
     case debugging
 
@@ -22,6 +23,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .history: "History"
         case .github: "GitHub"
         case .shorthands: "Shorthands"
+        case .commandLineTool: "Command Line Tool"
         case .experiments: "Experiments"
         case .debugging: "Debugging"
         }
@@ -33,6 +35,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .history: "clock.arrow.circlepath"
         case .github: "arrow.triangle.pull"
         case .shorthands: "character.textbox"
+        case .commandLineTool: "terminal"
         case .experiments: "flask"
         case .debugging: "ladybug"
         }
@@ -49,6 +52,9 @@ struct SettingsContext {
     /// The index the main window shows, for the repositories and people Shorthands offers.
     /// Without one, the mock world's.
     var index: (@MainActor () -> any PullRequestIndex)?
+    /// `pr-inspector-ctl` in the running app's bundle, for Command Line Tool. Nil when the app
+    /// runs without a bundle, as from `swift run` or the windowless renderer.
+    var commandLineTool: CommandLineTool?
 }
 
 /// One section of Settings, as its sheet shows it.
@@ -64,6 +70,7 @@ struct SettingsSectionView: View {
         case .github: GitHubSettingsView(configuration: configuration, sync: context.sync)
         case .shorthands: ShorthandsSettingsView(configuration: configuration,
                                                  candidates: ShorthandCandidates(index: context.index?() ?? context.world.index))
+        case .commandLineTool: CommandLineToolSettingsView(tool: context.commandLineTool)
         case .experiments: ExperimentsSettingsView(configuration: configuration)
         case .debugging: DebuggingSettingsView(configuration: configuration, context: context)
         }

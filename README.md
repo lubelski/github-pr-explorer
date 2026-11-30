@@ -37,7 +37,7 @@ Each command takes `--help`.
 
 ### The app
 
-`scripts/bundle.sh` builds and signs `build/PR Inspector.app`. It does not install or launch it. Run the bundle rather than `swift run`, which draws in the old look.
+`scripts/bundle.sh` builds and signs `build/PR Inspector.app`, with `pr-inspector-ctl` inside it at `Contents/Helpers/pr-inspector-ctl`. It does not install or launch it. Run the bundle rather than `swift run`, which draws in the old look.
 
 ```sh
 scripts/bundle.sh
@@ -133,6 +133,21 @@ The folder is a local git repository with no remote. Every valid change is commi
 
 ### From the command line
 
+The tool ships inside the app. In a copy installed in `/Applications`, it is:
+
+```
+/Applications/PR Inspector.app/Contents/Helpers/pr-inspector-ctl
+```
+
+The app's name has a space in it, so quote the path in a shell, or link the tool onto your PATH:
+
+```sh
+"/Applications/PR Inspector.app/Contents/Helpers/pr-inspector-ctl" --version
+ln -s "/Applications/PR Inspector.app/Contents/Helpers/pr-inspector-ctl" ~/bin/pr-inspector-ctl   # any folder on your PATH
+```
+
+A copy in `~/Applications` has it at the same place under that folder. `--version` prints the version, build and commit of the app it ships in, the same ones the app shows, and an update to the app updates the tool with it. The commands below are written as if the tool is on your PATH.
+
 Every command takes `--config <folder>` to use another folder, which is how the tests run.
 
 ```sh
@@ -164,11 +179,15 @@ pr-inspector-ctl filters remove blocked
 
 `pr-inspector-ctl mcp` is an MCP server over standard input and output. Its tools do what `filters` and `shorthands` do, and `saved_filter_add` and `saved_filter_change` take `description`, `sortLevels`, `groupBy`, `groupOrder` and `groupsStartOpen`: `saved_filters_list`, `saved_filter_show`, `filter_evaluate`, `saved_filter_add`, `saved_filter_change`, `saved_filter_move`, `saved_filter_remove`, `shorthands_list`, `shorthand_set` and `shorthand_remove`. The general settings are not tools yet.
 
+For an installed copy, give the MCP client the tool's full path. The path is one JSON string, space and all:
+
 ```json
-{"mcpServers": {"pr-inspector": {"command": "pr-inspector-ctl", "args": ["mcp"]}}}
+{"mcpServers": {"pr-inspector": {"command": "/Applications/PR Inspector.app/Contents/Helpers/pr-inspector-ctl", "args": ["mcp"]}}}
 ```
 
-From a checkout, put `swift run` in front of each command.
+With the tool linked onto your PATH, `"command": "pr-inspector-ctl"` is enough.
+
+From a checkout, put `swift run` in front of each command. Built that way, outside the app, `--version` says `dev (0) · unbundled`.
 
 ## Where things are
 

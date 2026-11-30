@@ -42,6 +42,7 @@ enum ControlCommand {
                                  the same saved filter operations as tools.
 
         Options:
+          --version              Print the version of the app this tool shipped in.
           --config <folder>      Use this configuration folder instead of the app's.
           --index <folder>       Use this synced index folder instead of the app's, which is
                                  ~/Library/Application Support/pr-inspector/index.
@@ -91,6 +92,16 @@ enum ControlCommand {
         pull-requests/acme-api-4826.json. Keys are sorted and dates are ISO 8601, so two
         exports are byte for byte the same. The directory is created if it does not exist.
         """
+
+    /// `--version`: one line, `pr-inspector-ctl 1.2.0 (431) · b41c422`, the same version, build
+    /// and commit the app shows, read from the `Info.plist` of the app the tool sits in.
+    /// `main` answers it before anything reads Application Support.
+    static func version(_ arguments: [String], build: BuildInfo) -> ControlCommandResult {
+        guard arguments == ["--version"] else {
+            return .failure("--version takes no other arguments.\n", exitCode: 2)
+        }
+        return .success("\(name) \(build.summary)\n")
+    }
 
     /// Runs a command. With `sourceFromSettings`, list and show read the index the
     /// `pullRequestSource` setting names when `--source` is not given, as the real tool does.

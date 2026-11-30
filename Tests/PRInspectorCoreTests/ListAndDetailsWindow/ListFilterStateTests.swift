@@ -3,7 +3,9 @@ import Testing
 @testable import PRInspectorCore
 
 /// The list's filter: when the header says Filtered or Edited, which buttons it offers, its
-/// count, the name offered for a new list, and Clear, Save List…, Revert and Save.
+/// count, the name offered for a new list, and Clear, Save List…, Revert and Save. The view
+/// editor's other trials, sort, grouping, name and description, are in
+/// `ListFilterStateViewEditorTests`.
 @Suite struct ListFilterStateTests {
     let blocked = PullRequestFilter([FilterCondition(field: .status, values: ["mergeConflicts", "checkFailed"]),
                                      FilterCondition(field: .repository, values: ["acme/api"])])
@@ -183,7 +185,7 @@ import Testing
 
     @Test func saveListAddsChoosesAndLeavesPullRequestsPlain() throws {
         var filtered = state(applied: blocked)
-        let made = filtered.saveAsNewList(filtered.shown, named: "  Blocked in api  ")
+        let made = filtered.saveAsNewList(named: "  Blocked in api  ")
         let saved = try #require(made)
         #expect(saved.name == "Blocked in api")
         #expect(saved.id == "blocked-in-api")
@@ -206,14 +208,14 @@ import Testing
     @Test func saveListWithABlankNameChangesNothing() {
         var filtered = state(applied: blocked)
         let before = filtered
-        let made = filtered.saveAsNewList(blocked, named: " ")
+        let made = filtered.saveAsNewList(named: " ")
         #expect(made == nil)
         #expect(filtered == before)
     }
 
     @Test func saveListWithATakenNameKeepsBothWithDistinctIDs() throws {
         var filtered = state(applied: blocked)
-        let made = filtered.saveAsNewList(blocked, named: "Mine")
+        let made = filtered.saveAsNewList(named: "Mine")
         let saved = try #require(made)
         #expect(saved.id == "mine-2")
         #expect(filtered.lists.filter { $0.name == "Mine" }.count == 2)

@@ -2,8 +2,8 @@ import Foundation
 
 // How a list's pull requests are put in order and grouped: its sort levels and its grouping.
 // A saved list keeps one (`SavedFilter.arrangement`) and so does Pull Requests
-// (`SavedFilterFile.pullRequestsList`). The view editor, Figma row E.8, is to set them; until it
-// is built, the configuration file, `pr-inspector-ctl filters change` and MCP do.
+// (`SavedFilterFile.pullRequestsList`). The view editor, Figma row E.8, sets them, and so do the
+// configuration file, `pr-inspector-ctl filters change` and MCP.
 //
 // The names in the file are `sortLevels` and `grouping`, with `by`, `direction`, `order` and
 // `startsOpen` inside. They are new on purpose: `groupBy`, `groupOrder` and `starredOnTop`
@@ -493,4 +493,65 @@ extension ListArrangement {
             "\(key.rawValue): \(key.orders.map(\.rawValue).joined(separator: ", ")) (default \(key.defaultOrder.rawValue))"
         }.joined(separator: "; ")
     }
+}
+
+// MARK: - What the view editor offers
+
+extension ListSortKey {
+    /// The direction's title in the view editor's pop-up button, fitted to the key: "Newest on
+    /// Top", "Smallest on Top", "Most Urgent on Top".
+    public func directionTitle(_ direction: ListSortDirection) -> String {
+        switch (self, direction) {
+        case (.updated, .descending), (.created, .descending): "Newest on Top"
+        case (.updated, .ascending), (.created, .ascending): "Oldest on Top"
+        case (.size, .descending): "Largest on Top"
+        case (.size, .ascending): "Smallest on Top"
+        case (.status, .descending): "Most Urgent on Top"
+        case (.status, .ascending): "Least Urgent on Top"
+        }
+    }
+}
+
+extension ListGroupOrder {
+    /// The order's title in the view editor's pop-up button.
+    public var editorTitle: String {
+        switch self {
+        case .name: "By Name"
+        case .count: "Most Pull Requests First"
+        case .status: "Most Urgent First"
+        }
+    }
+}
+
+extension ListGrouping {
+    /// What the view editor's "Group by" pop-up button does: groups by `key`, keeping the order
+    /// when it fits the new grouping and otherwise taking its default, and keeping whether
+    /// groups start open. None is not grouped. The same rule as `ListArrangement.Change`.
+    public mutating func choose(_ key: ListGroupKey) {
+        guard key != .none else {
+            self = .none
+            return
+        }
+        let order = isGrouped && key.orders.contains(order) ? order : key.defaultOrder
+        self = ListGrouping(by: key, order: order, startsOpen: startsOpen)
+    }
+}
+
+extension ListArrangement {
+    /// The keys a sort level's pop-up button offers: its own, then those no other level uses,
+    /// in the keys' order. A key is in the sort levels once at most.
+    public func sortKeys(forLevel position: Int) -> [ListSortKey] {
+        let others = Set(sortLevels.enumerated().filter { $0.offset != position }.map(\.element.by))
+        let own = sortLevels.indices.contains(position) ? [sortLevels[position].by] : []
+        return own + ListSortKey.allCases.filter { !others.contains($0) && !own.contains($0) }
+    }
+
+    /// The key "Add a Sort Level" adds: the first no level uses, or nil when every key is used.
+    public var nextSortKey: ListSortKey? {
+        let used = Set(sortLevels.map(\.by))
+        return ListSortKey.allCases.first { !used.contains($0) }
+    }
+
+    /// What the view editor's Sort section says when there are no sort levels.
+    public static let noSortLevelsWords = "No sort levels, so the most recently updated are on top."
 }

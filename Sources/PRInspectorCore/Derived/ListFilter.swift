@@ -11,7 +11,7 @@ import Foundation
 /// The menu's choices are kept as plain sets so the menu can tick them. Its conditions are the
 /// filter language's (`FilterCondition`), and `filter` gives it as a filter of one set.
 ///
-/// Since the window moved to saved filters and the Filter popover, which edit the filter
+/// Since the window moved to saved filters and the view editor, which edit the filter
 /// language directly (`FilterDraft`), nothing in the window uses this type. Its `ReviewState`
 /// is still the review state's vocabulary. The rest is to go, with its tests.
 public struct ListFilter: Codable, Sendable, Hashable {

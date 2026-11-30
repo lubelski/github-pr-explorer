@@ -1,15 +1,18 @@
 import Foundation
 
-// The main window's lists and the filter its list shows, worked out without SwiftUI: which list
-// is chosen in the navigation list, a filter applied on it from Filter… and not saved, what the
-// list's header says about that, and the buttons it offers (Figma rows E.2 and E.4).
+// The main window's lists and what its list shows, worked out without SwiftUI: which list is
+// chosen in the navigation list, the changes tried on it in the view editor and not saved, what
+// the list's header says about them, and the buttons the header and the editor's footer offer
+// (Figma rows E.2, E.4 and E.8).
 //
-// A change to a filter is a trial until it is saved. On Pull Requests the header says
-// "Filtered" and offers Clear and Save List…, which keeps the filter as a new list. On a saved
-// list it says "Edited" and offers Revert and Save, which writes the filter into that list.
-// Choosing another list drops the change.
+// A change is a trial until it is saved. On a saved list the trial can be its filter, its sort
+// and grouping, its name and its description; the header says "Edited" and offers Revert and
+// Save, which writes all of them into the list. On Pull Requests only the filter is a trial; the
+// header says "Filtered" and offers Clear and Save List…, which keeps the filter, sort and
+// grouping as a new list. Pull Requests' sort and grouping are kept as soon as they change, so
+// they are never a trial. Choosing another list drops the trial.
 
-/// The lists, the one chosen, and a filter applied on it and not saved.
+/// The lists, the one chosen, and the changes tried on it and not saved.
 ///
 /// The window's model holds one and writes what a save returns to `saved-filters.json`. A
 /// change made anywhere else, such as a hand edit or `ctl`, comes back through `takeIn`.
@@ -19,9 +22,18 @@ public struct ListFilterState: Sendable, Hashable {
     public private(set) var lists: [SavedFilter]
     /// The id of the list the window shows.
     public private(set) var chosenID: String
-    /// A filter applied from the Filter popover and not saved. Never one equivalent to the
-    /// chosen list's own filter: applying that drops it instead.
+    /// A filter tried in the view editor and not saved. Never one equivalent to the chosen
+    /// list's own filter: trying that drops it instead.
     public private(set) var applied: PullRequestFilter?
+    /// A sort and grouping tried on a saved list and not saved. Never the list's own, and never
+    /// set on Pull Requests, whose arrangement is kept at once (`setArrangement`).
+    public private(set) var appliedArrangement: ListArrangement?
+    /// The name as typed in the view editor, kept as typed so the field shows what was typed.
+    /// Only on a saved list. Nil, or a name that trims to the saved one, is no change.
+    public private(set) var appliedName: String?
+    /// The description as typed in the view editor. Only on a saved list. Nil, or a text that
+    /// cleans to the saved one (`SavedFilter.cleanDescription`), is no change.
+    public private(set) var appliedDescription: String?
 
     public init(lists: [SavedFilter] = [.everything] + SavedFilterFile.defaults.savedFilters,
                 chosenID: String = SavedFilter.everythingID, applied: PullRequestFilter? = nil) {
@@ -31,26 +43,45 @@ public struct ListFilterState: Sendable, Hashable {
         if let applied { apply(applied) }
     }
 
-    /// The list chosen, or Everything when its id is gone.
+    /// The list chosen, as it is saved, or Everything when its id is gone.
     public var chosen: SavedFilter {
         lists.first { $0.id == chosenID } ?? .everything
     }
 
-    /// The filter the list shows: the one applied on it, or else the list's own.
+    /// The filter the list shows: the one tried on it, or else the list's own.
     public var shown: PullRequestFilter {
         applied ?? chosen.filter
     }
 
-    /// How the list is sorted and grouped: the chosen list's own arrangement. Nothing changes
-    /// it here yet. The view editor is to let a person try a sort or grouping before saving it,
-    /// as a filter is tried today, and will add an arrangement applied beside `applied`.
+    /// How the list is sorted and grouped: the arrangement tried on it, or else its own.
     public var arrangement: ListArrangement {
-        chosen.arrangement
+        appliedArrangement ?? chosen.arrangement
     }
 
-    /// The chosen list's description, one line, or nil. Pull Requests has none.
+    /// The name the list's header shows: the name tried, trimmed, or the saved one when the
+    /// name tried is blank.
+    public var name: String {
+        guard !chosen.isEverything, let appliedName else { return chosen.name }
+        let trimmed = appliedName.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? chosen.name : trimmed
+    }
+
+    /// What the view editor's name field holds: the name as typed, or the saved one.
+    public var nameAsTyped: String {
+        appliedName ?? chosen.name
+    }
+
+    /// What the view editor's description field holds: the description as typed, or the saved
+    /// one, or empty.
+    public var descriptionAsTyped: String {
+        appliedDescription ?? chosen.description ?? ""
+    }
+
+    /// The list's description as shown, one line, or nil: the one tried, or else the saved one.
+    /// Pull Requests has none.
     public var description: String? {
-        SavedFilter.cleanDescription(chosen.description)
+        guard !chosen.isEverything else { return nil }
+        return SavedFilter.cleanDescription(appliedDescription ?? chosen.description)
     }
 
     /// The line under the list's title: the count, then the description where the list has
@@ -61,18 +92,48 @@ public struct ListFilterState: Sendable, Hashable {
         return "\(count) \u{00B7} \(description)"
     }
 
-    /// True when a filter is applied that the chosen list does not have.
-    public var hasChange: Bool {
+    // MARK: What is changed
+
+    /// True when a filter is tried that the chosen list does not have.
+    public var filterIsChanged: Bool {
         applied.map { !$0.isEquivalent(to: chosen.filter) } ?? false
+    }
+
+    /// True when a sort or grouping is tried that the chosen list does not have.
+    public var arrangementIsChanged: Bool {
+        appliedArrangement.map { $0 != chosen.arrangement } ?? false
+    }
+
+    /// True when a name is tried that, trimmed, differs from the saved one, blank included.
+    public var nameIsChanged: Bool {
+        guard !chosen.isEverything, let appliedName else { return false }
+        return appliedName.trimmingCharacters(in: .whitespacesAndNewlines) != chosen.name
+    }
+
+    /// True when a description is tried that, cleaned, differs from the saved one.
+    public var descriptionIsChanged: Bool {
+        guard !chosen.isEverything, let appliedDescription else { return false }
+        return SavedFilter.cleanDescription(appliedDescription) != SavedFilter.cleanDescription(chosen.description)
+    }
+
+    /// True when anything is tried that the chosen list does not have: its filter, its sort
+    /// and grouping, its name or its description.
+    public var hasChange: Bool {
+        filterIsChanged || arrangementIsChanged || nameIsChanged || descriptionIsChanged
+    }
+
+    /// True when the name tried can be saved: a list needs a name.
+    public var nameCanBeSaved: Bool {
+        Self.canSave(name: nameAsTyped)
     }
 
     // MARK: What the header shows
 
-    /// The word after the list's title when its filter is changed and not saved.
+    /// The word after the list's title when the list is changed and not saved.
     public enum Mark: String, Sendable, Hashable {
         /// On Pull Requests: a filter is applied.
         case filtered
-        /// On a saved list: its filter is changed.
+        /// On a saved list: something about it is changed.
         case edited
 
         public var title: String {
@@ -85,30 +146,44 @@ public struct ListFilterState: Sendable, Hashable {
         public var help: String {
             switch self {
             case .filtered: "A filter is applied and not saved. Clear shows every pull request again."
-            case .edited: "This list\u{2019}s filter is changed and not saved. Revert goes back to the saved one."
+            case .edited: "This list is changed and not saved. Revert goes back to the list as it is saved."
             }
         }
     }
 
-    /// "Filtered" on Pull Requests and "Edited" on a saved list, when the filter is changed;
-    /// otherwise nil.
+    /// "Filtered" on Pull Requests and "Edited" on a saved list, when it is changed; otherwise
+    /// nil.
     public var mark: Mark? {
         guard hasChange else { return nil }
         return chosen.isEverything ? .filtered : .edited
     }
 
-    /// The buttons before Filter… in the list's header, left to right: Clear and Save List… on
-    /// a filtered Pull Requests, Revert and Save on an edited list, and none otherwise.
-    /// `canChangeLists` is false where the window cannot write saved filters; the buttons that
-    /// save are then disabled, and Clear and Revert still work.
+    /// The buttons before the view editor's button in the list's header, left to right: Clear
+    /// and Save List… on a filtered Pull Requests, Revert and Save on an edited list, and none
+    /// otherwise. `canChangeLists` is false where the window cannot write saved filters; the
+    /// buttons that save are then disabled, and Clear and Revert still work.
     public func headerButtons(canChangeLists: Bool) -> [ListHeaderButton] {
-        switch mark {
-        case nil: []
-        case .filtered?: [ListHeaderButton(.clear, canChangeLists: canChangeLists),
-                          ListHeaderButton(.saveList, canChangeLists: canChangeLists)]
-        case .edited?: [ListHeaderButton(.revert, canChangeLists: canChangeLists),
-                        ListHeaderButton(.save, canChangeLists: canChangeLists)]
+        guard mark != nil else { return [] }
+        return editorButtons(canChangeLists: canChangeLists).trailing.filter { $0.kind != .saveAsNewList }
+    }
+
+    /// The view editor's footer: at the left Delete List… on a saved list, and at the right
+    /// Revert, Save as New List… and Save on a saved list, or Clear and Save List… on Pull
+    /// Requests. Revert, Save, Clear and Save List… are enabled exactly when the header shows
+    /// them, so the two places always agree. Save also needs a name.
+    public func editorButtons(canChangeLists: Bool) -> (leading: [ListHeaderButton], trailing: [ListHeaderButton]) {
+        let changed = hasChange
+        if chosen.isEverything {
+            return ([], [ListHeaderButton(.clear, isEnabled: changed),
+                         ListHeaderButton(.saveList, isEnabled: changed && canChangeLists,
+                                          disabledHelp: canChangeLists ? nil : ListHeaderButton.cannotChangeListsHelp)])
         }
+        let cannot = canChangeLists ? nil : ListHeaderButton.cannotChangeListsHelp
+        return ([ListHeaderButton(.deleteList, isEnabled: canChangeLists, disabledHelp: cannot)],
+                [ListHeaderButton(.revert, isEnabled: changed),
+                 ListHeaderButton(.saveAsNewList, isEnabled: canChangeLists, disabledHelp: cannot),
+                 ListHeaderButton(.save, isEnabled: changed && canChangeLists && nameCanBeSaved,
+                                  disabledHelp: cannot ?? (nameCanBeSaved ? nil : ListHeaderButton.needsANameHelp))])
     }
 
     /// The line under the list's title: "9 of 35 pull requests" on a filtered Pull Requests,
@@ -134,6 +209,25 @@ public struct ListFilterState: Sendable, Hashable {
         return "\(base) \(number)"
     }
 
+    /// The name Save List… and Save as New List… fill in: on Pull Requests, the filter's words
+    /// (`suggestedName(for:)`); on a saved list, its name as shown with "copy" after it, as
+    /// Duplicate names a copy.
+    public var suggestedNewListName: String {
+        guard !chosen.isEverything else { return suggestedName(for: shown) }
+        return Self.copyName(name, taken: Set(lists.map(\.name)))
+    }
+
+    /// "Mine copy", or "Mine copy 2" when that is taken.
+    public static func copyName(_ name: String, taken: Set<String>) -> String {
+        var candidate = "\(name) copy"
+        var number = 2
+        while taken.contains(candidate) {
+            candidate = "\(name) copy \(number)"
+            number += 1
+        }
+        return candidate
+    }
+
     /// True when a name can be saved: anything but empty or blank.
     public static func canSave(name: String) -> Bool {
         !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -141,81 +235,139 @@ public struct ListFilterState: Sendable, Hashable {
 
     // MARK: Changes
 
-    /// Chooses the list the window shows. A filter applied on the list chosen before is dropped.
+    /// Chooses the list the window shows. Whatever was tried on the list chosen before is
+    /// dropped.
     public mutating func choose(_ id: String) {
         let next = lists.contains { $0.id == id } ? id : SavedFilter.everythingID
         guard next != chosenID else { return }
         chosenID = next
-        applied = nil
+        dropTrial()
     }
 
-    /// Apply in the Filter popover. A filter equivalent to the list's own is no change, so
-    /// nothing is applied and the header stays plain.
+    /// A filter tried in the view editor. A filter equivalent to the list's own is no change,
+    /// so nothing is tried and the header stays plain.
     public mutating func apply(_ filter: PullRequestFilter) {
         applied = filter.isEquivalent(to: chosen.filter) ? nil : filter
     }
 
-    /// Clear on Pull Requests and Revert on a saved list: the list shows as it is saved.
+    /// A sort and grouping chosen in the view editor. On a saved list it is tried, and the list
+    /// says Edited until it is saved or reverted; one equal to the list's own is no change. On
+    /// Pull Requests it is kept at once: it becomes Pull Requests' own here, and is returned
+    /// for the window to write (`pullRequestsList` in the file). Returns nil when there is
+    /// nothing to write.
+    public mutating func setArrangement(_ arrangement: ListArrangement) -> ListArrangement? {
+        guard chosen.isEverything else {
+            appliedArrangement = arrangement == chosen.arrangement ? nil : arrangement
+            return nil
+        }
+        guard let position = lists.firstIndex(where: { $0.isEverything }) else { return nil }
+        guard lists[position].arrangement != arrangement else { return nil }
+        lists[position].arrangement = arrangement
+        return arrangement
+    }
+
+    /// A name typed in the view editor, kept as typed. Pull Requests cannot be renamed, so
+    /// there it is ignored.
+    public mutating func applyName(_ name: String) {
+        guard !chosen.isEverything else { return }
+        appliedName = name == chosen.name ? nil : name
+    }
+
+    /// A description typed in the view editor, kept as typed. Pull Requests has none, so there
+    /// it is ignored.
+    public mutating func applyDescription(_ text: String) {
+        guard !chosen.isEverything else { return }
+        appliedDescription = text == (chosen.description ?? "") ? nil : text
+    }
+
+    /// Clear on Pull Requests and Revert on a saved list: the list shows as it is saved. On
+    /// Pull Requests that is its filter; its sort and grouping were kept as they changed.
     public mutating func discardChange() {
-        applied = nil
+        dropTrial()
     }
 
     /// Takes in the saved filters after a change from anywhere: the window, a hand edit, `ctl`
-    /// or MCP. A chosen list that is gone gives way to Pull Requests. A filter applied stays
-    /// unless it now equals the list's own.
+    /// or MCP. A chosen list that is gone gives way to Pull Requests. What was tried stays,
+    /// except a filter or an arrangement that now equals the list's own.
     public mutating func takeIn(_ filters: [SavedFilter]) {
         lists = filters
         if !filters.contains(where: { $0.id == chosenID }) {
             choose(SavedFilter.everythingID)
         }
         if let applied { apply(applied) }
+        if let appliedArrangement, appliedArrangement == chosen.arrangement { self.appliedArrangement = nil }
     }
 
-    /// Save List… and the Filter popover's save form: `filter` becomes a new list named `name`,
-    /// last in the navigation list, and is chosen, so whatever was applied on the list before is
-    /// gone. Returns the list to write, or nil, changing nothing, when the name is blank.
-    public mutating func saveAsNewList(_ filter: PullRequestFilter, named name: String) -> SavedFilter? {
+    /// Save List… on Pull Requests and Save as New List… on a saved list: what the list shows,
+    /// its filter, sort and grouping, and on a saved list its description, becomes a new list
+    /// named `name`, last in the navigation list, and is chosen. The list it was made from is
+    /// left as it is saved. Returns the list to write, or nil, changing nothing, when the name
+    /// is blank.
+    public mutating func saveAsNewList(named name: String) -> SavedFilter? {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
         let id = SavedFilter.id(forName: trimmed, taken: lists.map(\.id))
-        let saved = SavedFilter(id: id, name: trimmed, filter: filter)
+        let saved = SavedFilter(id: id, name: trimmed, filter: shown, description: description, arrangement: arrangement)
         lists.append(saved)
         chosenID = id
-        applied = nil
+        dropTrial()
         return saved
     }
 
-    /// Save on an edited list: the filter applied becomes the list's own, and the header goes
-    /// back to plain. Returns the list to write, or nil, changing nothing, on Pull Requests or
-    /// with no change.
+    /// Save on an edited list: everything tried, its name, description, filter, sort and
+    /// grouping, becomes the list's own, and the header goes back to plain. Returns the list to
+    /// write, or nil, changing nothing, on Pull Requests, with no change, or with a blank name.
     public mutating func saveChangeToChosenList() -> SavedFilter? {
-        guard hasChange, let applied, !chosen.isEverything,
+        guard hasChange, nameCanBeSaved, !chosen.isEverything,
               let position = lists.firstIndex(where: { $0.id == chosenID }) else { return nil }
-        lists[position].filter = applied
-        self.applied = nil
-        return lists[position]
+        var saved = lists[position]
+        saved.name = name
+        saved.description = description
+        saved.filter = shown
+        saved.arrangement = arrangement
+        lists[position] = saved
+        dropTrial()
+        return saved
+    }
+
+    private mutating func dropTrial() {
+        applied = nil
+        appliedArrangement = nil
+        appliedName = nil
+        appliedDescription = nil
     }
 }
 
-/// A button in the list's header, before Filter….
+/// A button in the list's header, before the view editor's button, or in the view editor's
+/// footer.
 public struct ListHeaderButton: Sendable, Hashable, Identifiable {
     public enum Kind: String, Sendable, Hashable {
-        case clear, saveList, revert, save
+        case clear, saveList, revert, save, saveAsNewList, deleteList
     }
 
     public var kind: Kind
     public var isEnabled: Bool
+    /// Why it is disabled, when that is not plain from the list: lists cannot be changed here,
+    /// or the name is blank.
+    public var disabledHelp: String?
 
     public var id: Kind { kind }
 
-    public init(_ kind: Kind, canChangeLists: Bool) {
+    public init(_ kind: Kind, isEnabled: Bool, disabledHelp: String? = nil) {
         self.kind = kind
-        isEnabled = canChangeLists || !kind.saves
+        self.isEnabled = isEnabled
+        self.disabledHelp = isEnabled ? nil : disabledHelp
     }
 
-    /// What the explanation is where lists cannot be changed, as the Filter popover's save
-    /// button has it.
+    /// The header's form: enabled unless it saves where lists cannot be changed.
+    public init(_ kind: Kind, canChangeLists: Bool) {
+        self.init(kind, isEnabled: canChangeLists || !kind.saves, disabledHelp: Self.cannotChangeListsHelp)
+    }
+
+    /// What the explanation is where lists cannot be changed.
     public static let cannotChangeListsHelp = "Lists cannot be changed here"
+    /// What Save says while the name is blank.
+    public static let needsANameHelp = "A list needs a name"
 
     public var title: String {
         switch kind {
@@ -223,24 +375,28 @@ public struct ListHeaderButton: Sendable, Hashable, Identifiable {
         case .saveList: "Save List\u{2026}"
         case .revert: "Revert"
         case .save: "Save"
+        case .saveAsNewList: "Save as New List\u{2026}"
+        case .deleteList: "Delete List\u{2026}"
         }
     }
 
     /// The tooltip: one short sentence, or the reason it is disabled.
     public var help: String {
-        guard isEnabled else { return Self.cannotChangeListsHelp }
+        if let disabledHelp { return disabledHelp }
         return switch kind {
         case .clear: "Show every open pull request again"
-        case .saveList: "Keep this filter as a new list in the navigation list"
+        case .saveList: "Keep this filter, sort and grouping as a new list in the navigation list"
         case .revert: "Go back to this list as it is saved"
-        case .save: "Keep this filter as this list\u{2019}s own"
+        case .save: "Keep these changes in this list"
+        case .saveAsNewList: "Keep this list as it is now as a new list, and leave this one as it is saved"
+        case .deleteList: "Delete this list. History in Settings keeps it."
         }
     }
 }
 
 extension ListHeaderButton.Kind {
     /// True for the buttons that write a list.
-    public var saves: Bool { self == .saveList || self == .save }
+    public var saves: Bool { self != .clear && self != .revert }
 }
 
 extension ListAndDetailsHeader {

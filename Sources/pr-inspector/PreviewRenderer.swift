@@ -12,7 +12,7 @@ import SwiftUI
 /// `ListAndDetailsPreviews`, `PullRequestWindowPreviews`, and the Settings previews.
 @MainActor
 enum PreviewRenderer {
-    static let argument = "--render-previews"
+    static let argument = SupportFolder.renderPreviewsArgument
 
     static func run(arguments: [String]) -> Int32 {
         guard let index = arguments.firstIndex(of: argument) else { return 2 }

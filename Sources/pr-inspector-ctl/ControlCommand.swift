@@ -170,13 +170,10 @@ enum ControlCommand {
         case "configuration-guide":
             return configurationGuide(rest, folder: folder)
         case "config":
-            moveEarlierListsFile(folder)
             return config(rest, folder: folder)
         case "shorthands":
-            moveEarlierListsFile(folder)
             return shorthands(rest, folder: folder)
         case "lists":
-            moveEarlierListsFile(folder)
             return lists(rest, folder: folder, index: pullRequests)
         case "mcp":
             return .failure("`\(name) mcp` runs an MCP server on standard input and output. Start it from an MCP client.\n\n\(mcpHelp)\n", exitCode: 2)
@@ -184,26 +181,6 @@ enum ControlCommand {
             return syncStatusOrHelp(rest, indexFolder: indexFolder)
         default:
             return .failure("Unknown command: \(first).\n\n\(help)\n", exitCode: 2)
-        }
-    }
-
-    /// Moves `saved-filters.json`, the lists' file until 2026-11-29, to `lists.json`, once, before
-    /// a command that reads or changes the configuration folder. The app does the same at launch;
-    /// whichever starts first moves it (`ConfigurationStore+ListsFileMove.swift`). A folder with
-    /// no `saved-filters.json` is not touched, so looking at a folder still never writes to it
-    /// apart from this one move. Only a move that failed is worth a line, on standard error, so a
-    /// script reading the output sees only what it asked for.
-    static func moveEarlierListsFile(_ folder: URL) {
-        let store = ConfigurationStore(folder: folder)
-        guard store.exists, FileManager.default.fileExists(atPath: store.earlierListsURL.path) else { return }
-        do throws(ConfigurationError) {
-            try store.prepare(author: .commandLine)
-        } catch {
-            FileHandle.standardError.write(Data(("warning: " + error.message + "\n").utf8))
-            return
-        }
-        if case .failed = store.listsFileMove, let report = store.listsFileMove.report {
-            FileHandle.standardError.write(Data(("warning: " + report + "\n").utf8))
         }
     }
 

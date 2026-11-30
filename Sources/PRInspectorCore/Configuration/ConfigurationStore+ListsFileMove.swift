@@ -4,8 +4,9 @@ import Foundation
 /// The one-time move of `saved-filters.json`, the lists' file until 2026-11-29, to `lists.json`,
 /// with its key `savedFilters` renamed `lists`.
 ///
-/// `prepare(author:)` runs it, so the app does at launch and `pr-inspector-ctl` before a command
-/// that reads or changes the folder, whichever starts first. It follows `SupportFolder`'s shape:
+/// `prepare(author:)` runs it, so the app does at launch, and `pr-inspector-ctl` and its MCP tools
+/// before a change they make, whichever comes first. A command that only reads never moves it:
+/// until it is moved, `reload` reads `saved-filters.json` where it is. It follows `SupportFolder`'s shape:
 /// the new file is made with one exclusive rename, and when anything is in doubt the earlier file
 /// is left where it is and still used.
 ///

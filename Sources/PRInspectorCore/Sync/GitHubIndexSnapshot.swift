@@ -92,6 +92,7 @@ public struct JSONFileIndexStorage: GitHubIndexStorage {
     public let folder: URL
 
     public init(folder: URL = Self.defaultFolder) {
+        SupportFolder.refuseTheRealFolderOutsideTheApp(folder)
         self.folder = folder
     }
 

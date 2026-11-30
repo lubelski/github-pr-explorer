@@ -46,7 +46,6 @@ extension ControlCommand {
         guard arguments.first == "mcp" else { return nil }
         if arguments.contains("--help") || arguments.contains("-h") { return .success(mcpHelp + "\n") }
         guard arguments.count == 1 else { return .failure("Unknown option for mcp: \(arguments.dropFirst().joined(separator: " ")).\n\n\(mcpHelp)\n", exitCode: 2) }
-        moveEarlierListsFile(folder)
         let server = MCPServer(folder: folder) {
             let chosen = source ?? (sourceFromSettings ? settingsSource(folder) : .mock)
             return chosen == .mock ? .success(IndexChoice(world: .standard)) : IndexChoice.synced(indexFolder)

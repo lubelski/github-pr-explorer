@@ -277,24 +277,46 @@ import Testing
 
     // MARK: Who moves it
 
-    @Test func theToolMovesItBeforeACommandThatReadsTheFolder() throws {
+    @Test func aCommandThatOnlyReadsNeverMovesIt() throws {
         let config = try Self.earlierFolder()
-        // The guide reads nothing from the folder, so it moves nothing.
-        _ = ControlCommand.run(["configuration-guide", "--config", config.folder.path])
-        #expect(config.exists("saved-filters.json") && !config.exists("lists.json"))
-
-        let result = ControlCommand.run(["lists", "list", "--config", config.folder.path])
-        #expect(result.exitCode == 0, "\(result.errorOutput)")
-        #expect(result.output.contains("ada-and-sam\t"))
-        #expect(!config.exists("saved-filters.json") && config.exists("lists.json"))
-        #expect(try config.versions()[0].author == ChangeAuthor.commandLine.rawValue)
+        let before = try config.versions().count
+        for arguments in [["configuration-guide"], ["config", "path"], ["config", "validate"], ["config", "show"],
+                          ["config", "history"], ["lists", "list"], ["lists", "show", "ada-and-sam"], ["shorthands", "list"],
+                          ["config", "--help"], ["lists", "--help"]] {
+            let result = ControlCommand.run(arguments + ["--config", config.folder.path])
+            #expect(result.exitCode == 0, "\(arguments): \(result.errorOutput)")
+            #expect(try config.read("saved-filters.json") == Self.earlierFile, "\(arguments)")
+            #expect(!config.exists("lists.json"), "\(arguments)")
+        }
+        #expect(ControlCommand.run(["lists", "list", "--config", config.folder.path]).output.contains("ada-and-sam\t"),
+                "the earlier file is read where it is")
+        #expect(try config.versions().count == before, "looking records nothing")
     }
 
-    @Test func theMCPServerMovesItWhenItStarts() throws {
+    @Test func theToolMovesItBeforeItsFirstChange() throws {
         let config = try Self.earlierFolder()
-        let result = ControlCommand.serveMCPIfAsked(["mcp", "--config", config.folder.path], sourceFromSettings: false,
-                                                    input: { nil }, output: { _ in })
-        #expect(result?.exitCode == 0)
+        let result = ControlCommand.run(["lists", "move", "starred-blocked", "1", "--config", config.folder.path])
+        #expect(result.exitCode == 0, "\(result.errorOutput)")
         #expect(!config.exists("saved-filters.json") && config.exists("lists.json"))
+        let versions = try config.versions()
+        #expect(versions[0].summary == "Moved the list Starred and blocked to position 1")
+        #expect(versions[1].summary.hasPrefix("Moved saved-filters.json to lists.json"))
+        #expect(versions[1].author == ChangeAuthor.commandLine.rawValue)
+        #expect(config.store.reload().savedFilters.map(\.id) == ["starred-blocked", "ada-and-sam"])
+    }
+
+    @Test func theMCPServerMovesItOnlyWithAChange() throws {
+        let config = try Self.earlierFolder()
+        let server = MCPServer(folder: config.folder) { .success(ControlCommand.IndexChoice(world: .standard)) }
+        _ = server.call("lists_list", [:])
+        _ = server.call("configuration_validate", [:])
+        #expect(config.exists("saved-filters.json") && !config.exists("lists.json"))
+        guard case .success = server.call("list_remove", ["id": "ada-and-sam"]) else {
+            Issue.record("list_remove failed")
+            return
+        }
+        #expect(!config.exists("saved-filters.json") && config.exists("lists.json"))
+        #expect(try config.versions()[1].author == ChangeAuthor.mcp.rawValue)
+        #expect(config.store.reload().savedFilters.map(\.id) == ["starred-blocked"])
     }
 }

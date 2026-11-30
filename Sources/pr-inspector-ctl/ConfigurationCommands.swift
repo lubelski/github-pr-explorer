@@ -115,8 +115,13 @@ extension ControlCommand {
         "There is no configuration folder at \(store.folder.path) yet, so there is no history.\n"
     }
 
+    /// Said after a change: history that could not be kept, and a move of saved-filters.json to
+    /// lists.json that the change set off and that failed. A change is what moves that file; a
+    /// command that only reads reads it where it is.
     static func historyWarning(_ store: ConfigurationStore) -> String {
-        store.historyProblem.map { "The change was made, but it was not kept as a version: \($0)\n" } ?? ""
+        var text = store.historyProblem.map { "The change was made, but it was not kept as a version: \($0)\n" } ?? ""
+        if case .failed = store.listsFileMove, let report = store.listsFileMove.report { text += "warning: \(report)\n" }
+        return text
     }
 
     static func problemLines(_ problems: [ConfigurationProblem]) -> String {

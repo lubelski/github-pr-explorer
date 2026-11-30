@@ -120,6 +120,8 @@ public final class ConfigurationStore {
     private var lastGoodSavedFilters: ListsFile?
 
     public init(folder: URL, gitPath: String = ConfigurationHistory.defaultGitPath, commitDate: (() -> Date)? = nil) {
+        // Outside the app and the tool, the real folder stops the process (`SupportFolder`).
+        SupportFolder.refuseTheRealFolderOutsideTheApp(folder)
         self.folder = folder
         self.history = ConfigurationHistory(folder: folder, gitPath: gitPath, commitDate: commitDate)
     }

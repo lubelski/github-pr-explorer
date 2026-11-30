@@ -16,8 +16,11 @@ import Testing
         #expect(result.exitCode == 0)
         #expect(result.output == config.folder.standardizedFileURL.path + "\n")
         #expect(!config.store.exists)
-        // The default, with no --config, is the app's folder. Only printed, never touched.
-        #expect(ControlCommand.run(["config", "path"]).output.hasSuffix("/Library/Application Support/pr-inspector/config\n"))
+        // With no --config, the app and the tool print the real folder. Under tests the default is
+        // the stand-in (`SupportFolder.applicationSupport`), so this never reaches the real one,
+        // and the real path is checked as a path only.
+        #expect(ControlCommand.run(["config", "path"]).output == ConfigurationStore.defaultFolder.standardizedFileURL.path + "\n")
+        #expect(SupportFolder.realDefaultFolder.appending(path: "config").path.hasSuffix("/Library/Application Support/pr-inspector/config"))
     }
 
     @Test func validateBeforeAndAfter() throws {

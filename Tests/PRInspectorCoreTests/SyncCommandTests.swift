@@ -12,13 +12,18 @@ import Testing
 
     var folders: [String] { ["--config", config.folder.path, "--index", indexFolder.path] }
 
-    func dependencies(token: Result<String, GitHubAccessError> = .success(FakeGitHub.token)) -> ControlCommand.SyncDependencies {
-        ControlCommand.SyncDependencies(transport: github, tokenProvider: FixedTokenProvider(token), now: { FakeGitHub.now })
+    /// The app is never taken to be running unless a test says so, whatever runs on this Mac.
+    func dependencies(token: Result<String, GitHubAccessError> = .success(FakeGitHub.token),
+                      appIsRunning: Bool = false) -> ControlCommand.SyncDependencies {
+        ControlCommand.SyncDependencies(transport: github, tokenProvider: FixedTokenProvider(token), now: { FakeGitHub.now },
+                                        appIsRunning: { appIsRunning })
     }
 
     func runAsync(_ arguments: [String], sourceFromSettings: Bool = false,
-                  token: Result<String, GitHubAccessError> = .success(FakeGitHub.token)) async -> ControlCommandResult {
-        await ControlCommand.runAsync(arguments + folders, sourceFromSettings: sourceFromSettings, dependencies: dependencies(token: token))
+                  token: Result<String, GitHubAccessError> = .success(FakeGitHub.token),
+                  appIsRunning: Bool = false) async -> ControlCommandResult {
+        await ControlCommand.runAsync(arguments + folders, sourceFromSettings: sourceFromSettings,
+                                      dependencies: dependencies(token: token, appIsRunning: appIsRunning))
     }
 
     @Test func syncRunReportsWhatItDid() async throws {
@@ -60,6 +65,38 @@ import Testing
         #expect(github.sent.isEmpty)
         let check = await runAsync(["sync", "check"], token: .failure(.signedOut))
         #expect(check.output.contains("Signed out of gh"))
+    }
+
+    @Test func syncCheckSavesNothing() async throws {
+        defer { try? FileManager.default.removeItem(at: indexFolder) }
+        let check = await runAsync(["sync", "check"])
+        #expect(check.exitCode == 0, "\(check.output)")
+        #expect(check.output.contains("Account        robin-quill"))
+        #expect(Set(github.sent.map(\.kind)) == [.viewer, .teams], "two small requests")
+        #expect(!FileManager.default.fileExists(atPath: indexFolder.path), "a check is a read")
+
+        _ = await runAsync(["sync", "run"])
+        let saved = try Data(contentsOf: indexFolder.appending(path: "github.json"))
+        _ = await runAsync(["sync", "check"])
+        _ = await runAsync(["sync", "check"], token: .failure(.signedOut))
+        _ = ControlCommand.run(["sync", "status"] + folders)
+        #expect(try Data(contentsOf: indexFolder.appending(path: "github.json")) == saved)
+        #expect(!config.store.exists, "nor the configuration folder")
+    }
+
+    @Test func syncRunIsLeftToARunningAppThatSyncsItself() async throws {
+        defer { try? FileManager.default.removeItem(at: indexFolder) }
+        try config.store.set(key: "pullRequestSource", value: "github", author: .commandLine)
+        let refused = await runAsync(["sync", "run"], appIsRunning: true)
+        #expect(refused.exitCode == 1)
+        #expect(refused.errorOutput.contains("the app syncs from GitHub itself"))
+        #expect(github.sent.isEmpty)
+        // The check still runs: it saves nothing, so it cannot get in the app's way.
+        #expect(await runAsync(["sync", "check"], appIsRunning: true).exitCode == 0)
+        // Not running, or running with the mock source: the sync runs.
+        #expect(await runAsync(["sync", "run"]).exitCode == 0)
+        try config.store.set(key: "pullRequestSource", value: "mock", author: .commandLine)
+        #expect(await runAsync(["sync", "run"], appIsRunning: true).exitCode == 0)
     }
 
     @Test func syncStatusBeforeAnySync() {

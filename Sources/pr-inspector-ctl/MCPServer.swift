@@ -5,10 +5,11 @@ import PRInspectorCore
 /// output, so an agent in a chat can do what `ctl` does without a shell.
 ///
 /// It speaks JSON-RPC 2.0, one message per line, and offers tools: the configuration guide, the
-/// general settings and the history (`MCPServer+Configuration.swift`), the lists, and the
-/// shorthands (`MCPServer+Shorthands.swift`). They call the same functions as
-/// `ctl configuration-guide`, `ctl config`, `ctl lists` and `ctl shorthands`, so the two always
-/// agree, and every change is recorded in the configuration's history as made by "MCP".
+/// general settings and the history (`MCPServer+Configuration.swift`), the lists, the
+/// shorthands (`MCPServer+Shorthands.swift`) and the sync (`MCPServer+Sync.swift`). They call the
+/// same functions as `ctl configuration-guide`, `ctl config`, `ctl lists`, `ctl shorthands` and
+/// `ctl sync`, so the two always agree, and every change is recorded in the configuration's
+/// history as made by "MCP".
 extension ControlCommand {
     static let mcpHelp = """
         \(name) mcp [--config <folder>] [--source mock|github] [--index <folder>]
@@ -25,6 +26,7 @@ extension ControlCommand {
     /// Runs the server when the command is `mcp`, reading lines from `input` until it returns
     /// nil and writing each response to `output`. Returns nil for any other command.
     static func serveMCPIfAsked(_ arguments: [String], sourceFromSettings: Bool,
+                                syncDependencies: SyncDependencies = SyncDependencies(),
                                 input: () -> String?, output: (String) -> Void) -> ControlCommandResult? {
         var arguments = arguments
         let folder: URL
@@ -46,7 +48,7 @@ extension ControlCommand {
         guard arguments.first == "mcp" else { return nil }
         if arguments.contains("--help") || arguments.contains("-h") { return .success(mcpHelp + "\n") }
         guard arguments.count == 1 else { return .failure("Unknown option for mcp: \(arguments.dropFirst().joined(separator: " ")).\n\n\(mcpHelp)\n", exitCode: 2) }
-        let server = MCPServer(folder: folder) {
+        let server = MCPServer(folder: folder, indexFolder: indexFolder, syncDependencies: syncDependencies) {
             let chosen = source ?? (sourceFromSettings ? settingsSource(folder) : .mock)
             return chosen == .mock ? .success(IndexChoice(world: .standard)) : IndexChoice.synced(indexFolder)
         }
@@ -64,15 +66,26 @@ final class MCPServer {
         var description: String
         var inputSchema: [String: Any]
         var readOnly: Bool
+        /// Whether it reaches beyond this Mac: the sync tools, which talk to GitHub.
+        var openWorld = false
     }
 
     static let supportedProtocolVersions = ["2025-06-18", "2025-03-26", "2024-11-05"]
 
     let folder: URL
     let index: () -> Result<ControlCommand.IndexChoice, ControlCommand.ControlCommandResultError>
+    /// The synced index's folder, for the sync tools. Nil refuses them, so a server made without
+    /// one never reaches GitHub.
+    let indexFolder: URL?
+    let syncDependencies: ControlCommand.SyncDependencies
+    /// The sync `sync_run` started, while it runs and after. See `MCPServer+Sync.swift`.
+    let syncRunner = SyncRunner()
 
-    init(folder: URL, index: @escaping () -> Result<ControlCommand.IndexChoice, ControlCommand.ControlCommandResultError>) {
+    init(folder: URL, indexFolder: URL? = nil, syncDependencies: ControlCommand.SyncDependencies = .init(),
+         index: @escaping () -> Result<ControlCommand.IndexChoice, ControlCommand.ControlCommandResultError>) {
         self.folder = folder
+        self.indexFolder = indexFolder
+        self.syncDependencies = syncDependencies
         self.index = index
     }
 
@@ -102,14 +115,14 @@ final class MCPServer {
                 "protocolVersion": version,
                 "capabilities": ["tools": ["listChanged": false]],
                 "serverInfo": ["name": "pr-inspector", "version": "1"],
-                "instructions": "Configure PR Inspector: its general settings, its lists, its shorthands and their history. Call configuration_guide first: it lists the files, every filter field and value, the sort and grouping keys, the settings and their values, and which tool changes each. A list is a row of the main window's navigation list: a filter, a sort, a grouping and a one-line description. Pull Requests, the first row, is built in with the id \(SavedFilter.pullRequestsID); only its sort and grouping can change. Try a filter with filter_evaluate before saving it as a list. Filters use one language: sets joined by OR, each holding conditions joined by AND.",
+                "instructions": "Configure PR Inspector: its general settings, its lists, its shorthands and their history, and sync its pull requests from GitHub. Call configuration_guide first: it lists the files, every filter field and value, the sort and grouping keys, the settings and their values, and which tool changes each. A list is a row of the main window's navigation list: a filter, a sort, a grouping and a one-line description. Pull Requests, the first row, is built in with the id \(SavedFilter.pullRequestsID); only its sort and grouping can change. Try a filter with filter_evaluate before saving it as a list. Filters use one language: sets joined by OR, each holding conditions joined by AND. To show real pull requests: sync_check, then setting_set pullRequestSource github, then sync_run and sync_status.",
             ]
         case "ping":
             result = [:]
         case "tools/list":
             result = ["tools": Self.tools.map { tool in
                 ["name": tool.name, "description": tool.description, "inputSchema": tool.inputSchema,
-                 "annotations": ["readOnlyHint": tool.readOnly]] as [String: Any]
+                 "annotations": ["readOnlyHint": tool.readOnly, "openWorldHint": tool.openWorld]] as [String: Any]
             }]
         case "tools/call":
             guard let name = params["name"] as? String else {
@@ -254,7 +267,7 @@ final class MCPServer {
             }
 
         default:
-            return callShorthandTool(name, arguments) ?? callConfigurationTool(name, arguments)
+            return callShorthandTool(name, arguments) ?? callConfigurationTool(name, arguments) ?? callSyncTool(name, arguments)
                 ?? .failure(.init("There is no tool \(name)."))
         }
     }
@@ -406,5 +419,5 @@ final class MCPServer {
         Tool(name: "list_remove",
              description: "Remove a list. The configuration's history keeps it, so it can be restored.",
              inputSchema: ["type": "object", "required": ["id"], "properties": ["id": ["type": "string"]]], readOnly: false),
-    ] + shorthandTools }
+    ] + shorthandTools + syncTools }
 }

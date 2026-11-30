@@ -15,8 +15,11 @@ extension ControlCommand {
         Commands:
           sync run      Run one sync now, the same one the app runs on its timer, and print
                         what it did: pull requests, requests made, points spent, time taken,
-                        and the rate limit left. Exits 1 when it could not finish.
-          sync check    Check the gh login and print the account. One small request.
+                        and the rate limit left. Exits 1 when it could not finish. Refused
+                        while the app is running with pullRequestSource github, since the
+                        app then syncs on its own.
+          sync check    Check the gh login and print the account. Two small requests, and
+                        nothing is saved.
           sync status   How the last sync went, from the saved index. Uses no network.
 
         Options:
@@ -86,18 +89,13 @@ extension ControlCommand {
         let json = arguments.contains("--json")
         switch command {
         case "status":
-            let storage = JSONFileIndexStorage(folder: indexFolder)
-            let snapshot: GitHubIndexSnapshot
-            do {
-                guard let saved = try storage.load() else {
-                    return .success("No sync has run yet. The index would be at \(storage.location.path).\n")
-                }
-                snapshot = saved
-            } catch {
-                return .failure("The synced index at \(storage.location.path) could not be read. It is a cache: delete it and run `\(name) sync run`.\n")
+            switch savedSyncStatus(indexFolder: indexFolder) {
+            case .failure(let error): return .failure(error.message)
+            case .success(nil): return .success(noSyncYetText(indexFolder: indexFolder))
+            case .success(let status?):
+                if json { return encodeJSON(status) }
+                return .success(statusText(status, location: JSONFileIndexStorage(folder: indexFolder).location, now: Date()))
             }
-            if json { return encodeJSON(snapshot.status) }
-            return .success(statusText(snapshot.status, location: storage.location, now: Date()))
         case "run", "check":
             return .failure("sync \(command) runs only from the command line tool itself.\n")
         default:
@@ -105,11 +103,83 @@ extension ControlCommand {
         }
     }
 
-    /// What the real tool needs to reach GitHub. Tests give a fake transport and token.
+    /// The status the last sync saved in the index, or nil when no sync has saved one. Reads the
+    /// index file and nothing else, and writes nothing: `sync status` and MCP's `sync_status`.
+    static func savedSyncStatus(indexFolder: URL) -> Result<GitHubSyncStatus?, ControlCommandResultError> {
+        let storage = JSONFileIndexStorage(folder: indexFolder)
+        do {
+            return .success(try storage.load()?.status)
+        } catch {
+            return .failure(.init("The synced index at \(storage.location.path) could not be read. It is a cache: delete it and run `\(name) sync run`.\n"))
+        }
+    }
+
+    static func noSyncYetText(indexFolder: URL) -> String {
+        "No sync has run yet. The index would be at \(JSONFileIndexStorage(folder: indexFolder).location.path).\n"
+    }
+
+    /// What the real tool needs to reach GitHub. Tests give a fake transport and token, and say
+    /// whether the app is running.
     struct SyncDependencies: Sendable {
         var transport: any GitHubTransport = URLSessionGitHubTransport()
         var tokenProvider: any GitHubTokenProvider = GitHubCLITokenProvider()
         var now: @Sendable () -> Date = { Date() }
+        /// Whether the app is running on this Mac. See `appSyncsItself`.
+        var appIsRunning: @Sendable () -> Bool = { RunningApp.isRunning() }
+    }
+
+    /// One sync, as `sync run` and `sync check` and their MCP tools run it, and what came of it.
+    struct SyncOutcome: Sendable {
+        var kind: GitHubSync.RunKind
+        var status: GitHubSyncStatus
+        /// Why the saved index could not be read, when it could not. The run builds it again.
+        var loadProblem: String?
+        var location: URL
+        var source: PullRequestSource
+    }
+
+    /// Runs one sync, the same one the app runs on its timer, with the watched repositories from
+    /// the configuration folder, which it reads and never writes.
+    ///
+    /// A full run saves the index, as the app's does. A login check saves nothing: it asks `gh`
+    /// for the token and GitHub who it belongs to, and reports, so a check is a read. The app's
+    /// own Check Again, in Settings, is unchanged. `onUpdate` hears the status as the run goes.
+    static func performSync(_ kind: GitHubSync.RunKind, configFolder: URL, indexFolder: URL,
+                            dependencies: SyncDependencies,
+                            onUpdate: @escaping @Sendable (GitHubSyncStatus) -> Void = { _ in }) async -> SyncOutcome {
+        let store = ConfigurationStore(folder: configFolder)
+        let settings = store.exists ? store.reload().settings : .defaults
+        let file = JSONFileIndexStorage(folder: indexFolder)
+        let storage: any GitHubIndexStorage = kind == .loginCheck ? ReadOnlyIndexStorage(file) : file
+        let sync = GitHubSync(transport: dependencies.transport, tokenProvider: dependencies.tokenProvider,
+                              storage: storage, now: dependencies.now, onUpdate: { onUpdate($0.status) })
+        let loadProblem = await sync.loadSaved()
+        await sync.configure(watchedRepositories: settings.watchedRepositoryList, interval: TimeInterval(settings.syncIntervalSeconds))
+        let status = await sync.run(kind)
+        return SyncOutcome(kind: kind, status: status, loadProblem: loadProblem, location: file.location, source: settings.pullRequestSource)
+    }
+
+    /// What `sync run` and `sync check` print, and their MCP tools answer.
+    static func outcomeText(_ outcome: SyncOutcome, now: Date) -> String {
+        var text = outcome.loadProblem.map { "note\t\($0)\n" } ?? ""
+        text += outcome.kind == .full ? runText(outcome.status, location: outcome.location, now: now)
+                                      : statusText(outcome.status, location: outcome.location, now: now)
+        if outcome.kind == .full, outcome.source == .mock {
+            text += "\n" + mockSourceNote
+        }
+        return text
+    }
+
+    static let mockSourceNote = "The app shows the mock data until pullRequestSource is github: `\(name) config set pullRequestSource github`.\n"
+
+    /// Why a sync from the tool would be wasted, or nil when it would not: the app is running and
+    /// its source is GitHub, so it syncs on its own timer, and began a run as soon as the source
+    /// became GitHub. The app keeps its index in memory and saves it after each run, so a sync
+    /// from here would be written over at the app's next save and never shown in its window,
+    /// and it would spend the same rate limit twice.
+    static func appSyncsItself(configFolder: URL, dependencies: SyncDependencies) -> String? {
+        guard settingsSource(configFolder) == .github, dependencies.appIsRunning() else { return nil }
+        return "PR Inspector is running and its pullRequestSource is github, so the app syncs from GitHub itself: it started when the source became github, runs again every syncIntervalSeconds, and starts again when watchedRepositories changes. A sync from here would be written over by the app's next save and would not show in its window, so none was started. `\(name) sync status` shows how the app's last sync went.\n"
     }
 
     /// Runs a command, including `sync run` and `sync check`, which use the network.
@@ -139,27 +209,18 @@ extension ControlCommand {
         if let unknown = rest.first {
             return .failure("Unknown option: \(unknown).\n\n\(syncHelp)\n", exitCode: 2)
         }
+        if kind == .full, let refusal = appSyncsItself(configFolder: configFolder, dependencies: dependencies) {
+            return .failure(refusal)
+        }
 
-        let store = ConfigurationStore(folder: configFolder)
-        let settings = store.exists ? store.reload().settings : .defaults
-        let storage = JSONFileIndexStorage(folder: indexFolder)
-        let sync = GitHubSync(transport: dependencies.transport, tokenProvider: dependencies.tokenProvider,
-                              storage: storage, now: dependencies.now)
-        let loadProblem = await sync.loadSaved()
-        await sync.configure(watchedRepositories: settings.watchedRepositoryList, interval: TimeInterval(settings.syncIntervalSeconds))
-        let status = await sync.run(kind)
+        let outcome = await performSync(kind, configFolder: configFolder, indexFolder: indexFolder, dependencies: dependencies)
         if json {
-            var result = encodeJSON(status)
-            if status.problem != nil { result.exitCode = 1 }
+            var result = encodeJSON(outcome.status)
+            if outcome.status.problem != nil { result.exitCode = 1 }
             return result
         }
-        var text = loadProblem.map { "note\t\($0)\n" } ?? ""
-        text += kind == .full ? runText(status, location: storage.location, now: dependencies.now())
-                              : statusText(status, location: storage.location, now: dependencies.now())
-        if kind == .full, settings.pullRequestSource == .mock {
-            text += "\nThe app shows the mock data until pullRequestSource is github: `\(name) config set pullRequestSource github`.\n"
-        }
-        return status.problem == nil ? .success(text) : ControlCommandResult(exitCode: 1, output: text, errorOutput: "")
+        let text = outcomeText(outcome, now: dependencies.now())
+        return outcome.status.problem == nil ? .success(text) : ControlCommandResult(exitCode: 1, output: text, errorOutput: "")
     }
 
     /// True when `text` follows an option that takes a value, such as the folder after `--config`.
@@ -215,4 +276,13 @@ extension ControlCommand {
         for warning in status.warnings { text += "warning\t\(warning)\n" }
         return text
     }
+}
+
+/// The index file, read as usual and never written: for a login check, which is a read.
+struct ReadOnlyIndexStorage: GitHubIndexStorage {
+    let file: JSONFileIndexStorage
+    init(_ file: JSONFileIndexStorage) { self.file = file }
+    var location: URL { file.location }
+    func load() throws -> GitHubIndexSnapshot? { try file.load() }
+    func save(_ snapshot: GitHubIndexSnapshot) throws {}
 }

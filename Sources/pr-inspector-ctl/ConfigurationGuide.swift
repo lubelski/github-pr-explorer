@@ -94,7 +94,7 @@ struct ConfigurationGuide: Codable, Equatable {
     struct Task: Codable, Equatable {
         var what: String
         var command: String
-        /// Nil where there is no tool, such as for a sync, which uses the network.
+        /// Nil where there is no tool.
         var mcpTool: String?
     }
 
@@ -112,6 +112,8 @@ struct ConfigurationGuide: Codable, Equatable {
     var about: [String]
     var files: [File]
     var lists: [String]
+    /// How to go from the placeholder pull requests to real ones from GitHub.
+    var realPullRequests: [String]
     var filterLanguage: FilterLanguage
     var sorting: Sorting
     var grouping: Grouping
@@ -182,6 +184,15 @@ struct ConfigurationGuide: Codable, Equatable {
                 "A filter applies to the open pull requests in the index: the built-in placeholder pull requests, or the ones synced from GitHub, as the pullRequestSource setting says.",
                 "Try a filter with `lists evaluate --filter <json>` before saving it as a list. It prints how many match and which.",
             ],
+            realPullRequests: [
+                "A new copy shows built-in placeholder pull requests. Real ones come from GitHub through the gh login on this Mac, and the app never asks for a token or stores one.",
+                "1. Check the login: `\(ctl) sync check`, MCP: sync_check. When gh is missing or signed out, it says what the person must do, such as run `gh auth login` in Terminal. Signing in is the one step only the person can take.",
+                "2. Optionally, watch whole repositories as well as the pull requests that involve the person: `\(ctl) config set watchedRepositories acme/api,acme/web`, MCP: setting_set.",
+                "3. Switch the source: `\(ctl) config set pullRequestSource github`, MCP: setting_set. A running app starts syncing at once and again every syncIntervalSeconds.",
+                "4. When the app is not running, sync from here: `\(ctl) sync run`, MCP: sync_run, which starts the sync in the background and answers at once. A first sync can take a few minutes. The app shows the result when it next starts. While the app is running with pullRequestSource github, sync run is refused, since the app syncs on its own.",
+                "5. Follow it: `\(ctl) sync status`, MCP: sync_status. It uses no network.",
+                "The synced pull requests are kept in the index, a cache in the index folder next to the configuration folder. Deleting it is always safe. Every command takes --index <folder> to use another.",
+            ],
             filterLanguage: FilterLanguage(
                 shape: "A filter is {\"sets\": [...]}. The sets are joined by OR: a pull request matches when any set matches. A set is {\"conditions\": [...]}, joined by AND: it matches when every condition does. A set with no conditions matches every pull request. A condition is {\"field\": ..., \"operator\": ..., \"values\": [...]}, and its values are alternatives. Sets do not nest.",
                 example: exampleFilterJSON,
@@ -223,8 +234,9 @@ struct ConfigurationGuide: Codable, Equatable {
         Task(what: "List the versions of the configuration, newest first", command: "config history [--limit N] [--json]", mcpTool: "configuration_versions_list"),
         Task(what: "See what a version changed", command: "config diff <version>", mcpTool: "configuration_version_diff"),
         Task(what: "Bring back the folder, or one file, as it was in a version", command: "config restore <version> [file]", mcpTool: "configuration_version_restore"),
-        Task(what: "Check the gh login before reading from GitHub (one small request)", command: "sync check", mcpTool: nil),
-        Task(what: "Sync from GitHub now (uses the network)", command: "sync run", mcpTool: nil),
+        Task(what: "Check the gh login before reading from GitHub (two small requests; saves nothing)", command: "sync check", mcpTool: "sync_check"),
+        Task(what: "Sync from GitHub now (uses the network; MCP starts it in the background)", command: "sync run", mcpTool: "sync_run"),
+        Task(what: "See how the last sync went, or the one running (no network)", command: "sync status [--json]", mcpTool: "sync_status"),
     ]
 
     // MARK: The worked example
@@ -298,6 +310,9 @@ struct ConfigurationGuide: Codable, Equatable {
 
         section("Lists (\(ListsFile.fileName))")
         lines += lists.map { "- " + $0 }
+
+        section("Real pull requests from GitHub")
+        lines += realPullRequests
 
         section("Filter language")
         lines.append(filterLanguage.shape)

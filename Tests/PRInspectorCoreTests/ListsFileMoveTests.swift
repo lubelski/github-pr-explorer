@@ -166,6 +166,11 @@ import Testing
             try config.store.addSavedFilter(SavedFilter(id: "blocked", name: "Blocked", filter: .everything), author: .commandLine)
         }
         #expect(!config.exists("lists.json"))
+        // `config validate` names the file in use, and where in it, as it is written.
+        let validated = ControlCommand.run(["config", "validate", "--config", config.folder.path])
+        #expect(validated.exitCode == 1)
+        #expect(validated.output.contains("invalid\tsaved-filters.json, at savedFilters[0].filter.sets[0].conditions[0].field"), "\(validated.output)")
+        #expect(!validated.output.contains("lists.json"))
 
         // Fixed, it is moved at the next start.
         try config.write(Self.earlierFile, to: "saved-filters.json")

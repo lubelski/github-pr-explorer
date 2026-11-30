@@ -129,7 +129,10 @@ extension ControlCommand {
         }
         let snapshot = store.reload()
         let shorthandsFile = FileManager.default.fileExists(atPath: store.shorthandsURL.path) ? [ShorthandsFile.fileName] : []
-        let files = [ConfigurationSettings.fileName] + shorthandsFile + [ListsFile.fileName]
+        // saved-filters.json, the lists' file until 2026-11-29, is the one in use until it is moved.
+        let manager = FileManager.default
+        let earlierInUse = !manager.fileExists(atPath: store.listsURL.path) && manager.fileExists(atPath: store.earlierListsURL.path)
+        let files = [ConfigurationSettings.fileName] + shorthandsFile + [earlierInUse ? ListsFile.earlierFileName : ListsFile.fileName]
         var lines: [String] = []
         for file in files {
             let problems = snapshot.problems.filter { $0.file == file }

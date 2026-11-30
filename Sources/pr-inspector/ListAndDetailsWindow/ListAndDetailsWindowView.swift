@@ -145,18 +145,19 @@ struct ListAndDetailsList: View {
                         .font(.system(size: 17, weight: .semibold))
                         .lineLimit(1)
                         .truncationMode(.tail)
-                    if model.hasUnsavedFilter {
-                        Text("Filtered")
+                    if let mark = model.lists.mark {
+                        Text(mark.title)
                             .font(.system(size: 10.5, weight: .semibold))
                             .foregroundStyle(Color.accentColor)
-                            .help("A filter is applied and not saved. Filter… changes or clears it.")
+                            .help(mark.help)
                     }
                 }
-                Text(ListAndDetailsHeader.count(count))
+                Text(model.lists.countText(matching: count, open: model.openPullRequests.count))
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
             }
             Spacer(minLength: 8)
+            ListAndDetailsHeaderButtons(model: model)
             ListAndDetailsFilterButton(model: model)
         }
         .padding(.horizontal, 16)
@@ -177,6 +178,33 @@ struct ListAndDetailsFilterButton: View {
             .popover(isPresented: $model.showsFilterPopover, arrowEdge: .bottom) {
                 FilterPopover(model: model) { model.showsFilterPopover = false }
             }
+    }
+}
+
+/// The buttons before Filter… while the list's filter is changed and not saved: Clear and Save
+/// List… on Pull Requests, Revert and Save on a saved list (`ListFilterState.headerButtons`).
+struct ListAndDetailsHeaderButtons: View {
+    @Bindable var model: AppModel
+
+    var body: some View {
+        ForEach(model.headerButtons) { button in
+            Group {
+                switch button.kind {
+                case .clear, .revert:
+                    Button(button.title) { model.discardFilterChange() }
+                case .save:
+                    Button(button.title) { model.saveFilterChangeToSelectedList() }
+                case .saveList:
+                    Button(button.title) { model.showsSaveListPopover.toggle() }
+                        .popover(isPresented: $model.showsSaveListPopover, arrowEdge: .bottom) {
+                            SaveListPopover(model: model, filter: model.currentFilter) { model.showsSaveListPopover = false }
+                        }
+                }
+            }
+            .controlSize(.small)
+            .disabled(!button.isEnabled)
+            .help(button.help)
+        }
     }
 }
 

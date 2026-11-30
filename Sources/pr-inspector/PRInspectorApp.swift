@@ -40,10 +40,8 @@ struct PRInspectorApp: App {
         model.onSelect = { [weak sync] id in sync?.requestSooner(id) }
         model.onSyncNow = { [weak sync] in sync?.syncNow() }
         // Every change, from Settings, a hand edit or ctl, reaches the open window at once.
-        configuration.onApply = { [weak model, weak windowSelection] snapshot, previous in
+        configuration.onApply = { [weak model] snapshot, previous in
             model?.apply(snapshot, previous: previous)
-            // The first time, what the windows before this one remembered is carried over, once.
-            if previous == nil { windowSelection?.carryEarlierState() }
             // Where pull requests come from, how often to sync, and what to watch.
             sync.apply(snapshot.settings)
             AppAppearance.apply(snapshot.settings.appearance)

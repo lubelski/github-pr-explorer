@@ -93,22 +93,9 @@ final class AppModel {
     /// Window state, not configuration: where the window was left, kept in `UserDefaults`.
     /// Settings that change what the app does belong in the configuration folder instead.
     ///
-    /// Every key is `Window.` and a name. The windows before it kept theirs under `MainWindow.`
-    /// and `PaneStackWindow.`, which are read once, on the first launch of this window, and not
-    /// written (`EarlierWindowState`).
+    /// Every key is `Window.` and a name.
     enum WindowState {
         static let prefix = "Window."
-        /// Set once what the windows before remembered has been carried over.
-        static let formatVersion = "formatVersion"
-
-        /// The window with a row of tabs, before the one window.
-        static let tabbedPrefix = "MainWindow."
-        /// The `paneStackWindow` experiment's window, before the one window.
-        static let stackPrefix = "PaneStackWindow."
-        /// Where the three fixed views kept their choice before saved filters.
-        static let listView = "listView"
-        static let selectedFilter = "selectedFilter"
-        static let selection = "selection"
     }
 
     var selectedPullRequest: PullRequest? {

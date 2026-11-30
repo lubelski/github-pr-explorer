@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/lubelski/github-pr-explorer/schemas/saved-filters.schema.json",
-  "title": "github-pr-explorer saved filters",
-  "description": "saved-filters.json in the configuration folder (~/Library/Application Support/github-pr-explorer/config): the saved filters, in the order Saved Filters lists them. Everything, which matches every open pull request, is built in, always first, not among the saved filters, and cannot be changed. A folder with no file uses the defaults, Needs my review and Mine. A file that does not validate is not applied, and the app keeps using the last version that worked. The keys groupBy, starredOnTop and groupOrder on a saved filter, and everything at the top, are retired: they are accepted and ignored, so a file written before they went still loads. The filter object is the one filter language: a layout rule or a search that needs a filter writes the same shape.",
+  "title": "pr-inspector saved filters",
+  "description": "saved-filters.json in the configuration folder (~/Library/Application Support/pr-inspector/config): the saved filters, in the order Saved Filters lists them. Everything, which matches every open pull request, is built in, always first, not among the saved filters, and cannot be changed. A folder with no file uses the defaults, Needs my review and Mine. A file that does not validate is not applied, and the app keeps using the last version that worked. The keys groupBy, starredOnTop and groupOrder on a saved filter, and everything at the top, are retired: they are accepted and ignored, so a file written before they went still loads. The filter object is the one filter language: a layout rule or a search that needs a filter writes the same shape.",
   "type": "object",
   "required": ["formatVersion", "savedFilters"],
   "additionalProperties": false,

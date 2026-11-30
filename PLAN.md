@@ -18,7 +18,7 @@ What carries over unchanged:
 - **The core library and the mock world.** Models, the filter language, and a fixed set of placeholder pull requests, so every view works with no network and no sign-in.
 - **Real pull requests, read-only,** through the `gh` login, behind the `pullRequestSource` setting (MAC-59).
 - **Saved filters, stars and shorthands,** with their Settings sections and command line commands.
-- **Configuration as files** in a folder the app watches and keeps in git, with schemas, `github-pr-explorer-ctl`, and MCP. Keys that used to be valid are read and ignored.
+- **Configuration as files** in a folder the app watches and keeps in git, with schemas, `pr-inspector-ctl`, and MCP. Keys that used to be valid are read and ignored.
 - **Shipping.** Sparkle updates, `scripts/release.sh`, and the release poller. `main` is test-in-production while the owner is the only user.
 - **Action buttons are disabled and say the app is read-only.** Nothing writes to GitHub yet.
 
@@ -93,7 +93,7 @@ Most cases should need no code, only a pattern and an effect from the list. For 
 Agent support is the same idea seen from outside:
 
 - **Files.** Views, layouts, rules, facts, and actions each live as plain files in one configuration folder, in a format with a published schema. The app watches the folder and reloads. A file that does not validate is not applied: the app keeps the last good version and shows the problem.
-- **A command line.** `github-pr-explorer` can validate the configuration, run a filter against the index, show a pull request with its facts, say which layout rule matched and why, and run an action. An agent uses it to check its own work.
+- **A command line.** `pr-inspector-ctl` can validate the configuration, run a filter against the index, show a pull request with its facts, say which layout rule matched and why, and run an action. An agent uses it to check its own work.
 - **MCP.** The same operations as tools, so an agent in a chat can do them without a shell.
 - **History.** Every change to the folder is kept, whoever made it. The command line lists versions, shows what changed, and restores one.
 

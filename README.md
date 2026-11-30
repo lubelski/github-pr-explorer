@@ -4,7 +4,7 @@
 
 A native macOS app for finding, reading, and deciding on GitHub pull requests without the web page.
 
-It was called GitHub PR Explorer until 2026-11-29. The names a person does not see still carry the old one: the repository, the bundle identifier `dev.lubelski.github-pr-explorer`, the executable, `github-pr-explorer-ctl`, the Swift package and its modules, the `GITHUB_PR_EXPLORER_*` variables, and the folders under `~/Library/Application Support/github-pr-explorer/`. That keeps an installed copy updating and keeps its settings. The app's file name is `PR Inspector.app` from the release after the rename. A copy installed as `github-pr-explorer.app` keeps that file name when it updates, because Sparkle installs over the path the app runs from.
+It was called GitHub PR Explorer until 2026-11-29. The code's names follow the new one: the Swift package `pr-inspector` and its modules, the executable `pr-inspector`, `pr-inspector-ctl`, the `PR_INSPECTOR_*` variables, and the folder `~/Library/Application Support/pr-inspector/`. On its first launch after the rename, the app or `pr-inspector-ctl`, whichever runs first, moves the earlier folder, `~/Library/Application Support/github-pr-explorer/`, to the new name, so settings, saved filters, their history and the index carry over. Two names stay as they were. The repository is still `lubelski/github-pr-explorer`, and releases and the update feed are published there until it is renamed. The bundle identifier is still `dev.lubelski.github-pr-explorer`, so an installed copy keeps updating and keeps what macOS remembers for it. The app's file name is `PR Inspector.app` from the release after the rename. A copy installed as `github-pr-explorer.app` keeps that file name when it updates, because Sparkle installs over the path the app runs from.
 
 The core library, a large set of mock data, and two kinds of window are built. The main window is a navigation list of built-in lists with your favorites below them, then a list of pull requests, then the selected pull request's details, and it never shows a diff. Each row of the list shows the status with how long it has had it, and the lines changed by kind of file. A pull request opens in a window of its own, from Open in Window in its details or File, Open in New Window (Command-O): the diff on the left, grouped by folder, and the whole description on the right. Several can be open at once. Both work from the mock data with no network and no sign-in, or read real pull requests through the `gh` login. Settings opens as a sheet over the main window, from Settings… under the cog at the right of the title bar or Command-comma. Approve and Comment are shown and disabled: the app reads pull requests and does not write to GitHub yet. This repository also holds the vision, the plan, and the research.
 
@@ -23,14 +23,14 @@ swift build
 swift test
 ```
 
-`github-pr-explorer-ctl` reads the built-in mock world. List pull requests, show one, or export the world as JSON:
+`pr-inspector-ctl` reads the built-in mock world. List pull requests, show one, or export the world as JSON:
 
 ```sh
-swift run github-pr-explorer-ctl pull-requests list --repo acme/api --state open
-swift run github-pr-explorer-ctl pull-requests list --search "session refresh"
-swift run github-pr-explorer-ctl pull-request show acme/api#4826
-swift run github-pr-explorer-ctl pull-request show acme/api#4826 --json
-swift run github-pr-explorer-ctl mock-data export /tmp/github-pr-explorer-mock
+swift run pr-inspector-ctl pull-requests list --repo acme/api --state open
+swift run pr-inspector-ctl pull-requests list --search "session refresh"
+swift run pr-inspector-ctl pull-request show acme/api#4826
+swift run pr-inspector-ctl pull-request show acme/api#4826 --json
+swift run pr-inspector-ctl mock-data export /tmp/pr-inspector-mock
 ```
 
 Each command takes `--help`.
@@ -74,7 +74,7 @@ scripts/tests/check-experiment-paths-test.sh                      # its test, wi
 
 ### The app icon
 
-The icon is `Resources/AppIcon.icon`, an Icon Composer file that `bundle.sh` compiles, which needs full Xcode. Its artwork is drawn by `Sources/GitHubPRExplorerCore/AppIconDrawing.swift`, which keeps four designs of inspection glasses, the eyeglass frames with a flip-down magnifying loupe that a quality control inspector wears. The shipped one, design 1, shows the glasses from the front with the loupe in front of the right lens. After changing the drawing, redraw the artwork and `docs/icon.png`:
+The icon is `Resources/AppIcon.icon`, an Icon Composer file that `bundle.sh` compiles, which needs full Xcode. Its artwork is drawn by `Sources/PRInspectorCore/AppIconDrawing.swift`, which keeps four designs of inspection glasses, the eyeglass frames with a flip-down magnifying loupe that a quality control inspector wears. The shipped one, design 1, shows the glasses from the front with the loupe in front of the right lens. After changing the drawing, redraw the artwork and `docs/icon.png`:
 
 ```sh
 scripts/render-icon.sh                        # the shipped design
@@ -109,7 +109,7 @@ Everything that can be configured is a plain file in one folder, so you, an edit
 The folder is:
 
 ```
-~/Library/Application Support/github-pr-explorer/config/
+~/Library/Application Support/pr-inspector/config/
 ```
 
 The app creates it on first run. It holds:
@@ -137,38 +137,38 @@ The folder is a local git repository with no remote. Every valid change is commi
 Every command takes `--config <folder>` to use another folder, which is how the tests run.
 
 ```sh
-github-pr-explorer-ctl config path                      # where the folder is
-github-pr-explorer-ctl config validate                  # every file; exits 1 when any has a problem
-github-pr-explorer-ctl config show                      # settings, saved filters, shorthands, stars, problems (--json for JSON)
-github-pr-explorer-ctl config set appearance dark       # also updatesAutomatically, pullRequestSource, syncIntervalSeconds, watchedRepositories
-github-pr-explorer-ctl config history --limit 10        # id, time (UTC), who, what (--json for JSON)
-github-pr-explorer-ctl config diff 1a2b3c4              # what a version changed
-github-pr-explorer-ctl config restore 1a2b3c4           # the whole folder as it was then
-github-pr-explorer-ctl config restore 1a2b3c4 settings.json   # one file
-github-pr-explorer-ctl shorthands list                  # every shorthand, and any two that share one
-github-pr-explorer-ctl shorthands set repository acme/web Web
-github-pr-explorer-ctl shorthands set person ada-park Ada
-github-pr-explorer-ctl shorthands set organization globex Gx
-github-pr-explorer-ctl shorthands remove person ada-park
-github-pr-explorer-ctl filters list                     # id, tab or hidden, count, name, plain words
-github-pr-explorer-ctl filters evaluate --filter '{"sets": [{"conditions": [{"field": "status", "values": ["mergeConflicts", "checkFailed"]}]}]}'
-github-pr-explorer-ctl filters add blocked --name "Blocked" --filter '{"sets": [{"conditions": [{"field": "status", "values": ["mergeConflicts", "checkFailed"]}]}]}'
-github-pr-explorer-ctl filters change blocked --name "Blocked work" --tab false
-github-pr-explorer-ctl filters move blocked 1           # 1 is first after Everything
-github-pr-explorer-ctl filters remove blocked
-github-pr-explorer-ctl stars list                       # position, kind, what is starred
-github-pr-explorer-ctl stars add repository acme/api
-github-pr-explorer-ctl stars add savedFilter needs-my-review
-github-pr-explorer-ctl stars move repository acme/api 1 # 1 is first
-github-pr-explorer-ctl stars remove repository acme/api
+pr-inspector-ctl config path                      # where the folder is
+pr-inspector-ctl config validate                  # every file; exits 1 when any has a problem
+pr-inspector-ctl config show                      # settings, saved filters, shorthands, stars, problems (--json for JSON)
+pr-inspector-ctl config set appearance dark       # also updatesAutomatically, pullRequestSource, syncIntervalSeconds, watchedRepositories
+pr-inspector-ctl config history --limit 10        # id, time (UTC), who, what (--json for JSON)
+pr-inspector-ctl config diff 1a2b3c4              # what a version changed
+pr-inspector-ctl config restore 1a2b3c4           # the whole folder as it was then
+pr-inspector-ctl config restore 1a2b3c4 settings.json   # one file
+pr-inspector-ctl shorthands list                  # every shorthand, and any two that share one
+pr-inspector-ctl shorthands set repository acme/web Web
+pr-inspector-ctl shorthands set person ada-park Ada
+pr-inspector-ctl shorthands set organization globex Gx
+pr-inspector-ctl shorthands remove person ada-park
+pr-inspector-ctl filters list                     # id, tab or hidden, count, name, plain words
+pr-inspector-ctl filters evaluate --filter '{"sets": [{"conditions": [{"field": "status", "values": ["mergeConflicts", "checkFailed"]}]}]}'
+pr-inspector-ctl filters add blocked --name "Blocked" --filter '{"sets": [{"conditions": [{"field": "status", "values": ["mergeConflicts", "checkFailed"]}]}]}'
+pr-inspector-ctl filters change blocked --name "Blocked work" --tab false
+pr-inspector-ctl filters move blocked 1           # 1 is first after Everything
+pr-inspector-ctl filters remove blocked
+pr-inspector-ctl stars list                       # position, kind, what is starred
+pr-inspector-ctl stars add repository acme/api
+pr-inspector-ctl stars add savedFilter needs-my-review
+pr-inspector-ctl stars move repository acme/api 1 # 1 is first
+pr-inspector-ctl stars remove repository acme/api
 ```
 
 ### Over MCP
 
-`github-pr-explorer-ctl mcp` is an MCP server over standard input and output. Its tools do what `filters`, `shorthands` and `stars` do: `saved_filters_list`, `saved_filter_show`, `filter_evaluate`, `saved_filter_add`, `saved_filter_change`, `saved_filter_move`, `saved_filter_remove`, `shorthands_list`, `shorthand_set` and `shorthand_remove`, and for stars `stars_list`, `star_add`, `star_remove` and `star_move`. The general settings are not tools yet.
+`pr-inspector-ctl mcp` is an MCP server over standard input and output. Its tools do what `filters`, `shorthands` and `stars` do: `saved_filters_list`, `saved_filter_show`, `filter_evaluate`, `saved_filter_add`, `saved_filter_change`, `saved_filter_move`, `saved_filter_remove`, `shorthands_list`, `shorthand_set` and `shorthand_remove`, and for stars `stars_list`, `star_add`, `star_remove` and `star_move`. The general settings are not tools yet.
 
 ```json
-{"mcpServers": {"github-pr-explorer": {"command": "github-pr-explorer-ctl", "args": ["mcp"]}}}
+{"mcpServers": {"pr-inspector": {"command": "pr-inspector-ctl", "args": ["mcp"]}}}
 ```
 
 From a checkout, put `swift run` in front of each command.
@@ -183,14 +183,14 @@ From a checkout, put `swift run` in front of each command.
 | [planning/ideas.md](planning/ideas.md) | Ideas the owner has raised. None is a plan. |
 | [planning/research/](planning/research/) | What was learned about GitHub's data sources and about existing tools. |
 | [AGENTS.md](AGENTS.md) | How to work in this repository. |
-| [Sources/GitHubPRExplorerCore/](Sources/GitHubPRExplorerCore/) | The models, the status sentence, the index protocol, and the mock world in `Mock/`. |
-| [Sources/GitHubPRExplorerCore/Configuration/](Sources/GitHubPRExplorerCore/Configuration/) | The configuration folder: settings, validation, the folder watcher, and history. |
+| [Sources/PRInspectorCore/](Sources/PRInspectorCore/) | The models, the status sentence, the index protocol, and the mock world in `Mock/`. |
+| [Sources/PRInspectorCore/Configuration/](Sources/PRInspectorCore/Configuration/) | The configuration folder: settings, validation, the folder watcher, and history. |
 | [schemas/](schemas/) | The JSON Schemas for the configuration files. |
-| [Sources/GitHubPRExplorerCore/Blocks/](Sources/GitHubPRExplorerCore/Blocks/) | The description's markdown, parsed without SwiftUI. |
-| [Sources/github-pr-explorer/](Sources/github-pr-explorer/) | The app: the main window in `ListAndDetailsWindow/`, the navigation list, lists and chain of selections it moves through in `PaneStack/`, the pull request window in `PullRequestWindow/`, Settings and its sheet, and the offscreen renders. |
-| [Sources/github-pr-explorer-ctl/](Sources/github-pr-explorer-ctl/) | The command line tool. |
+| [Sources/PRInspectorCore/Blocks/](Sources/PRInspectorCore/Blocks/) | The description's markdown, parsed without SwiftUI. |
+| [Sources/pr-inspector/](Sources/pr-inspector/) | The app: the main window in `ListAndDetailsWindow/`, the navigation list, lists and chain of selections it moves through in `PaneStack/`, the pull request window in `PullRequestWindow/`, Settings and its sheet, and the offscreen renders. |
+| [Sources/pr-inspector-ctl/](Sources/pr-inspector-ctl/) | The command line tool. |
 | [scripts/](scripts/) | `bundle.sh`, `release.sh`, `render-previews.sh`, `check-default-window-renders.sh`, `render-icon.sh`, and `check-experiment-paths.sh`, with its test in `tests/`. |
-| [Tests/GitHubPRExplorerCoreTests/](Tests/GitHubPRExplorerCoreTests/) | Tests for both, with Swift Testing. |
+| [Tests/PRInspectorCoreTests/](Tests/PRInspectorCoreTests/) | Tests for both, with Swift Testing. |
 
 The designs are in Figma: https://www.figma.com/design/XslUM40a0h5IXEs7tXtAqZ
 

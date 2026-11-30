@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Redraws the app icon, Resources/AppIcon.icon, from
-# Sources/GitHubPRExplorerCore/AppIconDrawing.swift, and the picture of it in docs/icon.png.
+# Sources/PRInspectorCore/AppIconDrawing.swift, and the picture of it in docs/icon.png.
 # Run it after changing the drawing. bundle.sh compiles the icon itself. It writes files only
 # and launches nothing.
 #
@@ -18,7 +18,7 @@ fi
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
-xcrun swiftc -O -o "$WORK/render-icon" scripts/icon/main.swift Sources/GitHubPRExplorerCore/AppIconDrawing.swift
+xcrun swiftc -O -o "$WORK/render-icon" scripts/icon/main.swift Sources/PRInspectorCore/AppIconDrawing.swift
 
 # Icon Composer's own renderer, which draws the icon as macOS does, with the system's glass.
 ICTOOL="$DEVELOPER_DIR/../Applications/Icon Composer.app/Contents/Executables/ictool"

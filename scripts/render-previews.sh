@@ -42,9 +42,9 @@ done
 if [[ -z "${DEVELOPER_DIR:-}" && -d /Applications/Xcode.app ]]; then
   export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 fi
-swift build --product github-pr-explorer >/dev/null
-SOURCE="$(swift build --show-bin-path)/github-pr-explorer"
-BIN="build/render/github-pr-explorer"
+swift build --product pr-inspector >/dev/null
+SOURCE="$(swift build --show-bin-path)/pr-inspector"
+BIN="build/render/pr-inspector"
 mkdir -p build/render "$OUT"
 cp "$SOURCE" "$BIN"
 # The copy finds Sparkle, which the binary looks for beside itself (@loader_path). Renders never start it.

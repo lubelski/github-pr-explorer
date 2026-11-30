@@ -5,12 +5,12 @@
 # app icon. scripts/release.sh runs it with the feed and the public key for a release.
 #
 # Environment, all optional:
-#   GITHUB_PR_EXPLORER_VERSION           The version to show, such as 1.2.0. Defaults to the
-#                                        latest v* tag, or 0.1 without one.
-#   GITHUB_PR_EXPLORER_FEED_URL          The Sparkle feed. Set by scripts/release.sh, together
-#   GITHUB_PR_EXPLORER_PUBLIC_KEY        with the public key that updates are signed with. A
-#                                        build without these two never updates itself.
-#   GITHUB_PR_EXPLORER_SIGNING_IDENTITY  The signing identity. See "Sign" below for the default.
+#   PR_INSPECTOR_VERSION           The version to show, such as 1.2.0. Defaults to the
+#                                  latest v* tag, or 0.1 without one.
+#   PR_INSPECTOR_FEED_URL          The Sparkle feed. Set by scripts/release.sh, together
+#   PR_INSPECTOR_PUBLIC_KEY        with the public key that updates are signed with. A
+#                                  build without these two never updates itself.
+#   PR_INSPECTOR_SIGNING_IDENTITY  The signing identity. See "Sign" below for the default.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -19,18 +19,18 @@ if [[ -z "${DEVELOPER_DIR:-}" && -d /Applications/Xcode.app ]]; then
   export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 fi
 
-swift build -c release --arch arm64 --product github-pr-explorer
+swift build -c release --arch arm64 --product pr-inspector
 BIN_DIR="$(swift build -c release --arch arm64 --show-bin-path)"
 
 APP="build/PR Inspector.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Frameworks"
-cp "$BIN_DIR/github-pr-explorer" "$APP/Contents/MacOS/github-pr-explorer"
+cp "$BIN_DIR/pr-inspector" "$APP/Contents/MacOS/pr-inspector"
 
 # Sparkle, the updater. SwiftPM builds it next to the binary but does not know about app
 # bundles, so copy it in and tell the binary where to find it.
 ditto "$BIN_DIR/Sparkle.framework" "$APP/Contents/Frameworks/Sparkle.framework"
-install_name_tool -add_rpath @executable_path/../Frameworks "$APP/Contents/MacOS/github-pr-explorer"
+install_name_tool -add_rpath @executable_path/../Frameworks "$APP/Contents/MacOS/pr-inspector"
 
 # SwiftPM writes the deployment target into the binary's SDK field. macOS reads that field
 # to decide whether to run the app in a compatibility mode for older apps, so stamp the
@@ -38,8 +38,8 @@ install_name_tool -add_rpath @executable_path/../Frameworks "$APP/Contents/MacOS
 MIN_OS=27.0
 SDK_VERSION="$(xcrun --sdk macosx --show-sdk-version)"
 xcrun vtool -set-build-version macos "$MIN_OS" "$SDK_VERSION" -replace \
-  -output "$APP/Contents/MacOS/github-pr-explorer" "$APP/Contents/MacOS/github-pr-explorer"
-STAMPED="$(xcrun vtool -show-build "$APP/Contents/MacOS/github-pr-explorer" | awk '$1 == "sdk" { print $2 }')"
+  -output "$APP/Contents/MacOS/pr-inspector" "$APP/Contents/MacOS/pr-inspector"
+STAMPED="$(xcrun vtool -show-build "$APP/Contents/MacOS/pr-inspector" | awk '$1 == "sdk" { print $2 }')"
 if [[ "$STAMPED" != "$SDK_VERSION" ]]; then
   echo "error: the binary is stamped with SDK '$STAMPED', expected '$SDK_VERSION'" >&2
   exit 1
@@ -79,14 +79,14 @@ fi
 # The version comes from the latest release tag. The build number is the number of commits,
 # which only grows on main. Sparkle compares build numbers to find a newer build.
 LATEST_TAG="$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || true)"
-VERSION="${GITHUB_PR_EXPLORER_VERSION:-${LATEST_TAG#v}}"
+VERSION="${PR_INSPECTOR_VERSION:-${LATEST_TAG#v}}"
 VERSION="${VERSION:-0.1}"
 BUILD_NUMBER="$(git rev-list --count HEAD 2>/dev/null || echo 1)"
 
 UPDATER_KEYS=""
-if [[ -n "${GITHUB_PR_EXPLORER_FEED_URL:-}" && -n "${GITHUB_PR_EXPLORER_PUBLIC_KEY:-}" ]]; then
-  UPDATER_KEYS="<key>SUFeedURL</key><string>$GITHUB_PR_EXPLORER_FEED_URL</string>
-  <key>SUPublicEDKey</key><string>$GITHUB_PR_EXPLORER_PUBLIC_KEY</string>
+if [[ -n "${PR_INSPECTOR_FEED_URL:-}" && -n "${PR_INSPECTOR_PUBLIC_KEY:-}" ]]; then
+  UPDATER_KEYS="<key>SUFeedURL</key><string>$PR_INSPECTOR_FEED_URL</string>
+  <key>SUPublicEDKey</key><string>$PR_INSPECTOR_PUBLIC_KEY</string>
   <key>SUEnableAutomaticChecks</key><true/>
   <key>SUAutomaticallyUpdate</key><true/>"
 fi
@@ -100,13 +100,13 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleName</key><string>PR Inspector</string>
   <key>CFBundleDisplayName</key><string>PR Inspector</string>
   <key>CFBundleIdentifier</key><string>dev.lubelski.github-pr-explorer</string>
-  <key>CFBundleExecutable</key><string>github-pr-explorer</string>
+  <key>CFBundleExecutable</key><string>pr-inspector</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundleIconName</key><string>AppIcon</string>
   <key>CFBundleShortVersionString</key><string>$VERSION</string>
   <key>CFBundleVersion</key><string>$BUILD_NUMBER</string>
-  <key>GitHubPRExplorerGitCommit</key><string>$GIT_COMMIT</string>
+  <key>PRInspectorGitCommit</key><string>$GIT_COMMIT</string>
   <key>LSMinimumSystemVersion</key><string>$MIN_OS</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
   <key>NSHighResolutionCapable</key><true/>
@@ -116,13 +116,13 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 PLIST
 
 # Sign. The identity is the first of these that exists:
-#   1. GITHUB_PR_EXPLORER_SIGNING_IDENTITY, when it is set.
+#   1. PR_INSPECTOR_SIGNING_IDENTITY, when it is set.
 #   2. A Developer ID Application certificate in the keychain.
 #   3. This Mac's self-signed "github-pr-explorer development" certificate, if the owner made one.
 #   4. Ad hoc.
 DEVELOPER_ID="$(security find-identity -v -p codesigning 2>/dev/null | awk -F'"' '/Developer ID Application/ { print $2; exit }')"
-if [[ -n "${GITHUB_PR_EXPLORER_SIGNING_IDENTITY:-}" ]]; then
-  IDENTITY="$GITHUB_PR_EXPLORER_SIGNING_IDENTITY"
+if [[ -n "${PR_INSPECTOR_SIGNING_IDENTITY:-}" ]]; then
+  IDENTITY="$PR_INSPECTOR_SIGNING_IDENTITY"
 elif [[ -n "$DEVELOPER_ID" ]]; then
   IDENTITY="$DEVELOPER_ID"
 elif security find-certificate -c "github-pr-explorer development" >/dev/null 2>&1; then

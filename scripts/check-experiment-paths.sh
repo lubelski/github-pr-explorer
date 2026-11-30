@@ -7,9 +7,9 @@
 #
 # The key is the experiment's `Experiment` case key. With the key upper-cased at its first
 # letter as <Name>, a change may touch only:
-#   Sources/github-pr-explorer/Experiments/<Name>/
-#   Sources/GitHubPRExplorerCore/Experiments/<Name>/
-#   Tests/GitHubPRExplorerCoreTests/Experiments/<Name>/
+#   Sources/pr-inspector/Experiments/<Name>/
+#   Sources/PRInspectorCore/Experiments/<Name>/
+#   Tests/PRInspectorCoreTests/Experiments/<Name>/
 #   planning/experiments/<key>.md, the experiment's record
 #   the paths listed in the record's `## Seams` section, in its one fenced code block, one
 #   per line. Blank lines and lines starting with `#` are ignored. A line ending in `/`
@@ -76,9 +76,9 @@ if ! SEAMS_TEXT="$(seams_block)"; then
 fi
 
 ALLOWED=(
-  "Sources/github-pr-explorer/Experiments/$NAME/"
-  "Sources/GitHubPRExplorerCore/Experiments/$NAME/"
-  "Tests/GitHubPRExplorerCoreTests/Experiments/$NAME/"
+  "Sources/pr-inspector/Experiments/$NAME/"
+  "Sources/PRInspectorCore/Experiments/$NAME/"
+  "Tests/PRInspectorCoreTests/Experiments/$NAME/"
   "$RECORD"
 )
 while IFS= read -r line; do

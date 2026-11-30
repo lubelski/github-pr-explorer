@@ -28,13 +28,13 @@ new_repo() {
   local repo
   repo="$(mktemp -d "$WORK/repo.XXXXXX")"
   mkdir -p "$repo/scripts" "$repo/planning/experiments" \
-    "$repo/Sources/GitHubPRExplorerCore/Configuration" "$repo/Sources/github-pr-explorer/Views" \
+    "$repo/Sources/PRInspectorCore/Configuration" "$repo/Sources/pr-inspector/Views" \
     "$repo/Resources/ExperimentArt"
   cp "$SCRIPT" "$repo/scripts/"
-  echo "enum Experiment {}" > "$repo/Sources/GitHubPRExplorerCore/Configuration/ConfigurationSettings.swift"
-  echo "struct MainWindow {}" > "$repo/Sources/github-pr-explorer/Views/MainWindow.swift"
+  echo "enum Experiment {}" > "$repo/Sources/PRInspectorCore/Configuration/ConfigurationSettings.swift"
+  echo "struct MainWindow {}" > "$repo/Sources/pr-inspector/Views/MainWindow.swift"
   echo "placeholder" > "$repo/Resources/ExperimentArt/.keep"
-  echo "# github-pr-explorer" > "$repo/README.md"
+  echo "# pr-inspector" > "$repo/README.md"
   case "$kind" in
     no-record) ;;
     no-seams)
@@ -51,7 +51,7 @@ new_repo() {
 
 ```
 # The switch itself.
-Sources/GitHubPRExplorerCore/Configuration/ConfigurationSettings.swift
+Sources/PRInspectorCore/Configuration/ConfigurationSettings.swift
 
 Resources/ExperimentArt/
 ```
@@ -59,7 +59,7 @@ Resources/ExperimentArt/
 ## Notes
 
 ```
-Sources/github-pr-explorer/Views/MainWindow.swift
+Sources/pr-inspector/Views/MainWindow.swift
 ```
 EOF
       ;;
@@ -100,29 +100,29 @@ expect() {
 }
 
 repo="$(new_repo)"
-mkdir -p "$repo/Sources/github-pr-explorer/Experiments/PullRequestWindow" \
-  "$repo/Sources/GitHubPRExplorerCore/Experiments/PullRequestWindow" \
-  "$repo/Tests/GitHubPRExplorerCoreTests/Experiments/PullRequestWindow"
-echo "struct A {}" > "$repo/Sources/github-pr-explorer/Experiments/PullRequestWindow/A.swift"
-echo "struct B {}" > "$repo/Sources/GitHubPRExplorerCore/Experiments/PullRequestWindow/B.swift"
-echo "struct C {}" > "$repo/Tests/GitHubPRExplorerCoreTests/Experiments/PullRequestWindow/C.swift"
+mkdir -p "$repo/Sources/pr-inspector/Experiments/PullRequestWindow" \
+  "$repo/Sources/PRInspectorCore/Experiments/PullRequestWindow" \
+  "$repo/Tests/PRInspectorCoreTests/Experiments/PullRequestWindow"
+echo "struct A {}" > "$repo/Sources/pr-inspector/Experiments/PullRequestWindow/A.swift"
+echo "struct B {}" > "$repo/Sources/PRInspectorCore/Experiments/PullRequestWindow/B.swift"
+echo "struct C {}" > "$repo/Tests/PRInspectorCoreTests/Experiments/PullRequestWindow/C.swift"
 commit_all "$repo"
 echo "more" >> "$repo/planning/experiments/pullRequestWindow.md"
 expect "a change only inside the experiment's folders and record passes" pass "$repo" "4 changed file(s) checked"
 
 repo="$(new_repo)"
-echo "struct MainWindow { var lifted = true }" > "$repo/Sources/github-pr-explorer/Views/MainWindow.swift"
+echo "struct MainWindow { var lifted = true }" > "$repo/Sources/pr-inspector/Views/MainWindow.swift"
 commit_all "$repo"
 expect "a committed change to an unrelated file fails and names it" fail "$repo" \
-  "  Sources/github-pr-explorer/Views/MainWindow.swift"
+  "  Sources/pr-inspector/Views/MainWindow.swift"
 
 repo="$(new_repo)"
-echo "struct MainWindow { var lifted = true }" > "$repo/Sources/github-pr-explorer/Views/MainWindow.swift"
+echo "struct MainWindow { var lifted = true }" > "$repo/Sources/pr-inspector/Views/MainWindow.swift"
 expect "an uncommitted change to an unrelated file fails and names it" fail "$repo" \
-  "  Sources/github-pr-explorer/Views/MainWindow.swift"
+  "  Sources/pr-inspector/Views/MainWindow.swift"
 
 repo="$(new_repo)"
-echo "enum Experiment { case pullRequestWindow }" > "$repo/Sources/GitHubPRExplorerCore/Configuration/ConfigurationSettings.swift"
+echo "enum Experiment { case pullRequestWindow }" > "$repo/Sources/PRInspectorCore/Configuration/ConfigurationSettings.swift"
 commit_all "$repo"
 expect "a change to a file listed in Seams passes" pass "$repo" "1 changed file(s) checked"
 
@@ -140,11 +140,11 @@ expect "a folder seam does not allow a sibling sharing its prefix" fail "$repo" 
   "  Resources/ExperimentArtwork/one.svg"
 
 repo="$(new_repo)"
-mkdir -p "$repo/Sources/github-pr-explorer/Experiments/PullRequestWindowOld"
-echo "struct D {}" > "$repo/Sources/github-pr-explorer/Experiments/PullRequestWindowOld/D.swift"
+mkdir -p "$repo/Sources/pr-inspector/Experiments/PullRequestWindowOld"
+echo "struct D {}" > "$repo/Sources/pr-inspector/Experiments/PullRequestWindowOld/D.swift"
 commit_all "$repo"
 expect "another experiment's folder fails" fail "$repo" \
-  "  Sources/github-pr-explorer/Experiments/PullRequestWindowOld/D.swift"
+  "  Sources/pr-inspector/Experiments/PullRequestWindowOld/D.swift"
 
 repo="$(new_repo)"
 echo "stray" > "$repo/stray.txt"
@@ -156,7 +156,7 @@ expect "a rename of an unrelated file fails and names the old path" fail "$repo"
 expect "  ...and the new path" fail "$repo" "  docs.md"
 
 repo="$(new_repo)"
-echo "x" >> "$repo/Sources/github-pr-explorer/Views/MainWindow.swift"
+echo "x" >> "$repo/Sources/pr-inspector/Views/MainWindow.swift"
 expect "a path in a code block under a later heading is not a seam" fail "$repo" "MainWindow.swift"
 
 repo="$(new_repo no-record)"
@@ -169,7 +169,7 @@ repo="$(new_repo no-block)"
 expect "a Seams section without a code block fails" fail "$repo" "has no complete fenced code block"
 
 repo="$(new_repo)"
-echo "struct MainWindow { var lifted = true }" > "$repo/Sources/github-pr-explorer/Views/MainWindow.swift"
+echo "struct MainWindow { var lifted = true }" > "$repo/Sources/pr-inspector/Views/MainWindow.swift"
 commit_all "$repo"
 (cd "$repo" && git branch -q tip HEAD)
 expect "against origin/main by default, a committed stray change fails" fail "$repo" "MainWindow.swift"

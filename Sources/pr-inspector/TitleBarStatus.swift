@@ -1,0 +1,123 @@
+import PRInspectorCore
+import SwiftUI
+
+/// Quiet status at the right end of the title bar, right-aligned, in this order: in GitHub
+/// mode, the sync's state when it is syncing, has a problem, or no pull request is open; how
+/// fresh the selected pull request is; the version and commit; an update indicator when an update waits; and the window's menu last,
+/// a cog that holds Sync Now, Settings and Check for Updates.
+///
+/// It is hosted in the title bar by `standardTitleBar(leading:trailing:)`, outside the window's own
+/// SwiftUI tree, so it gets nothing from the window's environment. What it needs is passed in.
+struct TitleBarStatus: View {
+    @Bindable var model: AppModel
+    var updater: AppUpdater
+    /// A narrow window: the update indicator shows its symbol only.
+    var compact = false
+    /// Opens Settings over the window. The title bar sits outside the window's SwiftUI tree,
+    /// so it cannot read the window's environment and the window passes it in.
+    var openSettings: () -> Void = {}
+
+    var body: some View {
+        HStack(spacing: 6) {
+            if let summary = model.syncSummary,
+               summary.isProblem || model.selectedPullRequest == nil || summary.text == "Syncing…" {
+                syncLabel(summary)
+                separator
+            }
+            if let pr = model.selectedPullRequest {
+                let freshness = Freshness(provenance: pr.provenance, now: model.now)
+                Text(freshness.summary)
+                    .help(freshness.details.joined(separator: "\n"))
+                separator
+            }
+            Text(model.build.summary)
+                .help(model.build.details)
+            if let pending = updater.pending {
+                updateIndicator(pending)
+            }
+            windowMenu
+                .padding(.leading, 4)
+        }
+        .font(Style.secondary)
+        .foregroundStyle(.secondary)
+        .lineLimit(1)
+        .fixedSize()
+    }
+
+    /// The sync's state. A problem is orange with a warning sign, and its tooltip says what is
+    /// wrong, what to do, and how old the data on screen is.
+    /// In a narrow window it shows only a symbol, with the words in its tooltip, so it does not
+    /// run into the centered name.
+    @ViewBuilder private func syncLabel(_ summary: SyncStatusSummary) -> some View {
+        let help = summary.text + "\n" + summary.help
+        if summary.isProblem {
+            Label(summary.text, systemImage: "exclamationmark.triangle")
+                .labelStyle(compact ? AnyLabelStyle(.iconOnly) : AnyLabelStyle(.titleAndIcon))
+                .foregroundStyle(.orange)
+                .help(help)
+                .accessibilityLabel(summary.text)
+        } else if compact {
+            Image(systemName: "arrow.triangle.2.circlepath")
+                .help(help)
+                .accessibilityLabel(summary.text)
+        } else {
+            Text(summary.text)
+                .help(help)
+        }
+    }
+
+    /// A small button that offers the waiting update. It shows only while one waits.
+    private func updateIndicator(_ pending: AppUpdates.Pending) -> some View {
+        Button {
+            updater.installPendingUpdate()
+        } label: {
+            if compact {
+                Label(pending.title, systemImage: pending.symbolName)
+                    .labelStyle(.iconOnly)
+            } else {
+                Label(pending.title, systemImage: pending.symbolName)
+                    .labelStyle(.titleAndIcon)
+            }
+        }
+        .buttonStyle(.borderless)
+        .controlSize(.small)
+        .foregroundStyle(.tint)
+        .fixedSize()
+        .help(pending.help)
+        .accessibilityLabel(pending.title)
+        .padding(.leading, 6)
+    }
+
+    private var separator: some View {
+        Text(verbatim: "·").foregroundStyle(.tertiary)
+    }
+
+    /// A cog with the window's menu. Sync Now is there only to be meaningful in GitHub mode, and
+    /// is turned off otherwise. Settings and Check for Updates do what the app menu's items do.
+    private var windowMenu: some View {
+        Menu {
+            Button("Sync Now", systemImage: "arrow.triangle.2.circlepath") { model.syncNow() }
+                .disabled(!model.canSyncNow)
+            Divider()
+            Button("Settings\u{2026}", systemImage: "gearshape") { openSettings() }
+            Button(AppUpdater.checkTitle, systemImage: "arrow.down.circle") { updater.checkForUpdates() }
+                .disabled(!updater.isAvailable || !updater.canCheck)
+        } label: {
+            Image(systemName: "gearshape")
+                .accessibilityLabel("Window menu")
+        }
+        .menuStyle(.button)
+        .buttonStyle(.borderless)
+        .menuIndicator(.visible)
+        .controlSize(.small)
+        .fixedSize()
+        .help("Sync, Settings and updates.")
+    }
+}
+
+/// A label style chosen at run time.
+struct AnyLabelStyle: LabelStyle {
+    private let make: (Configuration) -> AnyView
+    init<Style: LabelStyle>(_ style: Style) { make = { AnyView(style.makeBody(configuration: $0)) } }
+    func makeBody(configuration: Configuration) -> some View { make(configuration) }
+}

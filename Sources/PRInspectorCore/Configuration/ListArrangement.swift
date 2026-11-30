@@ -20,7 +20,7 @@ public enum ListSortKey: String, Codable, Sendable, Hashable, CaseIterable, Iden
     case created
     /// Lines added plus lines removed.
     case size
-    /// The status precedence (`StatusSentence.Badge`'s order), most urgent first.
+    /// The order of urgency (`StatusSentence.Badge.urgencyOrder`), most urgent first.
     case status
 
     public var id: String { rawValue }
@@ -129,7 +129,8 @@ public enum ListGroupOrder: String, Codable, Sendable, Hashable, CaseIterable, I
     case name
     /// The groups with the most pull requests first. Ties go in name order.
     case count
-    /// The status precedence, most urgent first. Only for grouping by status.
+    /// The order of urgency (`StatusSentence.Badge.urgencyOrder`), most urgent first. Only for
+    /// grouping by status.
     case status
 
     public var id: String { rawValue }
@@ -480,7 +481,7 @@ extension ListArrangement {
             case .updated: "when it last changed"
             case .created: "when it was opened"
             case .size: "lines added plus lines removed"
-            case .status: "the status order, \(StatusSentence.Badge.allCases.map(\.rawValue).joined(separator: ", "))"
+            case .status: "the order of urgency, \(StatusSentence.Badge.urgencyOrder.map(\.rawValue).joined(separator: ", "))"
             }
             return "\(key.rawValue) (\(meaning); descending is \(key.words(.descending)))"
         }.joined(separator: "; ")

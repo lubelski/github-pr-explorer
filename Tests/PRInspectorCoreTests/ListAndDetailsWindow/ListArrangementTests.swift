@@ -66,10 +66,10 @@ import Testing
         // Size: a and c tie at 40 and fall back to updated (equal) then reference: acme/api#1, #3.
         #expect(numbers(ListArrangement(sortLevels: [ListSortLevel(.size)])) == [5, 2, 1, 3, 4])
         #expect(numbers(ListArrangement(sortLevels: [ListSortLevel(.size, .ascending)])) == [4, 1, 3, 2, 5])
-        // Status, most urgent first, in the status sentence's precedence: draft, conflicts,
-        // waiting on review, then the two ready ones, which fall back to updated.
-        #expect(numbers(ListArrangement(sortLevels: [ListSortLevel(.status)])) == [4, 2, 5, 1, 3])
-        #expect(numbers(ListArrangement(sortLevels: [ListSortLevel(.status, .ascending)])) == [1, 3, 5, 2, 4])
+        // Status, most urgent first, in the order of urgency, not the precedence: conflicts,
+        // waiting on review, the two ready ones, which fall back to updated, then the draft.
+        #expect(numbers(ListArrangement(sortLevels: [ListSortLevel(.status)])) == [2, 5, 1, 3, 4])
+        #expect(numbers(ListArrangement(sortLevels: [ListSortLevel(.status, .ascending)])) == [4, 1, 3, 5, 2])
     }
 
     @Test func laterLevelsBreakTies() {
@@ -77,10 +77,10 @@ import Testing
         // Then created, oldest first: c (20 h) before a (10 h).
         let arrangement = ListArrangement(sortLevels: [ListSortLevel(.status), ListSortLevel(.size, .ascending),
                                                        ListSortLevel(.created, .ascending)])
-        #expect(numbers(arrangement) == [4, 2, 5, 3, 1])
+        #expect(numbers(arrangement) == [2, 5, 3, 1, 4])
         // Without the third level the fallback decides, and it is the same every time.
         let two = ListArrangement(sortLevels: [ListSortLevel(.status), ListSortLevel(.size, .ascending)])
-        #expect(numbers(two) == [4, 2, 5, 1, 3])
+        #expect(numbers(two) == [2, 5, 1, 3, 4])
     }
 
     @Test func theFallbackIsStableWhateverTheInputOrder() {
@@ -136,8 +136,8 @@ import Testing
 
     @Test func byStatus() {
         let ordered = groups(ListGrouping(by: .status))
-        #expect(ordered.map(\.0) == ["Draft", "Merge conflicts", "Waiting on review", "Ready to merge"])
-        #expect(ordered.last?.1 == [1, 3])
+        #expect(ordered.map(\.0) == ["Merge conflicts", "Waiting on review", "Ready to merge", "Draft"])
+        #expect(ordered[2].1 == [1, 3])
         #expect(groups(ListGrouping(by: .status, order: .name)).map(\.0) == ["Draft", "Merge conflicts", "Ready to merge", "Waiting on review"])
         #expect(groups(ListGrouping(by: .status, order: .count)).map(\.0) == ["Ready to merge", "Draft", "Merge conflicts", "Waiting on review"])
     }
@@ -239,5 +239,25 @@ import Testing
         state.apply(PullRequestFilter([FilterCondition(field: .author, values: ["@me"])]))
         #expect(state.headerLine(matching: 12, open: 218) == "12 of 218 pull requests")
         #expect(state.arrangement.sortLevels == [ListSortLevel(.size)])
+    }
+}
+
+/// The order of urgency that sorting and grouping by status use, apart from the precedence.
+@Suite struct StatusUrgencyOrderTests {
+    @Test func everyStatusHasOnePlace() {
+        // A new status fails here until it is given a place in the order.
+        let order = StatusSentence.Badge.urgencyOrder
+        #expect(order.count == StatusSentence.Badge.allCases.count)
+        #expect(Set(order) == Set(StatusSentence.Badge.allCases))
+    }
+
+    @Test func blockedFirstThenWaitingThenFineOrParked() {
+        #expect(StatusSentence.Badge.urgencyOrder == [
+            .mergeConflicts, .checkFailed, .changesRequested, .threads, .failing, .behind,
+            .needsReviewer, .waitingOnReview, .running, .ready, .merging, .draft, .merged, .closed,
+        ])
+        #expect(StatusSentence.Badge.mergeConflicts.urgencyRank == 0)
+        // The precedence, which picks the one status shown, is left as it was.
+        #expect(StatusSentence.Badge.allCases.first == .draft)
     }
 }

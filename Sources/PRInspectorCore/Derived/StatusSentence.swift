@@ -468,6 +468,21 @@ extension StatusSentence {
             }
         }
 
+        /// The statuses in order of urgency, most urgent first, for sorting and grouping a list
+        /// by status (`ListSortKey.status`, `ListGroupOrder.status`). It is not the precedence,
+        /// which is the cases' order and decides which one status a pull request shows: first
+        /// what is blocked and needs its author, then what waits on someone else, then what is
+        /// fine or parked. Every case has a place, and a test fails when one does not.
+        public static let urgencyOrder: [Badge] = [
+            .mergeConflicts, .checkFailed, .changesRequested, .threads, .failing, .behind,
+            .needsReviewer, .waitingOnReview, .running, .ready, .merging, .draft, .merged, .closed,
+        ]
+
+        /// Where the status stands in `urgencyOrder`, 0 the most urgent.
+        public var urgencyRank: Int {
+            Self.urgencyOrder.firstIndex(of: self) ?? Self.urgencyOrder.count
+        }
+
         /// The states that show this badge.
         public var states: [State] { State.allCases.filter { Badge($0) == self } }
 

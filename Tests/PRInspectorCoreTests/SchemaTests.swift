@@ -127,7 +127,7 @@ extension SchemaTests {
         #expect(groupingProperties["order"]?["enum"] as? [String] == ListGroupOrder.allCases.map(\.rawValue))
         #expect(groupingProperties["startsOpen"]?["default"] as? Bool == ListGrouping.none.startsOpen)
         // The statuses the status key describes are the app's, in its order.
-        let statusWords = StatusSentence.Badge.allCases.map(\.rawValue).joined(separator: ", ")
+        let statusWords = StatusSentence.Badge.urgencyOrder.map(\.rawValue).joined(separator: ", ")
         #expect((levelProperties["by"]?["description"] as? String)?.contains(statusWords) == true)
         // None of the new keys is a retired one, so an old value is never read as a new setting.
         #expect(Set(saved.keys).subtracting(SavedFilter.retiredKeys).isDisjoint(with: SavedFilter.retiredKeys))

@@ -92,9 +92,10 @@ extension ListArrangement {
         return lhs.reference < rhs.reference
     }
 
-    /// Where a status stands in the precedence, 0 the most urgent.
+    /// Where a status stands in the order of urgency (`StatusSentence.Badge.urgencyOrder`), 0
+    /// the most urgent.
     static func rank(_ badge: StatusSentence.Badge) -> Int {
-        StatusSentence.Badge.allCases.firstIndex(of: badge) ?? StatusSentence.Badge.allCases.count
+        badge.urgencyRank
     }
 
     /// How two pull requests compare by one key, with "descending" meaning the left one is

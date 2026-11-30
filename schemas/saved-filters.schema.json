@@ -100,7 +100,7 @@
       "additionalProperties": false,
       "properties": {
         "by": {
-          "description": "updated: when it last changed. created: when it was opened. size: lines added plus lines removed. status: the status order, draft, merging, mergeConflicts, checkFailed, changesRequested, running, failing, threads, waitingOnReview, needsReviewer, behind, ready, merged, closed. An unknown key leaves this level out, and is reported.",
+          "description": "updated: when it last changed. created: when it was opened. size: lines added plus lines removed. status: the order of urgency, mergeConflicts, checkFailed, changesRequested, threads, failing, behind, needsReviewer, waitingOnReview, running, ready, merging, draft, merged, closed: what is blocked and needs its author first, then what waits on someone else, then what is fine or parked. An unknown key leaves this level out, and is reported.",
           "type": "string",
           "enum": ["updated", "created", "size", "status"]
         },
@@ -123,7 +123,7 @@
           "enum": ["none", "repository", "author", "status"]
         },
         "order": {
-          "description": "How the groups are put in order. name: by the group's name, the signed-in person first when grouped by author. count: the most pull requests first. status: the status order, only for grouping by status. Default: status for status, name otherwise. An unknown order, or status for another grouping, takes the default, and is reported.",
+          "description": "How the groups are put in order. name: by the group's name, the signed-in person first when grouped by author. count: the most pull requests first. status: the order of urgency, as for sorting, only for grouping by status. Default: status for status, name otherwise. An unknown order, or status for another grouping, takes the default, and is reported.",
           "type": "string",
           "enum": ["name", "count", "status"]
         },

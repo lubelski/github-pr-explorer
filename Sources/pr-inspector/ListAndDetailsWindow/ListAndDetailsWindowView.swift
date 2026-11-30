@@ -208,6 +208,11 @@ struct ListAndDetailsList: View {
 /// A group's heading in a grouped list: a disclosure triangle, the group's name and how many
 /// pull requests it holds. A click anywhere on it opens or closes the group.
 struct ListAndDetailsGroupHeading: View {
+    /// The system list's inset of a header cell from its row's edges: 8 points left, 9 right.
+    static let cellInset: CGFloat = 9
+    /// The system list's padding above and below a section header's content.
+    static let cellPadding: CGFloat = 4
+
     let group: PullRequestGroup
     let isOpen: Bool
     let toggle: () -> Void
@@ -233,10 +238,17 @@ struct ListAndDetailsGroupHeading: View {
         .padding(.trailing, 12)
         .padding(.vertical, 5)
         .frame(maxWidth: .infinity, alignment: .leading)
-        // Opaque, so a heading that stays at the top while its group scrolls under it reads
-        // cleanly over the rows.
-        .background(Style.surface)
-        .listRowInsets(EdgeInsets())
+        // The system list pins the heading under the list's header while its group scrolls
+        // under it. It puts the heading in a cell 4 points taller above and below, inset 8
+        // points from the row's left edge and 9 from its right, and fills the rest of the
+        // pinned row with a system material. So the heading's own fill reaches the whole row,
+        // and no row shows above, below or beside a pinned heading.
+        .background {
+            Style.surface
+                .padding(.horizontal, -Self.cellInset)
+                .padding(.vertical, -Self.cellPadding)
+                .ignoresSafeArea()
+        }
         .contentShape(Rectangle())
         .onTapGesture(perform: toggle)
         .accessibilityElement(children: .ignore)

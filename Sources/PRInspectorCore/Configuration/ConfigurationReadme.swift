@@ -56,8 +56,10 @@ enum ConfigurationReadme {
           - `description`: one line shown quietly in the list's header, after its count.
           - `sortLevels`: how the list is sorted, such as
             `[{"by": "status"}, {"by": "updated", "direction": "ascending"}]`. `by` is
-            `updated`, `created`, `size` (lines added plus removed) or `status` (the status
-            order, most urgent first). `direction` is `descending`, the default, which puts the
+            `updated`, `created`, `size` (lines added plus removed) or `status` (most urgent
+            first: merge conflicts, check failed, changes requested, threads unresolved,
+            optional check failed, behind base, no reviewer, waiting on review, checks running,
+            ready, in merge queue, draft, merged, closed). `direction` is `descending`, the default, which puts the
             newest, largest or most urgent on top, or `ascending`. Later levels break ties, and
             after the last one the list is most recently updated first. With none, it is most
             recently updated first.

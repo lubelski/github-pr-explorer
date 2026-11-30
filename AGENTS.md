@@ -1,4 +1,4 @@
-# github-pr-explorer
+# pr-inspector
 
 Read `README.md` first for what the product is, then `VISION.md` for what a change is judged against, then `PLAN.md` for what is being worked on now.
 

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/lubelski/github-pr-explorer/schemas/stars.schema.json",
+  "$id": "https://github.com/lubelski/pr-inspector/schemas/stars.schema.json",
   "title": "pr-inspector stars",
   "description": "stars.json in the configuration folder (~/Library/Application Support/pr-inspector/config): what is starred, one list of every kind, in the favorites' order. A star is the same everywhere in the app. Starring a repository never changes what is synced; watchedRepositories in settings.json does that. A missing file means no stars. The star on a title row of the pull request list, Settings, Saved Filters, `pr-inspector-ctl stars` and its MCP tools write this file. A key not listed here makes the file invalid, and the app keeps using the last version that worked. The same thing starred twice also makes it invalid, which this schema cannot check. A star on a saved filter that no longer exists is not a problem.",
   "type": "object",

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/lubelski/github-pr-explorer/schemas/settings.schema.json",
+  "$id": "https://github.com/lubelski/pr-inspector/schemas/settings.schema.json",
   "title": "pr-inspector settings",
   "description": "settings.json in the configuration folder (~/Library/Application Support/pr-inspector/config). The app's Settings window writes this file, and the app applies a change as soon as the file is saved. Only formatVersion is required: a key left out takes its default. A key not listed here makes the file invalid, and the app keeps using the last version that worked. hidesBotEventsInActivity and defaultLayout are retired: each is accepted and ignored, so a file written before it went still loads.",
   "type": "object",

@@ -44,7 +44,7 @@ import Testing
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let release = try String(contentsOf: root.appendingPathComponent("scripts/release.sh"), encoding: .utf8)
-        #expect(release.contains("lubelski/github-pr-explorer"))
+        #expect(release.contains("lubelski/pr-inspector"))
         #expect(release.contains("https://github.com/$REPO/releases/latest/download/appcast.xml"))
         let key = try String(contentsOf: root.appendingPathComponent("scripts/sparkle-public-key.txt"), encoding: .utf8)
         #expect(key.trimmingCharacters(in: .whitespacesAndNewlines).count == 44)

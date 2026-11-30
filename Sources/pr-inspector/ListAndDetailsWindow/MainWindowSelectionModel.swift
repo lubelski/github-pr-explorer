@@ -17,6 +17,9 @@ final class MainWindowSelectionModel {
     private(set) var selection: MainWindowSelection
     /// Whether the navigation list shows. Window state.
     private(set) var showsNavigationList: Bool
+    /// Which groups of a grouped list are open: as the list starts them, and then as the
+    /// person clicks their headings. Kept while the app runs, not saved.
+    var groupDisclosure = ListGroupDisclosure()
 
     @ObservationIgnored private let windowState: UserDefaults?
     /// Window state, not configuration: what is selected, under `Window.navigation`.
@@ -91,6 +94,28 @@ final class MainWindowSelectionModel {
     func followChosenFilter(_ id: String) {
         guard id != selection.listID else { return }
         commit(MainWindowSelection(listID: id, pullRequestID: selection.pullRequestID))
+    }
+
+    // MARK: Groups
+
+    /// Whether a group of the list shown is open.
+    func isGroupOpen(_ group: PullRequestGroup) -> Bool {
+        groupDisclosure.isOpen(group.id, in: selection.listID, grouping: model.lists.arrangement.grouping)
+    }
+
+    /// A click on a group's heading.
+    func setGroup(_ group: PullRequestGroup, open: Bool) {
+        groupDisclosure.set(open, group.id, in: selection.listID)
+    }
+
+    /// Opens the group that holds the selected pull request when it is closed only because the
+    /// list starts its groups closed, so the selection shows (`ListGroupDisclosure.revealSelection`).
+    func revealSelection(in arranged: ArrangedPullRequests) {
+        var disclosure = groupDisclosure
+        if disclosure.revealSelection(selection.pullRequestID, in: arranged, listID: selection.listID,
+                                      grouping: model.lists.arrangement.grouping) {
+            groupDisclosure = disclosure
+        }
     }
 
     // MARK: Keeping it valid

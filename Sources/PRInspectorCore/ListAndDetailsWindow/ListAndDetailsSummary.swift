@@ -216,8 +216,17 @@ public struct ListAndDetailsRow: Sendable, Hashable, Identifiable {
     /// What line three says when no file changed any line.
     public static let noLinesChanged = "No lines changed"
 
+    /// What line two leaves out because a group's heading already says it.
+    public enum Omitted: Sendable, Hashable {
+        case nothing
+        /// Grouped by repository: "#4790 · Lee Chen".
+        case repository
+        /// Grouped by author: "acme/api #4790".
+        case author
+    }
+
     public init(pullRequest pr: PullRequest, status: StatusSentence, now: Date, repositoryName: String? = nil,
-                authorName: String? = nil) {
+                authorName: String? = nil, omitting omitted: Omitted = .nothing) {
         let time = ListAndDetailsTimeInStatus.of(pr, status: status, now: now)
         id = pr.id
         title = pr.title
@@ -226,7 +235,13 @@ public struct ListAndDetailsRow: Sendable, Hashable, Identifiable {
         badgeText = ListAndDetailsBadge.shortName(status.badge)
         mergeabilityNote = status.mergeabilityNote
         timeText = ListAndDetailsDuration.text(time.seconds(now: now))
-        whoAndWhere = "\(repositoryName ?? pr.repository.fullName) #\(pr.number) \u{00B7} \(ListAndDetailsRow.author(pr, name: authorName))"
+        let repository = repositoryName ?? pr.repository.fullName
+        let author = ListAndDetailsRow.author(pr, name: authorName)
+        whoAndWhere = switch omitted {
+        case .nothing: "\(repository) #\(pr.number) \u{00B7} \(author)"
+        case .repository: "#\(pr.number) \u{00B7} \(author)"
+        case .author: "\(repository) #\(pr.number)"
+        }
         segments = ListAndDetailsPillSegment.segments(pr.files)
     }
 

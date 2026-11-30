@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/lubelski/pr-inspector/schemas/saved-filters.schema.json",
   "title": "pr-inspector saved filters",
-  "description": "saved-filters.json in the configuration folder (~/Library/Application Support/pr-inspector/config): the saved filters, which the app calls lists, in the order of its navigation list. Everything, the Pull Requests row, which matches every open pull request, is built in, always first, not among the saved filters, and cannot be changed. A folder with no file uses the defaults, Needs my review and Mine. A file that does not validate is not applied, and the app keeps using the last version that worked. The keys groupBy, starredOnTop and groupOrder on a saved filter, and everything at the top, are retired: they are accepted and ignored, so a file written before they went still loads. A condition on the retired field repositoryStarred is left out when the file is read. The filter object is the one filter language: a layout rule or a search that needs a filter writes the same shape.",
+  "description": "saved-filters.json in the configuration folder (~/Library/Application Support/pr-inspector/config): the saved filters, which the app calls lists, in the order of its navigation list. Everything, the Pull Requests row, which matches every open pull request, is built in, always first and not among the saved filters: its filter and name cannot be changed, and its sort and grouping are pullRequestsList. A folder with no file uses the defaults, Needs my review and Mine. A file that does not validate is not applied, and the app keeps using the last version that worked. The keys groupBy, starredOnTop and groupOrder on a saved filter, and everything at the top, are retired: they are accepted and ignored, so a file written before they went still loads. A condition on the retired field repositoryStarred is left out when the file is read. Each saved filter may also have a description, sort levels and a grouping, and pullRequestsList holds the sort and grouping of Pull Requests. A sort or grouping value this app does not have does not refuse the file: that sort level, grouping or order is left out, the rest of the file is used, and the problem is reported. These keys are new and unlike the retired ones on purpose, so an old value is never read as a new setting. The filter object is the one filter language: a layout rule or a search that needs a filter writes the same shape.",
   "type": "object",
   "required": ["formatVersion", "savedFilters"],
   "additionalProperties": false,
@@ -20,6 +20,10 @@
       "description": "The saved filters, first after Everything to last. Ids must be different from each other.",
       "type": "array",
       "items": { "$ref": "#/$defs/savedFilter" }
+    },
+    "pullRequestsList": {
+      "description": "The sort and grouping of Pull Requests, the built-in first row, which is not among the saved filters. Left out, Pull Requests is in the default order, most recently updated first, and not grouped.",
+      "$ref": "#/$defs/arrangement"
     },
     "everything": {
       "description": "Retired. Everything's grouping, Starred on Top and order were kept here. The app reads it and ignores it, whatever it holds, so a file from before still loads. The next write leaves it out."
@@ -46,6 +50,19 @@
           "description": "Which open pull requests the saved filter shows.",
           "$ref": "#/$defs/filter"
         },
+        "description": {
+          "description": "Optional. One line about the list, shown quietly in its header after the count. Line breaks are read as spaces.",
+          "type": "string"
+        },
+        "sortLevels": {
+          "description": "Optional. How the list is sorted, first level to last; a later level breaks the ties of the ones before. After the last level, ties go most recently updated first, then by repository and number, so the order never shuffles. Left out or empty: most recently updated first.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/sortLevel" }
+        },
+        "grouping": {
+          "description": "Optional. How the list is grouped. Left out: not grouped.",
+          "$ref": "#/$defs/grouping"
+        },
         "groupBy": {
           "description": "Retired. The app reads it and ignores it, whatever it holds, so a file from when the list could be grouped still loads. The next write leaves it out."
         },
@@ -59,6 +76,61 @@
         },
         "groupOrder": {
           "description": "Retired. The app reads it and ignores it, whatever it holds, so a file from when title rows could be dragged into an order still loads. The next write leaves it out."
+        }
+      }
+    },
+    "arrangement": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "sortLevels": {
+          "description": "How the list is sorted, as a saved filter's sortLevels.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/sortLevel" }
+        },
+        "grouping": {
+          "description": "How the list is grouped, as a saved filter's grouping.",
+          "$ref": "#/$defs/grouping"
+        }
+      }
+    },
+    "sortLevel": {
+      "type": "object",
+      "required": ["by"],
+      "additionalProperties": false,
+      "properties": {
+        "by": {
+          "description": "updated: when it last changed. created: when it was opened. size: lines added plus lines removed. status: the order of urgency, mergeConflicts, checkFailed, changesRequested, threads, failing, behind, needsReviewer, waitingOnReview, running, ready, merging, draft, merged, closed: what is blocked and needs its author first, then what waits on someone else, then what is fine or parked. An unknown key leaves this level out, and is reported.",
+          "type": "string",
+          "enum": ["updated", "created", "size", "status"]
+        },
+        "direction": {
+          "description": "descending puts the newest, the largest or the most urgent on top; ascending the reverse. An unknown direction leaves this level out, and is reported. Default: descending.",
+          "type": "string",
+          "enum": ["descending", "ascending"],
+          "default": "descending"
+        }
+      }
+    },
+    "grouping": {
+      "type": "object",
+      "required": ["by"],
+      "additionalProperties": false,
+      "properties": {
+        "by": {
+          "description": "What the list is grouped by. none is not grouped. An unknown value leaves the list ungrouped, and is reported.",
+          "type": "string",
+          "enum": ["none", "repository", "author", "status"]
+        },
+        "order": {
+          "description": "How the groups are put in order. name: by the group's name, the signed-in person first when grouped by author. count: the most pull requests first. status: the order of urgency, as for sorting, only for grouping by status. Default: status for status, name otherwise. An unknown order, or status for another grouping, takes the default, and is reported.",
+          "type": "string",
+          "enum": ["name", "count", "status"]
+        },
+        "startsOpen": {
+          "description": "Whether the groups start open. A person can open and close each in the window, which remembers it while the app runs. Default: true.",
+          "type": "boolean",
+          "default": true
         }
       }
     },

@@ -109,6 +109,30 @@ extension SchemaTests {
         #expect(keys(definitions["filter"] ?? [:]) == Set(filter.keys))
         #expect(keys(definitions["set"] ?? [:]) == Set(set.keys))
         #expect(keys(definitions["condition"] ?? [:]) == Set(condition.keys))
+        // The sort and grouping, on a saved filter and in pullRequestsList, are one shape.
+        guard case .object(let arrangement) = top["pullRequestsList"],
+              case .array(.object(let level)) = arrangement["sortLevels"],
+              case .object(let grouping) = arrangement["grouping"]
+        else { Issue.record("unexpected arrangement shape"); return }
+        #expect(keys(definitions["arrangement"] ?? [:]) == Set(arrangement.keys))
+        #expect(Set(arrangement.keys).isSubset(of: Set(saved.keys)))
+        #expect(keys(definitions["sortLevel"] ?? [:]) == Set(level.keys))
+        #expect(keys(definitions["grouping"] ?? [:]) == Set(grouping.keys))
+        let levelProperties = try #require(definitions["sortLevel"]?["properties"] as? [String: [String: Any]])
+        #expect(levelProperties["by"]?["enum"] as? [String] == ListSortKey.allCases.map(\.rawValue))
+        #expect(levelProperties["direction"]?["enum"] as? [String] == ListSortDirection.allCases.map(\.rawValue))
+        #expect(levelProperties["direction"]?["default"] as? String == ListSortKey.defaultDirection.rawValue)
+        let groupingProperties = try #require(definitions["grouping"]?["properties"] as? [String: [String: Any]])
+        #expect(groupingProperties["by"]?["enum"] as? [String] == ListGroupKey.allCases.map(\.rawValue))
+        #expect(groupingProperties["order"]?["enum"] as? [String] == ListGroupOrder.allCases.map(\.rawValue))
+        #expect(groupingProperties["startsOpen"]?["default"] as? Bool == ListGrouping.none.startsOpen)
+        // The statuses the status key describes are the app's, in its order.
+        let statusWords = StatusSentence.Badge.urgencyOrder.map(\.rawValue).joined(separator: ", ")
+        #expect((levelProperties["by"]?["description"] as? String)?.contains(statusWords) == true)
+        // None of the new keys is a retired one, so an old value is never read as a new setting.
+        #expect(Set(saved.keys).subtracting(SavedFilter.retiredKeys).isDisjoint(with: SavedFilter.retiredKeys))
+        #expect(!SavedFilter.retiredKeys.contains("sortLevels") && !SavedFilter.retiredKeys.contains("grouping"))
+        #expect(!SavedFilterFile.retiredKeys.contains("pullRequestsList"))
 
         let conditionProperties = try #require(definitions["condition"]?["properties"] as? [String: [String: Any]])
         #expect(conditionProperties["field"]?["enum"] as? [String] == FilterField.allCases.map(\.rawValue))
@@ -165,6 +189,21 @@ extension SchemaTests {
         let old = #"{"formatVersion": 1, "everything": {"starredOnTop": true}, "savedFilters": [{"id": "a", "name": "A", "filter": {"sets": []}, "groupBy": ["a", "b", "c"], "starredOnTop": true, "groupOrder": {"repository": ["acme/api"]}}]}"#
         #expect(validator.validate(try Self.json(Data(old.utf8))).isEmpty)
         #expect(try SavedFilterFile.decode(Data(old.utf8)).savedFilters.map(\.id) == ["a"])
+        // A file with every new key passes both.
+        let arranged = #"{"formatVersion": 1, "pullRequestsList": {"grouping": {"by": "status"}}, "savedFilters": [{"id": "a", "name": "A", "filter": {"sets": []}, "description": "One line", "sortLevels": [{"by": "status"}, {"by": "updated", "direction": "ascending"}], "grouping": {"by": "repository", "order": "count", "startsOpen": false}}]}"#
+        #expect(validator.validate(try Self.json(Data(arranged.utf8))).isEmpty)
+        #expect(try SavedFilterFile.decode(Data(arranged.utf8)).savedFilters[0].arrangement.sortLevels.count == 2)
+        // The written form of a list with them passes the schema too.
+        let written = SavedFilterFile(savedFilters: [SavedFilter(id: "a", name: "A", filter: .everything, description: "One line",
+                                                               arrangement: ListArrangement(sortLevels: [ListSortLevel(.size, .ascending)],
+                                                                                            grouping: ListGrouping(by: .author, order: .count)))],
+                                      pullRequestsList: ListArrangement(sortLevels: [ListSortLevel(.created)]))
+        #expect(validator.validate(try Self.json(written.encoded())).isEmpty)
+        // A value the app does not have is not refused by the app, which leaves it out and
+        // reports it, but the schema, for an editor, does refuse it.
+        let unknown = #"{"formatVersion": 1, "savedFilters": [{"id": "a", "name": "A", "filter": {"sets": []}, "sortLevels": [{"by": "priority"}]}]}"#
+        #expect(!validator.validate(try Self.json(Data(unknown.utf8))).isEmpty)
+        #expect(try SavedFilterFile.decode(Data(unknown.utf8)).savedFilters[0].arrangement.isStandard)
     }
 }
 

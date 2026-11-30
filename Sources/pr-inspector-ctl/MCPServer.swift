@@ -102,7 +102,7 @@ final class MCPServer {
                 "protocolVersion": version,
                 "capabilities": ["tools": ["listChanged": false]],
                 "serverInfo": ["name": "pr-inspector", "version": "1"],
-                "instructions": "Saved filters and shorthands for PR Inspector. The saved filter Everything is built in and always first. Try a filter with filter_evaluate before saving it. Filters use one language: sets joined by OR, each holding conditions joined by AND.",
+                "instructions": "Saved filters and shorthands for PR Inspector. A saved filter is a list in the main window: a filter, a sort, a grouping and a one-line description. The saved filter Everything, the Pull Requests row, is built in and always first; only its sort and grouping can change. Try a filter with filter_evaluate before saving it. Filters use one language: sets joined by OR, each holding conditions joined by AND.",
             ]
         case "ping":
             result = [:]
@@ -180,9 +180,11 @@ final class MCPServer {
             case .success(let parsed): filter = parsed
             case .failure(let error): return .failure(error)
             }
-            let saved = SavedFilter(id: id, name: filterName, filter: filter)
+            var saved = SavedFilter(id: id, name: filterName, filter: filter,
+                                    description: SavedFilter.cleanDescription(arguments["description"] as? String))
             let store = store
             do throws(ConfigurationError) {
+                saved.arrangement = try Self.arrangementChange(arguments).applied(to: .standard)
                 try store.addSavedFilter(saved, at: arguments["position"] as? Int, author: .mcp)
                 return reportAfterChange(store, id: saved.id)
             } catch {
@@ -199,12 +201,30 @@ final class MCPServer {
                 }
             }
             let newName = arguments["name"] as? String, newID = arguments["newId"] as? String
+            let description = arguments["description"] as? String
             let store = store
             do throws(ConfigurationError) {
+                let change = try Self.arrangementChange(arguments)
+                if id == SavedFilter.everythingID {
+                    // Pull Requests is built in: only its sort and grouping change.
+                    if let refused = ["name", "newId", "filter", "description"].first(where: { arguments[$0] != nil }) {
+                        return .failure(.init("Everything, the Pull Requests row, is built in: only its sortLevels, groupBy, groupOrder and groupsStartOpen can change, not \(refused)."))
+                    }
+                    guard !change.isEmpty else { return .failure(.init("Give Everything sortLevels, groupBy, groupOrder or groupsStartOpen to change.")) }
+                    try store.changeListArrangement(id: id, author: .mcp) { (arrangement) throws(ConfigurationError) in
+                        arrangement = try change.applied(to: arrangement)
+                    }
+                    return reportAfterChange(store, id: id)
+                }
+                // Worked out from the list as it is, before anything is written.
+                let current = ControlCommand.currentSnapshot(store).savedFilters.first { $0.id == id }?.arrangement ?? .standard
+                let arrangement = try change.applied(to: current)
                 let changed = try store.changeSavedFilter(id: id, author: .mcp) { saved in
                     if let newName { saved.name = newName }
                     if let newID { saved.id = newID }
                     if let filter { saved.filter = filter }
+                    if let description { saved.description = SavedFilter.cleanDescription(description) }
+                    if !change.isEmpty { saved.arrangement = arrangement }
                 }
                 return reportAfterChange(store, id: changed.id)
             } catch {
@@ -246,6 +266,49 @@ final class MCPServer {
         if let problem = store.historyProblem { text += "\nThe change was made, but it was not kept as a version: \(problem)" }
         return .success(text)
     }
+
+    /// The sort and grouping a tool's arguments ask for: `sortLevels`, a list of `{by, direction}`
+    /// (empty goes back to the default), `groupBy`, `groupOrder` and `groupsStartOpen`.
+    static func arrangementChange(_ arguments: [String: Any]) throws(ConfigurationError) -> ListArrangement.Change {
+        var change = ListArrangement.Change()
+        if let value = arguments["sortLevels"] {
+            guard let items = value as? [Any] else {
+                throw ConfigurationError("sortLevels is a list of {\"by\": key, \"direction\": \"descending\" or \"ascending\"}. Keys: \(ListArrangement.sortKeyList).")
+            }
+            var levels: [ListSortLevel] = []
+            for item in items {
+                guard let object = item as? [String: Any], let by = object["by"] as? String else {
+                    throw ConfigurationError("Each sort level is {\"by\": key, \"direction\": \"descending\" or \"ascending\"}. Keys: \(ListArrangement.sortKeyList).")
+                }
+                levels.append(try ListArrangement.sortLevel(by: by, direction: object["direction"] as? String))
+            }
+            change.sortLevels = levels
+        }
+        if let text = arguments["groupBy"] as? String { change.groupBy = try ListArrangement.groupKey(fromArgument: text) }
+        if let text = arguments["groupOrder"] as? String { change.groupOrder = try ListArrangement.groupOrder(fromArgument: text) }
+        if let open = arguments["groupsStartOpen"] as? Bool { change.groupsStartOpen = open }
+        return change
+    }
+
+    /// The sort and grouping arguments' schemas, built from the types so they cannot drift.
+    static var arrangementProperties: [String: Any] { [
+        "sortLevels": [
+            "type": "array",
+            "description": "Sort levels, first to last; later levels break ties. An empty list goes back to the default, \(ListArrangement.fallbackWords). Keys: \(ListArrangement.sortKeyExplanation).",
+            "items": [
+                "type": "object", "required": ["by"], "additionalProperties": false,
+                "properties": [
+                    "by": ["type": "string", "enum": ListSortKey.allCases.map(\.rawValue)],
+                    "direction": ["type": "string", "enum": ListSortDirection.allCases.map(\.rawValue), "default": ListSortKey.defaultDirection.rawValue,
+                                  "description": "descending puts the newest, the largest or the most urgent on top."],
+                ] as [String: Any],
+            ] as [String: Any],
+        ] as [String: Any],
+        "groupBy": ["type": "string", "enum": ListGroupKey.allCases.map(\.rawValue), "description": "What the list is grouped by. none stops grouping it."],
+        "groupOrder": ["type": "string", "enum": ListGroupOrder.allCases.map(\.rawValue),
+                       "description": "How the groups are put in order. \(ListArrangement.groupOrderExplanation). name is the group's name, count the most pull requests first. Changing groupBy keeps the order when it fits, and otherwise takes the default."],
+        "groupsStartOpen": ["type": "boolean", "description": "Whether the groups start open. A person can still open and close each one in the window."],
+    ] }
 
     /// Reads a filter from a tool's arguments through the same checks a file gets.
     static func filter(from object: Any) -> Result<PullRequestFilter, Failure> {
@@ -298,12 +361,16 @@ final class MCPServer {
         ] as [String: Any],
     ] }
 
+    static var descriptionSchema: [String: Any] {
+        ["type": "string", "description": "One line shown quietly under the list's name. An empty string removes it."]
+    }
+
     static var tools: [Tool] { [
         Tool(name: "saved_filters_list",
-             description: "List every filter in the navigation list's order, Everything first: id, name, the filter in plain words and as JSON, and how many open pull requests match, by status.",
+             description: "List every filter in the navigation list's order, Everything first: id, name, description, the filter in plain words and as JSON, its sort levels and grouping as JSON and in plain words, and how many open pull requests match, by status.",
              inputSchema: ["type": "object", "properties": [String: Any]()], readOnly: true),
         Tool(name: "saved_filter_show",
-             description: "One filter by id, with its conditions and counts.",
+             description: "One filter by id, with its conditions, description, sort, grouping and counts.",
              inputSchema: ["type": "object", "required": ["id"], "properties": ["id": ["type": "string"]]], readOnly: true),
         Tool(name: "filter_evaluate",
              description: "Run a saved filter by id, or a filter not yet saved, over the open pull requests: the plain-words summary, \"7 of 218 match\" with the count by status, and the matches.",
@@ -313,21 +380,23 @@ final class MCPServer {
                 "limit": ["type": "integer", "minimum": 0, "default": 50, "description": "At most this many matches in the answer."],
              ] as [String: Any]], readOnly: true),
         Tool(name: "saved_filter_add",
-             description: "Add a saved filter, last or at a position (1 is first after Everything).",
+             description: "Add a saved filter, last or at a position (1 is first after Everything), optionally with a description, sort levels and a grouping.",
              inputSchema: ["type": "object", "required": ["id", "name", "filter"], "properties": [
                 "id": ["type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$", "description": "Lowercase letters, digits and hyphens."],
                 "name": ["type": "string", "minLength": 1],
                 "filter": filterSchema,
                 "position": ["type": "integer", "minimum": 1],
-             ] as [String: Any]], readOnly: false),
+                "description": descriptionSchema,
+             ].merging(arrangementProperties) { $1 } as [String: Any]], readOnly: false),
         Tool(name: "saved_filter_change",
-             description: "Change a saved filter's name, id or filter. Only the fields given change. Everything (id everything) is built in and cannot change.",
+             description: "Change a saved filter's name, id, filter, description, sort levels or grouping. Only the fields given change. Everything (id everything), the Pull Requests row, is built in: only its sortLevels, groupBy, groupOrder and groupsStartOpen can change.",
              inputSchema: ["type": "object", "required": ["id"], "properties": [
                 "id": ["type": "string", "description": "The filter to change."],
                 "newId": ["type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"],
                 "name": ["type": "string", "minLength": 1],
                 "filter": filterSchema,
-             ] as [String: Any]], readOnly: false),
+                "description": descriptionSchema,
+             ].merging(arrangementProperties) { $1 } as [String: Any]], readOnly: false),
         Tool(name: "saved_filter_move",
              description: "Move a saved filter to a position: 1 is first after Everything. Returns the new order.",
              inputSchema: ["type": "object", "required": ["id", "position"], "properties": [

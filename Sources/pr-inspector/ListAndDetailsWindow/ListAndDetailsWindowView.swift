@@ -79,11 +79,16 @@ struct ListAndDetailsWindowView: View {
 // MARK: - The list
 
 /// The list of pull requests: a header with the list's name, its count and Filter…, then rows of
-/// three lines each, on the system's list.
+/// three lines each, on the system's list, in the chosen list's sort (`ListArrangement`).
 ///
 /// A click selects, Up and Down select as they move, and a double-click or Return opens the
 /// selected pull request in its own window. A click on empty space clears nothing: the system
 /// list would clear the selection, and the binding refuses that.
+///
+/// A grouped list puts each group in a section of the system's list, with a heading of the
+/// group's name and count that opens and closes it. The arrow keys move through the pull
+/// requests and pass over the headings, as the system list does. Closing the group that holds
+/// the selection keeps the selection and its details; the row shows again when the group opens.
 struct ListAndDetailsList: View {
     @Bindable var model: AppModel
     let windowSelection: MainWindowSelectionModel
@@ -91,10 +96,12 @@ struct ListAndDetailsList: View {
     @Environment(\.pullRequestWindowOpener) private var opener
 
     var body: some View {
-        let pullRequests = model.currentFilter.pullRequests(in: model.openPullRequests, context: model.filterContext)
+        let arranged = model.arrangedPullRequests()
+        let pullRequests = arranged.pullRequests
+        let omits = model.lists.arrangement.rowOmits
         let selected = windowSelection.selection.pullRequestID
         VStack(spacing: 0) {
-            header(count: pullRequests.count)
+            header(count: arranged.count)
             Divider()
             if pullRequests.isEmpty {
                 QuietEmptyState(text: "No open pull requests here.")
@@ -103,10 +110,27 @@ struct ListAndDetailsList: View {
                 ScrollViewReader { proxy in
                     List(selection: Binding(get: { selected },
                                             set: { id in if let id { windowSelection.selectPullRequest(id) } })) {
-                        ForEach(pullRequests) { pullRequest in
-                            ListAndDetailsRowView(row: row(pullRequest))
-                                .tag(pullRequest.id)
-                                .id(pullRequest.id)
+                        if let groups = arranged.groups {
+                            ForEach(groups) { group in
+                                Section(isExpanded: Binding(get: { windowSelection.isGroupOpen(group) },
+                                                            set: { windowSelection.setGroup(group, open: $0) })) {
+                                    ForEach(group.pullRequests) { pullRequest in
+                                        ListAndDetailsRowView(row: row(pullRequest, omitting: omits))
+                                            .tag(pullRequest.id)
+                                            .id(pullRequest.id)
+                                    }
+                                } header: {
+                                    ListAndDetailsGroupHeading(group: group, isOpen: windowSelection.isGroupOpen(group)) {
+                                        windowSelection.setGroup(group, open: !windowSelection.isGroupOpen(group))
+                                    }
+                                }
+                            }
+                        } else {
+                            ForEach(pullRequests) { pullRequest in
+                                ListAndDetailsRowView(row: row(pullRequest))
+                                    .tag(pullRequest.id)
+                                    .id(pullRequest.id)
+                            }
                         }
                     }
                     .listStyle(.plain)
@@ -118,7 +142,13 @@ struct ListAndDetailsList: View {
                         if let id = ids.first, ids.count == 1 { opener?.open(id) }
                     }
                     .onAppear {
+                        windowSelection.revealSelection(in: arranged)
                         if let selected { proxy.scrollTo(selected, anchor: .center) }
+                    }
+                    // Another list, or another sort or grouping: a selection in a group that
+                    // only starts closed is shown.
+                    .onChange(of: model.lists.chosen) { _, _ in
+                        windowSelection.revealSelection(in: model.arrangedPullRequests())
                     }
                 }
             }
@@ -126,11 +156,14 @@ struct ListAndDetailsList: View {
         .background(Style.surface)
     }
 
-    private func row(_ pullRequest: PullRequest) -> ListAndDetailsRow {
+    /// A row. In a list grouped by repository or by author, its second line leaves out what
+    /// the group's heading says.
+    private func row(_ pullRequest: PullRequest, omitting omitted: ListAndDetailsRow.Omitted = .nothing) -> ListAndDetailsRow {
         let shorthands = model.shorthands
         let author = model.index.viewer.isViewer(pullRequest.author) ? "you" : shorthands.name(for: pullRequest.author).text
         return ListAndDetailsRow(pullRequest: pullRequest, status: model.status(for: pullRequest), now: model.now,
-                                 repositoryName: shorthands.name(for: pullRequest.repository).text, authorName: author)
+                                 repositoryName: shorthands.name(for: pullRequest.repository).text, authorName: author,
+                                 omitting: omitted)
     }
 
     private var title: String {
@@ -152,9 +185,14 @@ struct ListAndDetailsList: View {
                             .help(mark.help)
                     }
                 }
-                Text(model.lists.countText(matching: count, open: model.openPullRequests.count))
+                // The count, then the list's description where it has one, on one line, so the
+                // header is the same height whichever list is shown.
+                Text(model.lists.headerLine(matching: count, open: model.openPullRequests.count))
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .help(model.lists.description ?? "")
             }
             Spacer(minLength: 8)
             ListAndDetailsHeaderButtons(model: model)
@@ -164,6 +202,60 @@ struct ListAndDetailsList: View {
         .padding(.top, 14)
         .padding(.bottom, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// A group's heading in a grouped list: a disclosure triangle, the group's name and how many
+/// pull requests it holds. A click anywhere on it opens or closes the group.
+struct ListAndDetailsGroupHeading: View {
+    /// The system list's inset of a header cell from its row's edges: 8 points left, 9 right.
+    static let cellInset: CGFloat = 9
+    /// The system list's padding above and below a section header's content.
+    static let cellPadding: CGFloat = 4
+
+    let group: PullRequestGroup
+    let isOpen: Bool
+    let toggle: () -> Void
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Image(systemName: "chevron.right")
+                .font(.system(size: 9, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .rotationEffect(.degrees(isOpen ? 90 : 0))
+                .frame(width: 10)
+            Text(group.title)
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+            Text("\(group.pullRequests.count)")
+                .font(.system(size: 11).monospacedDigit())
+                .foregroundStyle(.tertiary)
+            Spacer(minLength: 0)
+        }
+        .padding(.leading, 3)
+        .padding(.trailing, 12)
+        .padding(.vertical, 5)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        // The system list pins the heading under the list's header while its group scrolls
+        // under it. It puts the heading in a cell 4 points taller above and below, inset 8
+        // points from the row's left edge and 9 from its right, and fills the rest of the
+        // pinned row with a system material. So the heading's own fill reaches the whole row,
+        // and no row shows above, below or beside a pinned heading.
+        .background {
+            Style.surface
+                .padding(.horizontal, -Self.cellInset)
+                .padding(.vertical, -Self.cellPadding)
+                .ignoresSafeArea()
+        }
+        .contentShape(Rectangle())
+        .onTapGesture(perform: toggle)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(group.accessibilityLabel)
+        .accessibilityValue(isOpen ? "Open" : "Closed")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction(named: isOpen ? "Close" : "Open", toggle)
     }
 }
 

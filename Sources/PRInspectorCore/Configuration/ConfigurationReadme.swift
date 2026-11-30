@@ -38,7 +38,7 @@ enum ConfigurationReadme {
           it.
         - `saved-filters.json`: the lists in the main window's navigation list, in its order,
           below Pull Requests. Pull Requests is the built-in saved filter "Everything", which is
-          always first and is not among them. Each saved filter has `id` (lowercase letters,
+          always first and is not among them; only its sort and grouping can change. Each saved filter has `id` (lowercase letters,
           digits and hyphens), `name`, `filter`, and optionally `showsAsTab` (kept from when
           the window had tabs; nothing reads it now). `groupBy`, `starredOnTop` and
           `groupOrder` on a saved filter, and `everything`, are no longer read: a file that
@@ -52,6 +52,27 @@ enum ConfigurationReadme {
           as "Review requested from me", is a review requested from you or one of your teams. A folder with no file uses the defaults, "Needs my review" and
           "Mine". To check a filter before saving it, run
           `pr-inspector-ctl filters evaluate --filter '<json>'`.
+          A saved filter may also have:
+          - `description`: one line shown quietly in the list's header, after its count.
+          - `sortLevels`: how the list is sorted, such as
+            `[{"by": "status"}, {"by": "updated", "direction": "ascending"}]`. `by` is
+            `updated`, `created`, `size` (lines added plus removed) or `status` (most urgent
+            first: merge conflicts, check failed, changes requested, threads unresolved,
+            optional check failed, behind base, no reviewer, waiting on review, checks running,
+            ready, in merge queue, draft, merged, closed). `direction` is `descending`, the default, which puts the
+            newest, largest or most urgent on top, or `ascending`. Later levels break ties, and
+            after the last one the list is most recently updated first. With none, it is most
+            recently updated first.
+          - `grouping`: such as `{"by": "repository", "order": "count", "startsOpen": false}`.
+            `by` is `none`, `repository`, `author` or `status`. `order` is `name`, `count` (the
+            most pull requests first) or, for `status` only, `status`, which is its default;
+            `name` is the default otherwise. `startsOpen` is `true` by default.
+          `pullRequestsList`, at the top of the file, holds the `sortLevels` and `grouping` of
+          Pull Requests. A sort or grouping value the app does not have does not stop the file
+          being used: that sort level is left out, or the list is not grouped, or its groups
+          take the default order, and the problem is shown in Settings and by
+          `pr-inspector-ctl config validate`. `pr-inspector-ctl filters change` sets all of
+          these too.
 
         A folder made by an earlier version may also hold `layouts/`, with layout files that
         once drew the pull request page, and `stars.json`, which held stars and favorites. The

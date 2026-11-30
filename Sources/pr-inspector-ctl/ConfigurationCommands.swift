@@ -188,6 +188,9 @@ extension ControlCommand {
         text += "\nSaved filters (\(SavedFilterFile.fileName)), in the navigation list's order\n"
         for saved in report.savedFilters {
             text += "  \(saved.id)\t\(saved.name)\t\(saved.summary)\n"
+            // The sort, grouping and description, under the list, where it has any.
+            if !saved.arrangement.isStandard { text += "    \(saved.arrangement.words)\n" }
+            if let description = SavedFilter.cleanDescription(saved.description) { text += "    Description: \(description)\n" }
         }
         text += "\nShorthands (shorthands.json)\n"
         let shorthands = (store.exists ? store.snapshot : .builtIn).shorthands

@@ -240,7 +240,7 @@ GITHUB_PR_EXPLORER_FEED_URL="https://github.com/$REPO/releases/latest/download/a
 GITHUB_PR_EXPLORER_PUBLIC_KEY="$PUBLIC_KEY" \
   ./scripts/bundle.sh
 
-APP="build/github-pr-explorer.app"
+APP="build/PR Inspector.app"
 rm -rf "$OUT"
 mkdir -p "$OUT"
 

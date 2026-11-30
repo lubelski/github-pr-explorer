@@ -17,8 +17,14 @@ enum ViewEditorMetrics {
     static let width: CGFloat = 560
     /// The labels at the left of the Sort and Group rows: "First by", "Then by", "By".
     static let labelWidth: CGFloat = 58
+    /// The pop-up buttons for a sort key and for what to group by, which fill this width.
     static let sortKeyWidth: CGFloat = 170
-    static let directionWidth: CGFloat = 158
+    /// The direction pop-up buttons, as wide as the longest direction title any key has, so
+    /// every sort row's buttons are one width and its remove button sits in one column.
+    @MainActor static let directionWidth: CGFloat = ViewEditorPopUpButton<ListSortDirection>
+        .width(fitting: ListSortKey.allCases.flatMap { key in
+            ListSortDirection.allCases.map(key.directionTitle)
+        })
     static let horizontalPadding: CGFloat = 16
     /// What is left of the screen's height for the sections, so the popover with its arrow and
     /// footer stays on screen under the list's header.
@@ -263,26 +269,20 @@ struct ViewEditorSortSection: View {
             Text(position == 0 ? "First by" : "Then by")
                 .foregroundStyle(.secondary)
                 .frame(width: ViewEditorMetrics.labelWidth, alignment: .leading)
-            Picker(position == 0 ? "First by" : "Then by", selection: Binding(
-                get: { level.by },
-                set: { key in change { $0.sortLevels[position].by = key } })) {
-                ForEach(arrangement.sortKeys(forLevel: position)) { key in
-                    Text(key.title).tag(key)
-                }
-            }
-            .labelsHidden()
-            .pickerStyle(.menu)
-            .frame(width: ViewEditorMetrics.sortKeyWidth, alignment: .leading)
-            Picker("Direction", selection: Binding(
-                get: { level.direction },
-                set: { direction in change { $0.sortLevels[position].direction = direction } })) {
-                ForEach(ListSortDirection.allCases, id: \.self) { direction in
-                    Text(level.by.directionTitle(direction)).tag(direction)
-                }
-            }
-            .labelsHidden()
-            .pickerStyle(.menu)
-            .frame(width: ViewEditorMetrics.directionWidth, alignment: .leading)
+            ViewEditorPopUpButton(
+                position == 0 ? "First by" : "Then by",
+                items: arrangement.sortKeys(forLevel: position).map { ($0, $0.title) },
+                selection: Binding(
+                    get: { level.by },
+                    set: { key in change { $0.sortLevels[position].by = key } }))
+            .frame(width: ViewEditorMetrics.sortKeyWidth)
+            ViewEditorPopUpButton(
+                "Direction",
+                items: ListSortDirection.allCases.map { ($0, level.by.directionTitle($0)) },
+                selection: Binding(
+                    get: { level.direction },
+                    set: { direction in change { $0.sortLevels[position].direction = direction } }))
+            .frame(width: ViewEditorMetrics.directionWidth)
             Button {
                 change { $0.sortLevels.remove(at: position) }
             } label: {
@@ -316,16 +316,13 @@ struct ViewEditorGroupSection: View {
                 Text("By")
                     .foregroundStyle(.secondary)
                     .frame(width: ViewEditorMetrics.labelWidth, alignment: .leading)
-                Picker("Group by", selection: Binding(
-                    get: { grouping.by },
-                    set: { key in change { $0.choose(key) } })) {
-                    ForEach(ListGroupKey.allCases) { key in
-                        Text(key.title).tag(key)
-                    }
-                }
-                .labelsHidden()
-                .pickerStyle(.menu)
-                .frame(width: ViewEditorMetrics.sortKeyWidth, alignment: .leading)
+                ViewEditorPopUpButton(
+                    "Group by",
+                    items: ListGroupKey.allCases.map { ($0, $0.title) },
+                    selection: Binding(
+                        get: { grouping.by },
+                        set: { key in change { $0.choose(key) } }))
+                .frame(width: ViewEditorMetrics.sortKeyWidth)
                 if grouping.isGrouped {
                     Text("ordered")
                         .foregroundStyle(.secondary)
@@ -357,6 +354,71 @@ struct ViewEditorGroupSection: View {
         var arrangement = model.lists.arrangement
         edit(&arrangement.grouping)
         model.setArrangement(arrangement)
+    }
+}
+
+// MARK: - A pop-up button that fills its width
+
+/// The system pop-up button, filling the width it is given. SwiftUI's menu picker is never
+/// wider than its longest item, so two pickers whose items differ, such as the directions
+/// "Newest on Top" and "Most Urgent on Top", come out at different widths in the same column.
+/// This is the same `NSPopUpButton` the picker draws, only sized by its frame.
+struct ViewEditorPopUpButton<Value: Hashable>: NSViewRepresentable {
+    let label: String
+    let items: [(value: Value, title: String)]
+    @Binding var selection: Value
+
+    init(_ label: String, items: [(Value, String)], selection: Binding<Value>) {
+        self.label = label
+        self.items = items.map { (value: $0.0, title: $0.1) }
+        self._selection = selection
+    }
+
+    /// The width a pop-up button needs to show the longest of `titles` without cutting it.
+    @MainActor static func width(fitting titles: [String]) -> CGFloat {
+        let button = NSPopUpButton(frame: .zero, pullsDown: false)
+        button.addItems(withTitles: titles)
+        return ceil(button.intrinsicContentSize.width)
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeNSView(context: Context) -> NSPopUpButton {
+        let button = NSPopUpButton(frame: .zero, pullsDown: false)
+        button.target = context.coordinator
+        button.action = #selector(Coordinator.choose(_:))
+        return button
+    }
+
+    func updateNSView(_ button: NSPopUpButton, context: Context) {
+        context.coordinator.parent = self
+        let titles = items.map(\.title)
+        if button.itemTitles != titles {
+            button.removeAllItems()
+            button.addItems(withTitles: titles)
+        }
+        if let index = items.firstIndex(where: { $0.value == selection }) {
+            button.selectItem(at: index)
+        }
+        button.setAccessibilityLabel(label)
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView button: NSPopUpButton,
+                      context: Context) -> CGSize? {
+        let ideal = button.intrinsicContentSize
+        return CGSize(width: proposal.width ?? ideal.width, height: ideal.height)
+    }
+
+    final class Coordinator: NSObject {
+        var parent: ViewEditorPopUpButton
+
+        init(_ parent: ViewEditorPopUpButton) { self.parent = parent }
+
+        @MainActor @objc func choose(_ sender: NSPopUpButton) {
+            let index = sender.indexOfSelectedItem
+            guard parent.items.indices.contains(index) else { return }
+            parent.selection = parent.items[index].value
+        }
     }
 }
 

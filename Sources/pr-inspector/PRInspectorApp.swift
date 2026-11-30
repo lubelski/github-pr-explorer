@@ -1,4 +1,5 @@
 import AppKit
+import OSLog
 import PRInspectorCore
 import SwiftUI
 
@@ -22,6 +23,11 @@ struct PRInspectorApp: App {
     @State private var settingsPresenter: SettingsPresenter
 
     init() {
+        // First, before anything reads or makes the configuration folder or the index: move the
+        // folder in Application Support from its name before the rename. See `SupportFolder`.
+        if let report = SupportFolder.prepareForLaunch().report {
+            Logger(subsystem: "dev.lubelski.github-pr-explorer", category: "support-folder").notice("\(report, privacy: .public)")
+        }
         let model = AppModel(
             index: MockWorld.standard.index,
             now: MockWorld.now)

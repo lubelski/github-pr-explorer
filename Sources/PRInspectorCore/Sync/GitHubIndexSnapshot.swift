@@ -83,9 +83,10 @@ public protocol GitHubIndexStorage: Sendable {
 public struct JSONFileIndexStorage: GitHubIndexStorage {
     public static let fileName = "github.json"
 
-    /// `~/Library/Application Support/pr-inspector/index`. Only the app and `ctl` use it.
+    /// `~/Library/Application Support/pr-inspector/index`, inside `SupportFolder.defaultFolder`.
+    /// Only the app and `ctl` use it, after `SupportFolder.prepareForLaunch()`.
     public static var defaultFolder: URL {
-        URL.applicationSupportDirectory.appending(path: "pr-inspector/index", directoryHint: .isDirectory)
+        SupportFolder.defaultFolder.appending(path: "index", directoryHint: .isDirectory)
     }
 
     public let folder: URL

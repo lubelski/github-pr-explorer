@@ -92,10 +92,11 @@ public struct ConfigurationError: Error, Sendable, Hashable, CustomStringConvert
 public final class ConfigurationStore {
     public static let readmeFileName = "README.md"
 
-    /// `~/Library/Application Support/pr-inspector/config`. Only the app and `ctl` use it.
-    /// Tests and renders always pass a temporary folder instead.
+    /// `~/Library/Application Support/pr-inspector/config`, inside `SupportFolder.defaultFolder`.
+    /// Only the app and `ctl` use it, after `SupportFolder.prepareForLaunch()` has moved the
+    /// earlier folder. Tests and renders always pass a temporary folder instead.
     public static var defaultFolder: URL {
-        URL.applicationSupportDirectory.appending(path: "pr-inspector/config", directoryHint: .isDirectory)
+        SupportFolder.defaultFolder.appending(path: "config", directoryHint: .isDirectory)
     }
 
     public let folder: URL

@@ -9,7 +9,7 @@ Last updated 2026-11-29, after the owner adopted two new windows as the app and 
 The app is two kinds of window (Figma row D.7), built on 2026-11-29 as two experiments and adopted the same day.
 
 - **The main window** is a navigation list, the list of pull requests, and a details pane. It is for going down a narrowed list and telling a routine pull request from one that needs a closer look. Every row has three lines: the title with a status badge that carries the time in that status, who and where, and lines changed by kind of file. Details shows the opening of the description beside a rail: Code Change, Status, the description's images, and Where it changes. It never shows a diff.
-  - Round E (Figma page E, `planning/decided.md`'s last entry) takes it back toward the Mac in three steps. Step A is done: the navigation list holds only lists, Pull Requests and then each saved filter, and the window is the system's split view and lists, so clicks, keys, focus, column widths and reordering are the system's. Stars, Favorites, Repositories and People, and Settings' Saved Filters section are gone. Step B, the list header's Clear, Save List…, Edited, Revert and Save, is done. The view editor (row E.8) is built: the header's sliders button opens one large popover with a list's name, description, filter, sort levels and grouping, every change shows in the list at once as a trial, and Save, Revert, Save as New List… and Delete List… sit in its footer. It replaced the Filter popover and the popover that edited a list from its row. Step C clears out what earlier designs left: words such as "tab", controls that did nothing, and names from the stack of panes in the code.
+  - Round E (Figma page E, `planning/decided.md`'s last entry) takes it back toward the Mac in three steps. Step A is done: the navigation list holds only lists, Pull Requests and then each saved list, and the window is the system's split view and lists, so clicks, keys, focus, column widths and reordering are the system's. Stars, Favorites, Repositories and People, and Settings' Saved Filters section are gone. Step B, the list header's Clear, Save List…, Edited, Revert and Save, is done. The view editor (row E.8) is built: the header's sliders button opens one large popover with a list's name, description, filter, sort levels and grouping, every change shows in the list at once as a trial, and Save, Revert, Save as New List… and Delete List… sit in its footer. It replaced the Filter popover and the popover that edited a list from its row. Step C clears out what earlier designs left: words such as "tab", controls that did nothing, and names from the stack of panes in the code.
 - **A pull request window** is an ordinary macOS window for reading one pull request: the diff on the left, grouped by folder with tabs for kind of file, and the whole description on the right. Each side scrolls by itself, and several can be open at once.
 
 What went with the old window, by the owner's decision: the page drawn as blocks from a layout file, the layout editor and Settings, Layouts, the search field, grouping the list, the row's menu, the thread pane, the old diff pane, and panes that lie on one another. The owner expects some of these ideas back in a different form. [planning/decided.md](planning/decided.md) has the decision in its last entry, and its earlier entries describe the old window as it was.
@@ -18,7 +18,7 @@ What carries over unchanged:
 
 - **The core library and the mock world.** Models, the filter language, and a fixed set of placeholder pull requests, so every view works with no network and no sign-in.
 - **Real pull requests, read-only,** through the `gh` login, behind the `pullRequestSource` setting (MAC-59).
-- **Saved filters and shorthands,** with their command line commands. Shorthands keeps its Settings section.
+- **Lists and shorthands,** with their command line commands. Shorthands keeps its Settings section.
 - **Configuration as files** in a folder the app watches and keeps in git, with schemas, `pr-inspector-ctl`, and MCP. Keys that used to be valid are read and ignored.
 - **Shipping.** Sparkle updates, `scripts/release.sh`, and the release poller. `main` is test-in-production while the owner is the only user.
 - **Action buttons are disabled and say the app is read-only.** Nothing writes to GitHub yet.
@@ -35,7 +35,7 @@ Not ordered by the owner yet. Each is a ticket.
 - **Full cards.** The second design exercise the owner named: the card metaphor without a container (MAC-144).
 - **The vision.** `VISION.md` is written around a page drawn from a layout. It is the owner's file and has not been revised since layouts were removed.
 
-The name in code and files is "saved filter", and where a person reads it, "list". Earlier notes and `VISION.md` say "saved view": it is the same thing, renamed after the Figma rows.
+The name is "list" wherever a person or an agent reads it: the window, the command line tool, the MCP tools and the file `lists.json`. Until 2026-11-29 the tool and the file said "saved filter", and the Swift types still do. Earlier notes and `VISION.md` say "saved view": it is the same thing, renamed after the Figma rows.
 
 ## What the research says
 

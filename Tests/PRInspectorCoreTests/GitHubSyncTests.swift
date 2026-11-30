@@ -199,6 +199,55 @@ import Testing
         #expect(github.sent.first { $0.kind == .detail }?.body.contains("PR_kwDOAcmeWeb55") == true)
     }
 
+    /// GitHub works out whether a pull request can merge only once asked, so an answer of
+    /// "unknown" is asked again a few seconds later, with a growing wait and a cap, and only the
+    /// computed fields: no list pass, no detail, no files.
+    @Test func unknownMergeabilityIsAskedAgainSoonWithABackoffAndACap() async throws {
+        let sync = sync()
+        await sync.run(.full)
+        let start = clock.now
+        let delays = GitHubSync.mergeabilityRecheckDelays
+        #expect(delays == [5, 20, 60])
+        #expect(await sync.nextMergeabilityRecheck == start.addingTimeInterval(delays[0]))
+        github.clearSent()
+
+        // Not yet due: nothing is sent.
+        await sync.run(.focused)
+        #expect(github.sent.allSatisfy { $0.kind != .computed })
+
+        for delay in delays {
+            let due = try #require(await sync.nextMergeabilityRecheck)
+            #expect(due == clock.now.addingTimeInterval(delay))
+            clock.advance(delay)
+            github.clearSent()
+            await sync.run(.focused)
+            let computed = github.sent.filter { $0.kind == .computed }
+            #expect(computed.count == 1)
+            #expect(computed.first?.body.contains("PR_kwDOAcmeWeb55") == true)
+            #expect(computed.first?.body.contains("PR_kwDOAcmeApi101") == false)
+            #expect(github.count(.search) == 0 && github.count(.detail) == 0 && github.count(.files) == 0)
+        }
+        // Every ask for this head commit is spent: it waits for the list pass like any other.
+        #expect(await sync.nextMergeabilityRecheck == nil)
+        github.clearSent()
+        clock.advance(60)
+        await sync.run(.focused)
+        #expect(github.count(.computed) == 0)
+    }
+
+    @Test func aKnownMergeabilityIsNotAskedAgain() async throws {
+        let sync = sync()
+        await sync.run(.full)
+        let text = String(decoding: FakeGitHub.fixture("computed.json"), as: UTF8.self)
+            .replacingOccurrences(of: "\"mergeable\": \"UNKNOWN\"", with: "\"mergeable\": \"MERGEABLE\"")
+        let answer = Data(text.utf8)
+        github.overrides[.computed] = { _ in (200, answer, [:]) }
+        clock.advance(GitHubSync.mergeabilityRecheckDelays[0])
+        await sync.run(.focused)
+        #expect(try #require(await sync.index.pullRequest(Self.web55)).mergeState.mergeability == .mergeable)
+        #expect(await sync.nextMergeabilityRecheck == nil)
+    }
+
     @Test func aBatchTooHeavyForGitHubIsSplit() async throws {
         github.overrides[.computed] = { sent in
             if sent.body.contains("pr1:") {

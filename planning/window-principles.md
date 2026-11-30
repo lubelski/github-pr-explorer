@@ -1,5 +1,7 @@
 # Window principles
 
+> A record, not current guidance. This file describes the stack of panes that the main window was until 2026-11-29. That window was removed the same day, and the `paneStackWindow` experiment with it. See "The list and details window and the pull request window are the app" in [decided.md](decided.md). What the windows are judged against now is under "The windows" in [AGENTS.md](../AGENTS.md).
+
 What the main window's stack of panes is judged against. [decided.md](decided.md) records what was built. This file says why, so that a change to the window can be checked against a principle before a symptom is patched.
 
 The owner asked for this on 2026-11-28, after using the first build of the `paneStackWindow` experiment: "lets discuss a bunch of features but then try to back out some axioms rather than make tactical fixes." The metaphor and the quoted lines are his. The principles are the session's wording of what he described, and he agreed to them the same day. The numbers are defaults, and he expects to change them.

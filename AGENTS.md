@@ -5,11 +5,12 @@ Read `README.md` first for what the product is, then `VISION.md` for what a chan
 ## Vision and plan are separate on purpose
 
 - `VISION.md` holds the invariants. It has no roadmap and no feature list. Do not change it without the owner. When a change seems to go against it, say so in the pull request and hold it.
+- One part of `VISION.md` is not what the app is today. It was written around a page of blocks that a team arranges, drawn from a layout that rules choose. That page, its blocks and its layouts were removed on 2026-11-29, by the owner's decision, and the vision waits on his revision. Until then, where the two differ, `planning/decided.md` says what the app is, starting at "The list and details window and the pull request window are the app". So do not hold a change only because it gives something a fixed place in a window, and do not build toward blocks or layouts. The rest of the vision stands.
 - `PLAN.md` holds the current plan: the phase we are in, the probes, and the open questions. Change it whenever the plan changes, in the same pull request as the work.
 - `planning/decided.md` records what is settled. When an open question in `PLAN.md` gets an answer, move it there in the same pull request.
 - `planning/ideas.md` holds ideas. An idea is not a plan until the owner says so.
 - `planning/experiments/` holds one record per experiment: what it tests, what it may touch, and when it is decided.
-- `planning/window-principles.md` holds what the main window's stack of panes is judged against. Check a change to the window against it before fixing a symptom, and change it only with the owner.
+- `planning/window-principles.md` is a record. It holds the principles for the stack of panes that the main window was until 2026-11-29. That window is gone. What the windows are judged against now is under "The windows" below.
 - `planning/research/` holds findings. Each file keeps what was verified apart from what was only read or believed.
 
 Apply the two tests at the end of `VISION.md` to every proposal before writing it up.
@@ -22,14 +23,25 @@ These follow from the vision. They are here so a session does not have to derive
 - The index is a cache. Deleting it must always be safe.
 - Every fact in the index records its source and when it was fetched.
 - There is one filter language. Do not add a second way to express a condition for a new feature.
-- A new piece of pull request information is a new block. Do not give anything a fixed place on the page.
 - Every setting is a plain file in the configuration folder. Settings in the app writes those files. Nothing configurable lives only in the window or in preferences.
 - Whatever can be configured can also be read and changed from the command line and over MCP. Add those in the same pull request as the setting.
 - Configuration lives in `~/Library/Application Support/pr-inspector/config/`, read and written only through `ConfigurationStore`. Tests and renders always pass a temporary folder and never touch the real one.
 - The folder was `~/Library/Application Support/github-pr-explorer/` until 2026-11-29. `SupportFolder.prepareForLaunch()` moves it, and the app and `pr-inspector-ctl` call it first, before anything reads or makes `config` or `index`. A new way to start either must call it first too. Tests run `SupportFolder.migrate(applicationSupport:)` against a temporary folder and never call `prepareForLaunch()`.
-- Do not build one team's automation into the app. Give teams the parts: a fact drawn from the pull request, an action, a block.
+- Do not build one team's automation into the app. Give teams the parts: a fact drawn from the pull request, an action, a saved list.
 - Native Swift for the current macOS only. Prefer SwiftUI, and use AppKit where SwiftUI cannot do the job. No embedded web page of github.com.
 - Name things in full: `pr-inspector`, not an abbreviation.
+
+## The windows
+
+Check a change to a window against these before fixing a symptom. They come from `planning/decided.md`, mostly from "The main window goes back toward the Mac". The wording is the session's except where the owner is quoted. The owner has read the first, third, fourth, fifth and sixth as they stand in that entry, and amended the first. The second and the last were written for this file from his corrections, and he first sees them here. Change them only with the owner.
+
+- **Mac by default.** Where macOS already has an answer, take it: the system's list and split view, its pop-up buttons, tokens, checkboxes and push buttons, and the clicks and keys of a Mac list. Where the app goes outside that, the shape is carved out on purpose, and what is inside the shape is still made of Mac things. The owner: "by default we use the mac solution, but there may be places we want to go outside of it. when we do this (in this case a shape like a big ass power popover) then we carve out the shape, and then still very mac things inside of it" (2026-11-29). The view editor is the example: one large popover that holds everything a list is, built of system controls.
+- **Mac by default does not mean the smallest control.** A session read it that way and drew a list's settings as a small menu. The owner: "I wanted the controls for a saved serach popover to get larger and more robust and you keep doing this minimal thing." Where a person configures something, give it room.
+- **Two jobs, two windows.** The main window is for scanning a list, and it never shows a diff. A pull request is read in a window of its own.
+- **Everything in the navigation list is a list of pull requests.** "Pull Requests" first, then the lists a person saved. No other kind of row goes there.
+- **Narrow, then keep.** A person starts from every pull request, filters, and saves what earns a row.
+- **A change to a list is a trial until it is saved.** The header says Edited, and Revert undoes it. This holds for the filter, the sort and the grouping.
+- **The row is for a glance.** The title and the status badge lead it. Anything else on the row is quieter than they are. The owner, of the code change counts as first built: "right now it's the most attention grabbing thing for me on that list."
 
 ## Main is test-in-production
 
@@ -77,7 +89,7 @@ The Figma file is https://www.figma.com/design/XslUM40a0h5IXEs7tXtAqZ
 
 ## Tickets
 
-Work is ticketed in Linear, in the `github-pr-explorer` project on the Mac Apps team: https://linear.app/interstellar-cafe/project/github-pr-explorer-b2c923a159c1
+Work is ticketed in Linear, in the `pr-inspector` project on the Mac Apps team: https://linear.app/interstellar-cafe/project/pr-inspector-b2c923a159c1
 
 - An issue states the problem and what done looks like, for someone with none of today's context.
 - Find the issue before starting, or file it. The issue links to the pull request. The pull request's title and body do not name or link the issue (owner's direction, 2026-11-27), and the branch name may carry its id.

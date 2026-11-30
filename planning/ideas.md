@@ -1,6 +1,6 @@
 # Ideas
 
-Ideas raised for github-pr-explorer. None is a plan. An idea moves to [PLAN.md](../PLAN.md) when the owner says to pursue it.
+Ideas raised for PR Inspector. None is a plan. An idea moves to [PLAN.md](../PLAN.md) when the owner says to pursue it.
 
 - **A Summary block.** A generated summary of what a pull request changes and where a reviewer should look. It would be one more block, placed or left out like any other. Raised because the owner said "we have AI now".
 - **Describe the layout you want.** Type "put checks and owners on the left, hide the timeline" and get a layout to adjust by hand. The layout is data, so a model can write it.

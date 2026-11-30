@@ -114,6 +114,9 @@ public final class ConfigurationStore {
     /// What the last `prepare(author:)` found of `saved-filters.json`, the lists' file until
     /// 2026-11-29, and did with it. See `ConfigurationStore+ListsFileMove.swift`.
     public private(set) var listsFileMove: ListsFileMove = .nothingToMove
+    /// Whether the last `prepare(author:)` replaced a README an earlier version wrote. See
+    /// `ConfigurationStore+Readme.swift`.
+    public private(set) var readmeUpdated = false
 
     private var lastGoodSettings: ConfigurationSettings?
     private var lastGoodShorthands: ShorthandsFile?
@@ -140,7 +143,8 @@ public final class ConfigurationStore {
     /// README, and the history's first version, recorded as made by `author`. Then reads it,
     /// recording any change made on disk since the last version as "edited on disk". Then moves
     /// a `saved-filters.json` from before 2026-11-29 to `lists.json`, once, recorded as made by
-    /// `author` (`moveEarlierListsFile`).
+    /// `author` (`moveEarlierListsFile`), and replaces a README an earlier version wrote and
+    /// nobody edited with the current text, recorded the same way (`updateReadmeFromEarlierVersion`).
     @discardableResult
     public func prepare(author: ChangeAuthor) throws(ConfigurationError) -> ConfigurationSnapshot {
         let manager = FileManager.default
@@ -173,6 +177,7 @@ public final class ConfigurationStore {
             reload(committingAs: .editedOnDisk)
         }
         listsFileMove = moveEarlierListsFile(author: author)
+        readmeUpdated = updateReadmeFromEarlierVersion(author: author)
         return snapshot
     }
 

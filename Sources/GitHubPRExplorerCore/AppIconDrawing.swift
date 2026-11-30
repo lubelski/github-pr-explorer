@@ -19,15 +19,15 @@ public enum AppIconDrawing {
     public static let canvas: CGFloat = 1024
 
     /// The design in `Resources/AppIcon.icon`.
-    public static let shipped = Design.loupeShowingPullRequest
+    public static let shipped = Design.frontWithLoupe
 
     public enum Design: Int, CaseIterable, Sendable {
-        /// The glasses from the front, with one loupe flipped down over the right lens.
+        /// The glasses from the front, with one loupe flipped down over the right lens. The
+        /// shipped design.
         case frontWithLoupe = 1
         /// The glasses from the side, the loupe swung out in front on its arm.
         case sideWithLoupe = 2
         /// The glasses above, and their loupe below, large, with a pull request mark inside.
-        /// The shipped design.
         case loupeShowingPullRequest = 3
         /// A close crop of one lens of the frame, with the loupe flipped down in front of it.
         case oneLensAndLoupe = 4
@@ -141,13 +141,17 @@ public enum AppIconDrawing {
 
     // MARK: Design 1, the glasses from the front
 
-    static let frontLeft = CGPoint(x: 346, y: 470)
-    static let frontRight = CGPoint(x: 678, y: 470)
+    /// The lenses sit a little above the canvas's middle, so that with the loupe below and to
+    /// the right the whole drawing is centered.
+    static let frontLeft = CGPoint(x: 346, y: 516)
+    static let frontRight = CGPoint(x: 678, y: 516)
     static let frontLensRadius: CGFloat = 140
-    static let frontLoupeCenter = CGPoint(x: 678, y: 450)
-    static let frontLoupeRadius: CGFloat = 80
-    /// Where the loupe's arm is hinged: on the right lens's rim, up and to the outside.
-    static let frontHinge = CGPoint(x: 678 + 140 * cos(CGFloat.pi / 3), y: 470 + 140 * sin(CGFloat.pi / 3))
+    /// The loupe, in front of the right lens and off toward its outer lower side, so it breaks
+    /// the lens's outline. About two thirds of the lens's diameter.
+    static let frontLoupeCenter = CGPoint(x: 706, y: 430)
+    static let frontLoupeRadius: CGFloat = 96
+    /// Where the loupe's arm is hinged: on the top of the right lens's rim, toward the outside.
+    static let frontHinge = CGPoint(x: 678 + 140 * cos(CGFloat.pi * 0.34), y: 516 + 140 * sin(CGFloat.pi * 0.34))
 
     @Sendable static func frontGlasses(_ context: CGContext) {
         let r = frontLensRadius
@@ -165,10 +169,10 @@ public enum AppIconDrawing {
         context.addLine(to: CGPoint(x: 824, y: frontRight.y + 88))
         context.strokePath()
         // A gap around the loupe and its arm, which sit in front.
-        clear(context, frontLoupeCenter, frontLoupeRadius + 22)
+        clear(context, frontLoupeCenter, frontLoupeRadius + 20)
         context.saveGState()
         context.setBlendMode(.clear)
-        context.setLineWidth(40 + 52)
+        context.setLineWidth(40 + 36)
         context.move(to: frontLoupeCenter)
         context.addLine(to: frontHinge)
         context.strokePath()
@@ -176,7 +180,7 @@ public enum AppIconDrawing {
     }
 
     @Sendable static func frontLoupe(_ context: CGContext) {
-        loupeFace(in: context, center: frontLoupeCenter, radius: frontLoupeRadius, rim: 48)
+        loupeFace(in: context, center: frontLoupeCenter, radius: frontLoupeRadius, rim: 58)
         // The arm, from the barrel up to the hinge on the frame.
         begin(context, width: 40)
         let a = atan2(frontHinge.y - frontLoupeCenter.y, frontHinge.x - frontLoupeCenter.x)

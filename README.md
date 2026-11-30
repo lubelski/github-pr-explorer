@@ -1,6 +1,6 @@
 # PR Inspector
 
-<img src="docs/icon.png" width="128" alt="The PR Inspector app icon: a pair of white inspection glasses with a magnifying loupe hanging from one lens, a pull request mark inside the loupe, on a deep indigo background">
+<img src="docs/icon.png" width="128" alt="The PR Inspector app icon: a pair of white eyeglasses seen from the front, with a magnifying loupe flipped down on a hinged arm in front of the right lens, on a deep indigo background">
 
 A native macOS app for finding, reading, and deciding on GitHub pull requests without the web page.
 
@@ -74,7 +74,7 @@ scripts/tests/check-experiment-paths-test.sh                      # its test, wi
 
 ### The app icon
 
-The icon is `Resources/AppIcon.icon`, an Icon Composer file that `bundle.sh` compiles, which needs full Xcode. Its artwork is drawn by `Sources/GitHubPRExplorerCore/AppIconDrawing.swift`, which keeps four designs of inspection glasses, the eyeglass frames with a flip-down magnifying loupe that a quality control inspector wears. After changing the drawing, redraw the artwork and `docs/icon.png`:
+The icon is `Resources/AppIcon.icon`, an Icon Composer file that `bundle.sh` compiles, which needs full Xcode. Its artwork is drawn by `Sources/GitHubPRExplorerCore/AppIconDrawing.swift`, which keeps four designs of inspection glasses, the eyeglass frames with a flip-down magnifying loupe that a quality control inspector wears. The shipped one, design 1, shows the glasses from the front with the loupe in front of the right lens. After changing the drawing, redraw the artwork and `docs/icon.png`:
 
 ```sh
 scripts/render-icon.sh                        # the shipped design

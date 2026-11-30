@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds github-pr-explorer.app into ./build and signs it. It never installs or launches it.
+# Builds "PR Inspector.app" into ./build and signs it. It never installs or launches it.
 #
 # Modeled on mac-os-agent's scripts/bundle.sh. It embeds Sparkle, the updater, and compiles the
 # app icon. scripts/release.sh runs it with the feed and the public key for a release.
@@ -22,7 +22,7 @@ fi
 swift build -c release --arch arm64 --product github-pr-explorer
 BIN_DIR="$(swift build -c release --arch arm64 --show-bin-path)"
 
-APP="build/github-pr-explorer.app"
+APP="build/PR Inspector.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Frameworks"
 cp "$BIN_DIR/github-pr-explorer" "$APP/Contents/MacOS/github-pr-explorer"

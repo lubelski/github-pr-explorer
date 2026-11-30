@@ -4,7 +4,7 @@
 
 A native macOS app for finding, reading, and deciding on GitHub pull requests without the web page.
 
-It was called GitHub PR Explorer until 2026-11-29. The names a person does not see still carry the old one: the repository, the bundle identifier `dev.lubelski.github-pr-explorer`, the app's file name `github-pr-explorer.app`, the executable, `github-pr-explorer-ctl`, the Swift package and its modules, the `GITHUB_PR_EXPLORER_*` variables, and the folders under `~/Library/Application Support/github-pr-explorer/`. That keeps an installed copy updating and keeps its settings.
+It was called GitHub PR Explorer until 2026-11-29. The names a person does not see still carry the old one: the repository, the bundle identifier `dev.lubelski.github-pr-explorer`, the executable, `github-pr-explorer-ctl`, the Swift package and its modules, the `GITHUB_PR_EXPLORER_*` variables, and the folders under `~/Library/Application Support/github-pr-explorer/`. That keeps an installed copy updating and keeps its settings. The app's file name is `PR Inspector.app` from the release after the rename. A copy installed as `github-pr-explorer.app` keeps that file name when it updates, because Sparkle installs over the path the app runs from.
 
 The core library, a large set of mock data, and two kinds of window are built. The main window is a navigation list of built-in lists with your favorites below them, then a list of pull requests, then the selected pull request's details, and it never shows a diff. Each row of the list shows the status with how long it has had it, and the lines changed by kind of file. A pull request opens in a window of its own, from Open in Window in its details or File, Open in New Window (Command-O): the diff on the left, grouped by folder, and the whole description on the right. Several can be open at once. Both work from the mock data with no network and no sign-in, or read real pull requests through the `gh` login. Settings opens as a sheet over the main window, from Settings… under the cog at the right of the title bar or Command-comma. Approve and Comment are shown and disabled: the app reads pull requests and does not write to GitHub yet. This repository also holds the vision, the plan, and the research.
 
@@ -37,7 +37,7 @@ Each command takes `--help`.
 
 ### The app
 
-`scripts/bundle.sh` builds and signs `build/github-pr-explorer.app`. It does not install or launch it. Run the bundle rather than `swift run`, which draws in the old look.
+`scripts/bundle.sh` builds and signs `build/PR Inspector.app`. It does not install or launch it. Run the bundle rather than `swift run`, which draws in the old look.
 
 ```sh
 scripts/bundle.sh
@@ -84,7 +84,7 @@ scripts/render-icon.sh --previews /tmp/icons  # every design at 1024, 256, 64 an
 
 ## Installing
 
-There is no installer yet. Download the zip from the [latest release](https://github.com/lubelski/github-pr-explorer/releases/latest), unzip it, and move `github-pr-explorer.app` to `~/Applications` or `/Applications`. Releases are signed with a Developer ID and notarized, so macOS opens them without a warning.
+There is no installer yet. Download the zip from the [latest release](https://github.com/lubelski/github-pr-explorer/releases/latest), unzip it, and move `PR Inspector.app` to `~/Applications` or `/Applications`. Releases are signed with a Developer ID and notarized, so macOS opens them without a warning.
 
 ## Updates and releases
 

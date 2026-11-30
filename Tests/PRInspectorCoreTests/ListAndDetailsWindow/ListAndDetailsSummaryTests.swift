@@ -134,16 +134,16 @@ import Testing
         ]
         let segments = ListAndDetailsPillSegment.segments(files)
         #expect(segments.map(\.kind) == [.application, .tests, .docs])
-        #expect(segments.map { $0.text(.full) } == ["App +128 \u{2212}80", "Tests +71 \u{2212}4", "Docs +13 \u{2212}3"])
+        #expect(segments.map { $0.text(.full) } == ["App +128/\u{2212}80", "Tests +71/\u{2212}4", "Docs +13/\u{2212}3"])
     }
 
     @Test func shorterFormsShortenTheNumbersThenTheLabels() {
         let segment = ListAndDetailsPillSegment(kind: .other, additions: 1420, deletions: 12_388)
-        #expect(segment.text(.full) == "Other +1420 \u{2212}12388")
-        #expect(segment.text(.shortNumbers) == "Other +1.4k \u{2212}12k")
-        #expect(segment.text(.initial) == "O +1.4k \u{2212}12k")
+        #expect(segment.text(.full) == "Other +1420/\u{2212}12388")
+        #expect(segment.text(.shortNumbers) == "Other +1.4k/\u{2212}12k")
+        #expect(segment.text(.initial) == "O +1.4k/\u{2212}12k")
         // Small numbers are the same in every form, and a whole thousand has no decimal.
-        #expect(ListAndDetailsPillSegment(kind: .tests, additions: 2000, deletions: 9).text(.shortNumbers) == "Tests +2k \u{2212}9")
+        #expect(ListAndDetailsPillSegment(kind: .tests, additions: 2000, deletions: 9).text(.shortNumbers) == "Tests +2k/\u{2212}9")
     }
 
     // MARK: A row

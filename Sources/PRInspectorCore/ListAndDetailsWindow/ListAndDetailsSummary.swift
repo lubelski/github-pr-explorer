@@ -157,11 +157,11 @@ public struct ListAndDetailsPillSegment: Sendable, Hashable, Identifiable {
     /// turn and takes the first that fits its column, so the pill is shortened by this rule and
     /// never clipped.
     public enum Form: CaseIterable, Sendable {
-        /// "App +1420 −1388".
+        /// "App +1420/−1388".
         case full
-        /// Numbers of a thousand or more in thousands: "App +1.4k −1.4k".
+        /// Numbers of a thousand or more in thousands: "App +1.4k/−1.4k".
         case shortNumbers
-        /// The label's first letter and short numbers: "A +1.4k −1.4k".
+        /// The label's first letter and short numbers: "A +1.4k/−1.4k".
         case initial
     }
 
@@ -172,8 +172,8 @@ public struct ListAndDetailsPillSegment: Sendable, Hashable, Identifiable {
     public func added(_ form: Form) -> String { "+" + Self.number(additions, form) }
     public func removed(_ form: Form) -> String { "\u{2212}" + Self.number(deletions, form) }
 
-    /// The whole segment as text, for tests and VoiceOver: "App +128 −80".
-    public func text(_ form: Form) -> String { "\(label(form)) \(added(form)) \(removed(form))" }
+    /// The whole segment as the row writes it, for tests and VoiceOver: "App +128/−80".
+    public func text(_ form: Form) -> String { "\(label(form)) \(added(form))/\(removed(form))" }
 
     static func number(_ value: Int, _ form: Form) -> String {
         guard form != .full, value >= 1000 else { return "\(value)" }

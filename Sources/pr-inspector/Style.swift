@@ -31,17 +31,17 @@ enum Style {
             ? NSColor(srgbRed: 0.98, green: 0.42, blue: 0.42, alpha: 1)
             : NSColor(srgbRed: 0.88, green: 0.24, blue: 0.26, alpha: 1)
     })
-    /// Added and removed lines where they are a footnote, as on a row of the list: gray with
-    /// only a slight tint of green or red.
+    /// Added and removed lines where they are a footnote, as on a row of the list: a softer
+    /// green and red, still plainly green and red, but quieter than the row's title and badge.
     static let addedMuted = Color(nsColor: NSColor(name: nil) { appearance in
         appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-            ? NSColor(srgbRed: 0.52, green: 0.62, blue: 0.56, alpha: 1)
-            : NSColor(srgbRed: 0.46, green: 0.58, blue: 0.51, alpha: 1)
+            ? NSColor(srgbRed: 0.42, green: 0.72, blue: 0.54, alpha: 1)
+            : NSColor(srgbRed: 0.28, green: 0.59, blue: 0.43, alpha: 1)
     })
     static let removedMuted = Color(nsColor: NSColor(name: nil) { appearance in
         appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-            ? NSColor(srgbRed: 0.68, green: 0.55, blue: 0.55, alpha: 1)
-            : NSColor(srgbRed: 0.64, green: 0.49, blue: 0.49, alpha: 1)
+            ? NSColor(srgbRed: 0.83, green: 0.50, blue: 0.50, alpha: 1)
+            : NSColor(srgbRed: 0.74, green: 0.38, blue: 0.39, alpha: 1)
     })
 }
 

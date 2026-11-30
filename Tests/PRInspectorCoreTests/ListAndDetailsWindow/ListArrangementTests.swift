@@ -172,7 +172,7 @@ import Testing
         disclosure.toggle("repository:acme/api", in: "mine", grouping: open)
         #expect(!disclosure.isOpen("repository:acme/api", in: "mine", grouping: open))
         // Remembered by list and group: another list, or another group, is as it starts.
-        #expect(disclosure.isOpen("repository:acme/api", in: "everything", grouping: open))
+        #expect(disclosure.isOpen("repository:acme/api", in: "pull-requests", grouping: open))
         #expect(disclosure.isOpen("repository:acme/web", in: "mine", grouping: open))
     }
 
@@ -235,7 +235,7 @@ import Testing
         #expect(state.arrangement.isStandard)
         // Pull Requests' own arrangement comes with it, and a filtered count still reads "of".
         state.takeIn([.everything(arranged: ListArrangement(sortLevels: [ListSortLevel(.size)])), .needsMyReview, mine])
-        state.choose(SavedFilter.everythingID)
+        state.choose(SavedFilter.pullRequestsID)
         state.apply(PullRequestFilter([FilterCondition(field: .author, values: ["@me"])]))
         #expect(state.headerLine(matching: 12, open: 218) == "12 of 218 pull requests")
         #expect(state.arrangement.sortLevels == [ListSortLevel(.size)])

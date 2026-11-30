@@ -7,22 +7,25 @@ extension ControlCommand {
     static let configHelp = """
         \(name) config <command> [--config <folder>]
 
-        The configuration folder holds settings.json, shorthands.json and saved-filters.json.
+        The configuration folder holds settings.json, shorthands.json and lists.json.
         The app watches it and applies a change as soon as it is saved. Every valid change is
-        kept as a version. `\(name) shorthands` changes shorthands.json, and `\(name) filters`
-        changes saved-filters.json. `\(name) configuration-guide` lists every setting's values.
+        kept as a version. `\(name) shorthands` changes shorthands.json, and `\(name) lists`
+        changes lists.json. `\(name) configuration-guide` lists every setting's values.
 
         Commands:
           config path                      Print where the folder is.
           config validate                  Check every file. Exits 1 when any has a problem.
-          config show [--json]             The settings, the saved filters, the shorthands and
-                                           any problems.
+          config show [--json]             The settings, the lists, the shorthands and any
+                                           problems.
           config set <key> <value>         Change one setting. Keys: \(ConfigurationStore.settableKeys.joined(separator: ", ")).
           config history [--limit N] [--json]
                                            The versions, newest first: id, time (UTC), who, what.
           config diff <version>            What a version changed.
           config restore <version> [file]  Bring back the folder, or one file, as it was in a
                                            version. The restore is a new version: nothing is lost.
+                                           A version from before 2026-11-29 holds the lists as
+                                           saved-filters.json; restoring it brings them back as
+                                           lists.json.
 
         Options:
           --config <folder>   Use this folder instead of the app's, which is
@@ -112,8 +115,13 @@ extension ControlCommand {
         "There is no configuration folder at \(store.folder.path) yet, so there is no history.\n"
     }
 
+    /// Said after a change: history that could not be kept, and a move of saved-filters.json to
+    /// lists.json that the change set off and that failed. A change is what moves that file; a
+    /// command that only reads reads it where it is.
     static func historyWarning(_ store: ConfigurationStore) -> String {
-        store.historyProblem.map { "The change was made, but it was not kept as a version: \($0)\n" } ?? ""
+        var text = store.historyProblem.map { "The change was made, but it was not kept as a version: \($0)\n" } ?? ""
+        if case .failed = store.listsFileMove, let report = store.listsFileMove.report { text += "warning: \(report)\n" }
+        return text
     }
 
     static func problemLines(_ problems: [ConfigurationProblem]) -> String {
@@ -126,7 +134,10 @@ extension ControlCommand {
         }
         let snapshot = store.reload()
         let shorthandsFile = FileManager.default.fileExists(atPath: store.shorthandsURL.path) ? [ShorthandsFile.fileName] : []
-        let files = [ConfigurationSettings.fileName] + shorthandsFile + [SavedFilterFile.fileName]
+        // saved-filters.json, the lists' file until 2026-11-29, is the one in use until it is moved.
+        let manager = FileManager.default
+        let earlierInUse = !manager.fileExists(atPath: store.listsURL.path) && manager.fileExists(atPath: store.earlierListsURL.path)
+        let files = [ConfigurationSettings.fileName] + shorthandsFile + [earlierInUse ? ListsFile.earlierFileName : ListsFile.fileName]
         var lines: [String] = []
         for file in files {
             let problems = snapshot.problems.filter { $0.file == file }
@@ -155,8 +166,8 @@ extension ControlCommand {
         var folderExists: Bool
         var settings: ConfigurationSettings
         var shorthands: ShorthandsReport
-        /// Everything first, then the saved filters in their order.
-        var savedFilters: [SavedFilter]
+        /// Pull Requests first, then the lists in their order.
+        var lists: [SavedFilter]
         var problems: [ConfigurationProblem]
     }
 
@@ -165,7 +176,7 @@ extension ControlCommand {
         return ConfigurationReport(
             folder: store.folder.path, folderExists: store.exists, settings: snapshot.settings,
             shorthands: ShorthandsReport(snapshot.shorthands),
-            savedFilters: snapshot.filters,
+            lists: snapshot.filters,
             problems: snapshot.problems)
     }
 
@@ -187,8 +198,8 @@ extension ControlCommand {
                 text += "  experiments.\(experiment.key)  \(settings.isOn(experiment))\n"
             }
         }
-        text += "\nSaved filters (\(SavedFilterFile.fileName)), in the navigation list's order\n"
-        for saved in report.savedFilters {
+        text += "\nLists (\(ListsFile.fileName)), in the navigation list's order\n"
+        for saved in report.lists {
             text += "  \(saved.id)\t\(saved.name)\t\(saved.summary)\n"
             // The sort, grouping and description, under the list, where it has any.
             if !saved.arrangement.isStandard { text += "    \(saved.arrangement.words)\n" }

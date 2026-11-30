@@ -1,37 +1,38 @@
 import Foundation
 import PRInspectorCore
 
-/// `filters`: list, read, evaluate, add, change, move and remove saved filters, the same
-/// `saved-filters.json` the main window's navigation list writes. MCP's saved filter
-/// tools call the same functions, so the two always agree.
+/// `lists`: list, show, evaluate, add, change, move and remove the lists of the main window's
+/// navigation list, the same `lists.json` the window writes. MCP's list tools call the same
+/// functions, so the two always agree.
 extension ControlCommand {
-    static let filtersHelp = """
-        \(name) filters <command> [--config <folder>] [--source mock|github]
+    static let listsHelp = """
+        \(name) lists <command> [--config <folder>] [--source mock|github]
 
-        Saved filters are lists of pull requests in the main window. "Everything", the Pull
-        Requests row, is always first, and only its sort and grouping can change. The rest are
-        in saved-filters.json in the configuration folder, in their order. A filter applies to
-        the open pull requests in the index.
+        Lists are the rows of the main window's navigation list. Pull Requests, the first row,
+        is built in with the id \(SavedFilter.pullRequestsID): it matches every open pull request,
+        and only its sort and grouping can change. The rest are in lists.json in the
+        configuration folder, in their order. A list shows the open pull requests in the index
+        that its filter matches.
 
         Commands:
-          filters list [--json]               One line per filter: id, how many open pull
+          lists list [--json]                 One line per list: id, how many open pull
                                               requests match, name, and the filter in plain
                                               words.
-          filters show <id> [--json]          One filter: its name, conditions and count.
-          filters evaluate <id> [--json] [--limit N]
-          filters evaluate --filter <json> [--json] [--limit N]
+          lists show <id> [--json]            One list: its name, conditions and count.
+          lists evaluate <id> [--json] [--limit N]
+          lists evaluate --filter <json> [--json] [--limit N]
                                               The count, the count by status, and the matching
                                               pull requests. With --filter, try a filter before
-                                              saving it.
-          filters add <id> --name <name> --filter <json> [--position N] [list options]
-                                              Add a saved filter, last or at a position. 1 is
-                                              first after Everything.
-          filters change <id> [--name <name>] [--new-id <id>] [--filter <json>] [list options]
-                                              Change a saved filter. Only what is given
-                                              changes. For everything, only --sort,
-                                              --group-by, --group-order and --groups-start.
-          filters move <id> <position>        Move a saved filter. 1 is first after Everything.
-          filters remove <id>                 Remove a saved filter. History keeps it.
+                                              saving it as a list.
+          lists add <id> --name <name> --filter <json> [--position N] [list options]
+                                              Add a list, last or at a position. 1 is first
+                                              after Pull Requests.
+          lists change <id> [--name <name>] [--new-id <id>] [--filter <json>] [list options]
+                                              Change a list. Only what is given changes. For
+                                              \(SavedFilter.pullRequestsID), only --sort, --group-by,
+                                              --group-order and --groups-start.
+          lists move <id> <position>          Move a list. 1 is first after Pull Requests.
+          lists remove <id>                   Remove a list. History keeps it.
 
         List options:
           --description <text>                One line shown under the list's name. "" removes it.
@@ -47,25 +48,25 @@ extension ControlCommand {
         Group orders: \(ListArrangement.groupOrderExplanation). name is the group's name, count
         the most pull requests first.
 
-        A filter is JSON in the one filter language: sets joined by OR, each holding conditions
-        joined by AND. A condition is a field, "is" or "isNot", and values that are
+        A list's filter is JSON in the one filter language: sets joined by OR, each holding
+        conditions joined by AND. A condition is a field, "is" or "isNot", and values that are
         alternatives. Fields: \(FilterField.allCases.map(\.rawValue).joined(separator: ", ")).
-        The schema is schemas/saved-filters.schema.json in the app's repository.
+        The schema is schemas/\(ListsFile.schemaFileName) in the app's repository.
 
         Examples:
-          \(name) filters list
-          \(name) filters evaluate --filter '{"sets": [{"conditions": [{"field": "status", "values": ["mergeConflicts", "checkFailed"]}, {"field": "repository", "values": ["acme/api"]}]}]}'
-          \(name) filters add blocked-in-api --name "Blocked in api" --filter '{"sets": [{"conditions": [{"field": "status", "values": ["mergeConflicts", "checkFailed"]}, {"field": "repository", "values": ["acme/api"]}]}]}'
-          \(name) filters change blocked-in-api --name "API blocked"
-          \(name) filters change blocked-in-api --description "What stops a merge in the API" --sort status,updated:ascending
-          \(name) filters change mine --group-by repository --group-order count --groups-start closed
-          \(name) filters change everything --group-by status
-          \(name) filters move blocked-in-api 1
+          \(name) lists list
+          \(name) lists evaluate --filter '{"sets": [{"conditions": [{"field": "status", "values": ["mergeConflicts", "checkFailed"]}, {"field": "repository", "values": ["acme/api"]}]}]}'
+          \(name) lists add blocked-in-api --name "Blocked in api" --filter '{"sets": [{"conditions": [{"field": "status", "values": ["mergeConflicts", "checkFailed"]}, {"field": "repository", "values": ["acme/api"]}]}]}'
+          \(name) lists change blocked-in-api --name "API blocked"
+          \(name) lists change blocked-in-api --description "What stops a merge in the API" --sort status,updated:ascending
+          \(name) lists change mine --group-by repository --group-order count --groups-start closed
+          \(name) lists change \(SavedFilter.pullRequestsID) --group-by status
+          \(name) lists move blocked-in-api 1
         """
 
     // MARK: Reports, shared with MCP
 
-    /// One filter as `filters list --json`, `show --json` and MCP give it.
+    /// One list as `lists list --json`, `lists show --json` and MCP give it.
     struct SavedFilterReport: Codable, Equatable {
         struct Counts: Codable, Equatable {
             var matching: Int
@@ -76,9 +77,9 @@ extension ControlCommand {
         }
         var id: String
         var name: String
-        /// 0 for Everything, then 1, 2, ... for the saved filters.
+        /// 0 for Pull Requests, then 1, 2, ... for the lists.
         var position: Int
-        /// True for Everything, which cannot be changed.
+        /// True for Pull Requests, which is built in.
         var builtIn: Bool
         var summary: String
         var filter: PullRequestFilter
@@ -92,7 +93,7 @@ extension ControlCommand {
         var counts: Counts?
     }
 
-    /// What `filters evaluate --json` and MCP's `filter_evaluate` give.
+    /// What `lists evaluate --json` and MCP's `filter_evaluate` give.
     struct FilterEvaluationReport: Codable, Equatable {
         struct Match: Codable, Equatable {
             var reference: String
@@ -124,7 +125,7 @@ extension ControlCommand {
             if let choice, let context {
                 counts = Self.counts(saved.evaluate(choice.index.allPullRequests, context: context))
             }
-            return SavedFilterReport(id: saved.id, name: saved.name, position: position, builtIn: saved.isEverything,
+            return SavedFilterReport(id: saved.id, name: saved.name, position: position, builtIn: saved.isPullRequests,
                                      summary: saved.summary, filter: saved.filter,
                                      description: SavedFilter.cleanDescription(saved.description),
                                      sortLevels: saved.arrangement.sortLevels, grouping: saved.arrangement.grouping,
@@ -163,7 +164,7 @@ extension ControlCommand {
 
     static let listOptions: Set<String> = ["--description", "--sort", "--group-by", "--group-order", "--groups-start"]
 
-    /// A line of `filters list`: the filter in plain words, then the sort, the grouping and the
+    /// A line of `lists list`: the filter in plain words, then the sort, the grouping and the
     /// description where a list has any.
     static func listWords(_ report: SavedFilterReport) -> String {
         var words = report.summary
@@ -181,21 +182,21 @@ extension ControlCommand {
         }
     }
 
-    // MARK: filters
+    // MARK: lists
 
-    static func filters(_ arguments: [String], folder: URL, index: () -> Result<IndexChoice, ControlCommandResultError>) -> ControlCommandResult {
+    static func lists(_ arguments: [String], folder: URL, index: () -> Result<IndexChoice, ControlCommandResultError>) -> ControlCommandResult {
         guard let command = arguments.first, command != "--help", command != "-h" else {
-            return arguments.isEmpty ? .failure(filtersHelp + "\n", exitCode: 2) : .success(filtersHelp + "\n")
+            return arguments.isEmpty ? .failure(listsHelp + "\n", exitCode: 2) : .success(listsHelp + "\n")
         }
         let rest = Array(arguments.dropFirst())
-        if rest.contains("--help") || rest.contains("-h") { return .success(filtersHelp + "\n") }
+        if rest.contains("--help") || rest.contains("-h") { return .success(listsHelp + "\n") }
         let options: FilterOptions
         switch FilterOptions.parse(rest, flags: ["--json"]) {
         case .success(let parsed): options = parsed
         case .failure(let error): return .failure(error.message + "\n", exitCode: 2)
         }
         let store = ConfigurationStore(folder: folder)
-        let usage = "Run `\(name) filters --help` for the commands.\n"
+        let usage = "Run `\(name) lists --help` for the commands.\n"
 
         switch command {
         case "list":
@@ -207,11 +208,11 @@ extension ControlCommand {
                 let count = report.counts.map { String($0.matching) } ?? "-"
                 return "\(report.id)\t\(count)\t\(report.name)\t\(listWords(report))\n"
             }
-            return .success(lines.joined() + problemLines(store.exists ? store.problems.filter { $0.file == SavedFilterFile.fileName } : []))
+            return .success(lines.joined() + problemLines(store.exists ? store.problems.filter { [ListsFile.fileName, ListsFile.earlierFileName].contains($0.file) } : []))
 
         case "show":
             guard options.positional.count == 1, options.unknown(allowed: ["--json"]) == nil else {
-                return .failure("filters show needs one id, such as `filters show mine`.\n", exitCode: 2)
+                return .failure("lists show needs one id, such as `lists show mine`.\n", exitCode: 2)
             }
             let snapshot = currentSnapshot(store)
             guard let report = savedFilterReports(snapshot, choice: try? index().get()).first(where: { $0.id == options.positional[0] }) else {
@@ -229,14 +230,14 @@ extension ControlCommand {
             }
             let filter: PullRequestFilter
             if let text = options.values["--filter"] {
-                guard options.positional.isEmpty else { return .failure("Give a saved filter's id or --filter, not both.\n", exitCode: 2) }
+                guard options.positional.isEmpty else { return .failure("Give a list's id or --filter, not both.\n", exitCode: 2) }
                 switch parseFilter(text) {
                 case .success(let parsed): filter = parsed
                 case .failure(let error): return .failure(error.message + "\n")
                 }
             } else {
                 guard options.positional.count == 1 else {
-                    return .failure("filters evaluate needs a saved filter's id or --filter <json>.\n", exitCode: 2)
+                    return .failure("lists evaluate needs a list's id or --filter <json>.\n", exitCode: 2)
                 }
                 let snapshot = currentSnapshot(store)
                 guard let saved = snapshot.filter(id: options.positional[0]) else { return .failure(noFilter(options.positional[0], snapshot)) }
@@ -256,10 +257,10 @@ extension ControlCommand {
 
         case "add":
             guard options.positional.count == 1, options.unknown(allowed: listOptions.union(["--name", "--filter", "--position"])) == nil else {
-                return .failure("filters add needs an id, --name and --filter. \(usage)", exitCode: 2)
+                return .failure("lists add needs an id, --name and --filter. \(usage)", exitCode: 2)
             }
-            guard let name = options.values["--name"] else { return .failure("filters add needs --name <name>.\n", exitCode: 2) }
-            guard let filterText = options.values["--filter"] else { return .failure("filters add needs --filter <json>.\n", exitCode: 2) }
+            guard let name = options.values["--name"] else { return .failure("lists add needs --name <name>.\n", exitCode: 2) }
+            guard let filterText = options.values["--filter"] else { return .failure("lists add needs --filter <json>.\n", exitCode: 2) }
             let filter: PullRequestFilter
             switch parseFilter(filterText) {
             case .success(let parsed): filter = parsed
@@ -267,7 +268,7 @@ extension ControlCommand {
             }
             var position: Int?
             if let text = options.values["--position"] {
-                guard let number = Int(text) else { return .failure("--position needs a number, 1 for first after Everything.\n", exitCode: 2) }
+                guard let number = Int(text) else { return .failure("--position needs a number, 1 for first after Pull Requests.\n", exitCode: 2) }
                 position = number
             }
             var saved = SavedFilter(id: options.positional[0], name: name, filter: filter,
@@ -287,23 +288,23 @@ extension ControlCommand {
         case "change":
             guard options.positional.count == 1,
                   options.unknown(allowed: listOptions.union(["--name", "--new-id", "--filter"])) == nil else {
-                return .failure("filters change needs one id and what to change. \(usage)", exitCode: 2)
+                return .failure("lists change needs one id and what to change. \(usage)", exitCode: 2)
             }
             let change: ListArrangement.Change
             switch arrangementChange(options) {
             case .success(let parsed): change = parsed
             case .failure(let error): return .failure(error.message + "\n")
             }
-            if options.positional[0] == SavedFilter.everythingID {
+            if options.positional[0] == SavedFilter.pullRequestsID {
                 // Pull Requests is built in: its name, filter and description cannot change.
                 if let refused = ["--name", "--new-id", "--filter", "--description"].first(where: { options.values[$0] != nil }) {
-                    return .failure("Everything, the Pull Requests row, is built in: only its sort and grouping can change, not \(refused).\n")
+                    return .failure("Pull Requests is built in: only its sort and grouping can change, not \(refused).\n")
                 }
                 guard !change.isEmpty else {
-                    return .failure("Give Everything a --sort, --group-by, --group-order or --groups-start to change.\n", exitCode: 2)
+                    return .failure("Give Pull Requests a --sort, --group-by, --group-order or --groups-start to change.\n", exitCode: 2)
                 }
                 do throws(ConfigurationError) {
-                    try store.changeListArrangement(id: SavedFilter.everythingID, author: .commandLine) { (arrangement) throws(ConfigurationError) in
+                    try store.changeListArrangement(id: SavedFilter.pullRequestsID, author: .commandLine) { (arrangement) throws(ConfigurationError) in
                         arrangement = try change.applied(to: arrangement)
                     }
                     let summary = (try? store.versions(limit: 1).first?.summary) ?? nil
@@ -333,14 +334,14 @@ extension ControlCommand {
                     if !change.isEmpty { saved.arrangement = arrangement }
                 }
                 let summary = (try? store.versions(limit: 1).first?.summary) ?? nil
-                return .success((summary ?? "Changed the saved filter \(changed.name)") + ".\n" + historyWarning(store))
+                return .success((summary ?? "Changed the list \(changed.name)") + ".\n" + historyWarning(store))
             } catch {
                 return .failure(error.message + "\n")
             }
 
         case "move":
             guard options.positional.count == 2, options.unknown(allowed: []) == nil, let position = Int(options.positional[1]) else {
-                return .failure("filters move needs an id and a position, such as `filters move mine 1`.\n", exitCode: 2)
+                return .failure("lists move needs an id and a position, such as `lists move mine 1`.\n", exitCode: 2)
             }
             do throws(ConfigurationError) {
                 try store.moveSavedFilter(id: options.positional[0], to: position, author: .commandLine)
@@ -352,28 +353,28 @@ extension ControlCommand {
 
         case "remove":
             guard options.positional.count == 1, options.unknown(allowed: []) == nil else {
-                return .failure("filters remove needs one id.\n", exitCode: 2)
+                return .failure("lists remove needs one id.\n", exitCode: 2)
             }
             do throws(ConfigurationError) {
                 try store.removeSavedFilter(id: options.positional[0], author: .commandLine)
-                return .success("Removed the saved filter \(options.positional[0]). `\(name) config history` can bring it back.\n" + historyWarning(store))
+                return .success("Removed the list \(options.positional[0]). `\(name) config history` can bring it back.\n" + historyWarning(store))
             } catch {
                 return .failure(error.message + "\n")
             }
 
         default:
-            return .failure("Unknown command: filters \(command).\n\n\(filtersHelp)\n", exitCode: 2)
+            return .failure("Unknown command: lists \(command).\n\n\(listsHelp)\n", exitCode: 2)
         }
     }
 
     static func noFilter(_ id: String, _ snapshot: ConfigurationSnapshot) -> String {
-        "No filter has the id \"\(id)\". Filters: \(snapshot.filters.map(\.id).joined(separator: ", ")).\n"
+        "No list has the id \"\(id)\". Lists: \(snapshot.filters.map(\.id).joined(separator: ", ")).\n"
     }
 
     static func filterText(_ report: SavedFilterReport) -> String {
         var text = "\(report.id)  \(report.name)\n"
         text += report.builtIn ? "Built in, always first. Only its sort and grouping can change.\n"
-            : "Position \(report.position) after Everything.\n"
+            : "Position \(report.position) after Pull Requests.\n"
         if let description = report.description { text += "Description: \(description)\n" }
         if let counts = report.counts { text += counts.text + "\n" }
         text += report.arrangement + "\n"

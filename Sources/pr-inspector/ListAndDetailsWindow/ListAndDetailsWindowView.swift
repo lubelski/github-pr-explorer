@@ -169,7 +169,7 @@ struct ListAndDetailsList: View {
 
     /// The list's name as shown: on a saved list, the name tried in the view editor.
     private var title: String {
-        model.selectedFilter.isEverything ? NavigationListRow.title(of: model.selectedFilter) : model.lists.name
+        model.selectedFilter.isPullRequests ? NavigationListRow.title(of: model.selectedFilter) : model.lists.name
     }
 
     private func header(count: Int) -> some View {

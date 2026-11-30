@@ -5,9 +5,9 @@ import PRInspectorCore
 /// output, so an agent in a chat can do what `ctl` does without a shell.
 ///
 /// It speaks JSON-RPC 2.0, one message per line, and offers tools: the configuration guide, the
-/// general settings and the history (`MCPServer+Configuration.swift`), the saved filters, and
-/// the shorthands (`MCPServer+Shorthands.swift`). They call the same functions as
-/// `ctl configuration-guide`, `ctl config`, `ctl filters` and `ctl shorthands`, so the two always
+/// general settings and the history (`MCPServer+Configuration.swift`), the lists, and the
+/// shorthands (`MCPServer+Shorthands.swift`). They call the same functions as
+/// `ctl configuration-guide`, `ctl config`, `ctl lists` and `ctl shorthands`, so the two always
 /// agree, and every change is recorded in the configuration's history as made by "MCP".
 extension ControlCommand {
     static let mcpHelp = """
@@ -102,7 +102,7 @@ final class MCPServer {
                 "protocolVersion": version,
                 "capabilities": ["tools": ["listChanged": false]],
                 "serverInfo": ["name": "pr-inspector", "version": "1"],
-                "instructions": "Configure PR Inspector: its general settings, its saved filters, its shorthands and their history. Call configuration_guide first: it lists the files, every filter field and value, the sort and grouping keys, the settings and their values, and which tool changes each. A saved filter is a list in the main window: a filter, a sort, a grouping and a one-line description. The saved filter Everything, the Pull Requests row, is built in and always first; only its sort and grouping can change. Try a filter with filter_evaluate before saving it. Filters use one language: sets joined by OR, each holding conditions joined by AND.",
+                "instructions": "Configure PR Inspector: its general settings, its lists, its shorthands and their history. Call configuration_guide first: it lists the files, every filter field and value, the sort and grouping keys, the settings and their values, and which tool changes each. A list is a row of the main window's navigation list: a filter, a sort, a grouping and a one-line description. Pull Requests, the first row, is built in with the id \(SavedFilter.pullRequestsID); only its sort and grouping can change. Try a filter with filter_evaluate before saving it as a list. Filters use one language: sets joined by OR, each holding conditions joined by AND.",
             ]
         case "ping":
             result = [:]
@@ -142,12 +142,12 @@ final class MCPServer {
 
     func call(_ name: String, _ arguments: [String: Any]) -> Result<String, Failure> {
         switch name {
-        case "saved_filters_list":
+        case "lists_list":
             let snapshot = ControlCommand.currentSnapshot(store)
             return json(ControlCommand.savedFilterReports(snapshot, choice: try? index().get()))
 
-        case "saved_filter_show":
-            guard let id = arguments["id"] as? String else { return .failure(.init("saved_filter_show needs an id.")) }
+        case "list_show":
+            guard let id = arguments["id"] as? String else { return .failure(.init("list_show needs an id.")) }
             let snapshot = ControlCommand.currentSnapshot(store)
             guard let report = ControlCommand.savedFilterReports(snapshot, choice: try? index().get()).first(where: { $0.id == id }) else {
                 return .failure(.init(ControlCommand.noFilter(id, snapshot)))
@@ -166,14 +166,14 @@ final class MCPServer {
                 guard let saved = snapshot.filter(id: id) else { return .failure(.init(ControlCommand.noFilter(id, snapshot))) }
                 filter = saved.filter
             } else {
-                return .failure(.init("filter_evaluate needs a saved filter's id or a filter."))
+                return .failure(.init("filter_evaluate needs a list's id or a filter."))
             }
             let limit = (arguments["limit"] as? Int) ?? 50
             return index().flatMap { json(ControlCommand.evaluationReport(filter, choice: $0, limit: max(0, limit))) }
 
-        case "saved_filter_add":
+        case "list_add":
             guard let id = arguments["id"] as? String, let filterName = arguments["name"] as? String, let object = arguments["filter"] else {
-                return .failure(.init("saved_filter_add needs id, name and filter."))
+                return .failure(.init("list_add needs id, name and filter."))
             }
             let filter: PullRequestFilter
             switch Self.filter(from: object) {
@@ -191,8 +191,8 @@ final class MCPServer {
                 return .failure(.init(error.message))
             }
 
-        case "saved_filter_change":
-            guard let id = arguments["id"] as? String else { return .failure(.init("saved_filter_change needs the id of the filter to change.")) }
+        case "list_change":
+            guard let id = arguments["id"] as? String else { return .failure(.init("list_change needs the id of the list to change.")) }
             var filter: PullRequestFilter?
             if let object = arguments["filter"] {
                 switch Self.filter(from: object) {
@@ -205,12 +205,12 @@ final class MCPServer {
             let store = store
             do throws(ConfigurationError) {
                 let change = try Self.arrangementChange(arguments)
-                if id == SavedFilter.everythingID {
+                if id == SavedFilter.pullRequestsID {
                     // Pull Requests is built in: only its sort and grouping change.
                     if let refused = ["name", "newId", "filter", "description"].first(where: { arguments[$0] != nil }) {
-                        return .failure(.init("Everything, the Pull Requests row, is built in: only its sortLevels, groupBy, groupOrder and groupsStartOpen can change, not \(refused)."))
+                        return .failure(.init("Pull Requests is built in: only its sortLevels, groupBy, groupOrder and groupsStartOpen can change, not \(refused)."))
                     }
-                    guard !change.isEmpty else { return .failure(.init("Give Everything sortLevels, groupBy, groupOrder or groupsStartOpen to change.")) }
+                    guard !change.isEmpty else { return .failure(.init("Give Pull Requests sortLevels, groupBy, groupOrder or groupsStartOpen to change.")) }
                     try store.changeListArrangement(id: id, author: .mcp) { (arrangement) throws(ConfigurationError) in
                         arrangement = try change.applied(to: arrangement)
                     }
@@ -231,9 +231,9 @@ final class MCPServer {
                 return .failure(.init(error.message))
             }
 
-        case "saved_filter_move":
+        case "list_move":
             guard let id = arguments["id"] as? String, let position = arguments["position"] as? Int else {
-                return .failure(.init("saved_filter_move needs id and position."))
+                return .failure(.init("list_move needs id and position."))
             }
             let store = store
             do throws(ConfigurationError) {
@@ -243,12 +243,12 @@ final class MCPServer {
                 return .failure(.init(error.message))
             }
 
-        case "saved_filter_remove":
-            guard let id = arguments["id"] as? String else { return .failure(.init("saved_filter_remove needs an id.")) }
+        case "list_remove":
+            guard let id = arguments["id"] as? String else { return .failure(.init("list_remove needs an id.")) }
             let store = store
             do throws(ConfigurationError) {
                 try store.removeSavedFilter(id: id, author: .mcp)
-                return .success("Removed the saved filter \(id). The configuration's history keeps it.")
+                return .success("Removed the list \(id). The configuration's history keeps it.")
             } catch {
                 return .failure(.init(error.message))
             }
@@ -261,7 +261,7 @@ final class MCPServer {
 
     private func reportAfterChange(_ store: ConfigurationStore, id: String) -> Result<String, Failure> {
         guard let report = ControlCommand.savedFilterReports(store.snapshot, choice: try? index().get()).first(where: { $0.id == id }) else {
-            return .failure(.init("The change was made, but the filter \(id) could not be read back."))
+            return .failure(.init("The change was made, but the list \(id) could not be read back."))
         }
         var text = (try? json(report).get()) ?? ""
         if let problem = store.historyProblem { text += "\nThe change was made, but it was not kept as a version: \(problem)" }
@@ -330,7 +330,7 @@ final class MCPServer {
 
     // MARK: Tool list
 
-    /// The filter's input schema, the same shape as `schemas/saved-filters.schema.json`.
+    /// The filter's input schema, the same shape as `schemas/lists.schema.json`.
     static var filterSchema: [String: Any] { [
         "type": "object",
         "description": "Sets joined by OR. A set is conditions joined by AND. No sets match every open pull request.",
@@ -367,21 +367,21 @@ final class MCPServer {
     }
 
     static var tools: [Tool] { configurationTools + [
-        Tool(name: "saved_filters_list",
-             description: "List every filter in the navigation list's order, Everything first: id, name, description, the filter in plain words and as JSON, its sort levels and grouping as JSON and in plain words, and how many open pull requests match, by status.",
+        Tool(name: "lists_list",
+             description: "Every list in the navigation list's order, Pull Requests first: id, name, description, the filter in plain words and as JSON, its sort levels and grouping as JSON and in plain words, and how many open pull requests match, by status.",
              inputSchema: ["type": "object", "properties": [String: Any]()], readOnly: true),
-        Tool(name: "saved_filter_show",
-             description: "One filter by id, with its conditions, description, sort, grouping and counts.",
+        Tool(name: "list_show",
+             description: "One list by id, with its conditions, description, sort, grouping and counts.",
              inputSchema: ["type": "object", "required": ["id"], "properties": ["id": ["type": "string"]]], readOnly: true),
         Tool(name: "filter_evaluate",
-             description: "Run a saved filter by id, or a filter not yet saved, over the open pull requests: the plain-words summary, \"7 of 218 match\" with the count by status, and the matches.",
+             description: "Run a list's filter by id, or a filter not saved as a list yet, over the open pull requests: the plain-words summary, \"7 of 218 match\" with the count by status, and the matches.",
              inputSchema: ["type": "object", "properties": [
-                "id": ["type": "string", "description": "A saved filter's id. Give this or filter."],
+                "id": ["type": "string", "description": "A list's id. Give this or filter."],
                 "filter": filterSchema,
                 "limit": ["type": "integer", "minimum": 0, "default": 50, "description": "At most this many matches in the answer."],
              ] as [String: Any]], readOnly: true),
-        Tool(name: "saved_filter_add",
-             description: "Add a saved filter, last or at a position (1 is first after Everything), optionally with a description, sort levels and a grouping.",
+        Tool(name: "list_add",
+             description: "Add a list, last or at a position (1 is first after Pull Requests), optionally with a description, sort levels and a grouping.",
              inputSchema: ["type": "object", "required": ["id", "name", "filter"], "properties": [
                 "id": ["type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$", "description": "Lowercase letters, digits and hyphens."],
                 "name": ["type": "string", "minLength": 1],
@@ -389,22 +389,22 @@ final class MCPServer {
                 "position": ["type": "integer", "minimum": 1],
                 "description": descriptionSchema,
              ].merging(arrangementProperties) { $1 } as [String: Any]], readOnly: false),
-        Tool(name: "saved_filter_change",
-             description: "Change a saved filter's name, id, filter, description, sort levels or grouping. Only the fields given change. Everything (id everything), the Pull Requests row, is built in: only its sortLevels, groupBy, groupOrder and groupsStartOpen can change.",
+        Tool(name: "list_change",
+             description: "Change a list's name, id, filter, description, sort levels or grouping. Only the fields given change. Pull Requests (id \(SavedFilter.pullRequestsID)), the first row, is built in: only its sortLevels, groupBy, groupOrder and groupsStartOpen can change.",
              inputSchema: ["type": "object", "required": ["id"], "properties": [
-                "id": ["type": "string", "description": "The filter to change."],
+                "id": ["type": "string", "description": "The list to change."],
                 "newId": ["type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"],
                 "name": ["type": "string", "minLength": 1],
                 "filter": filterSchema,
                 "description": descriptionSchema,
              ].merging(arrangementProperties) { $1 } as [String: Any]], readOnly: false),
-        Tool(name: "saved_filter_move",
-             description: "Move a saved filter to a position: 1 is first after Everything. Returns the new order.",
+        Tool(name: "list_move",
+             description: "Move a list to a position: 1 is first after Pull Requests. Returns the new order.",
              inputSchema: ["type": "object", "required": ["id", "position"], "properties": [
                 "id": ["type": "string"], "position": ["type": "integer", "minimum": 1],
              ] as [String: Any]], readOnly: false),
-        Tool(name: "saved_filter_remove",
-             description: "Remove a saved filter. The configuration's history keeps it, so it can be restored.",
+        Tool(name: "list_remove",
+             description: "Remove a list. The configuration's history keeps it, so it can be restored.",
              inputSchema: ["type": "object", "required": ["id"], "properties": ["id": ["type": "string"]]], readOnly: false),
     ] + shorthandTools }
 }

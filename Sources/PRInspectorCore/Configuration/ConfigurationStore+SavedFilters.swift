@@ -1,18 +1,18 @@
 import Foundation
 
-/// Adding, changing, moving and removing saved filters, which the window calls lists. Each change writes `saved-filters.json`
-/// whole, atomically, and records it as one version. Everything is built in and none of these
+/// Adding, changing, moving and removing lists (`SavedFilter` in the code). Each change writes `lists.json`
+/// whole, atomically, and records it as one version. Pull Requests is built in and none of these
 /// touch it.
 extension ConfigurationStore {
-    /// Adds a saved filter, last or at `position`: 1 is first after Everything.
+    /// Adds a saved filter, last or at `position`: 1 is first after Pull Requests.
     @discardableResult
     public func addSavedFilter(_ saved: SavedFilter, at position: Int? = nil, author: ChangeAuthor) throws(ConfigurationError) -> SavedFilter {
         try changeSavedFilters(author: author, summary: "Added the list \(saved.name)") { (filters) throws(ConfigurationError) in
-            if saved.id == SavedFilter.everythingID {
-                throw ConfigurationError("Everything is built in and always first. Pick another id.")
+            if saved.id == SavedFilter.pullRequestsID {
+                throw ConfigurationError("Pull Requests is built in and always first, with the id \(SavedFilter.pullRequestsID). Pick another id.")
             }
             if filters.contains(where: { $0.id == saved.id }) {
-                throw ConfigurationError("A saved filter with the id \"\(saved.id)\" already exists. Pick another id, or change that one.")
+                throw ConfigurationError("A list with the id \"\(saved.id)\" already exists. Pick another id, or change that one.")
             }
             try Self.check(saved)
             let index = try Self.index(for: position ?? filters.count + 1, count: filters.count + 1)
@@ -22,12 +22,12 @@ extension ConfigurationStore {
     }
 
     /// Changes one saved filter. The change may give it a new id, as long as no other filter has
-    /// it. Everything is built in, and a change to it is refused.
+    /// it. Pull Requests is built in, and a change to it is refused.
     @discardableResult
     public func changeSavedFilter(id: String, author: ChangeAuthor,
                                   _ change: (inout SavedFilter) -> Void) throws(ConfigurationError) -> SavedFilter {
-        if id == SavedFilter.everythingID {
-            throw ConfigurationError("Everything is built in: its name, conditions and place cannot change.")
+        if id == SavedFilter.pullRequestsID {
+            throw ConfigurationError("Pull Requests is built in: its name, conditions and place cannot change, only its sort and grouping.")
         }
         var changed: SavedFilter?
         try changeSavedFilters(author: author, summary: nil) { (filters) throws(ConfigurationError) in
@@ -35,7 +35,7 @@ extension ConfigurationStore {
             var saved = filters[index]
             change(&saved)
             if saved.id != id, filters.contains(where: { $0.id == saved.id }) {
-                throw ConfigurationError("A saved filter with the id \"\(saved.id)\" already exists. Pick another id.")
+                throw ConfigurationError("A list with the id \"\(saved.id)\" already exists. Pick another id.")
             }
             try Self.check(saved)
             filters[index] = saved
@@ -47,7 +47,7 @@ extension ConfigurationStore {
         return changed!
     }
 
-    /// Moves a saved filter to `position`: 1 is first after Everything.
+    /// Moves a saved filter to `position`: 1 is first after Pull Requests.
     public func moveSavedFilter(id: String, to position: Int, author: ChangeAuthor) throws(ConfigurationError) {
         var name = id
         try changeSavedFilters(author: author, summary: nil) { (filters) throws(ConfigurationError) in
@@ -78,7 +78,7 @@ extension ConfigurationStore {
     @discardableResult
     public func changeListArrangement(id: String, author: ChangeAuthor,
                                       _ change: (inout ListArrangement) throws(ConfigurationError) -> Void) throws(ConfigurationError) -> SavedFilter {
-        guard id == SavedFilter.everythingID else {
+        guard id == SavedFilter.pullRequestsID else {
             // The change is worked out before anything is written, so one it refuses writes
             // nothing. An id that is not there is refused by `changeSavedFilter`, with the ids.
             try prepare(author: author)
@@ -89,7 +89,7 @@ extension ConfigurationStore {
             return try changeSavedFilter(id: id, author: author) { [arrangement] saved in saved.arrangement = arrangement }
         }
         var before = ListArrangement.standard, after = ListArrangement.standard
-        try changeSavedFilterFile(author: author) { (file) throws(ConfigurationError) in
+        try changeListsFile(author: author) { (file) throws(ConfigurationError) in
             before = file.pullRequestsList
             try change(&file.pullRequestsList)
             if let problem = file.pullRequestsList.problem() {
@@ -111,40 +111,42 @@ extension ConfigurationStore {
 
     // MARK: Helpers
 
-    /// Reads the folder, refuses when `saved-filters.json` has a problem, changes the list,
+    /// Reads the folder, refuses when `lists.json` has a problem, changes the list,
     /// checks the result as a file, writes it, and records the change.
     private func changeSavedFilters(author: ChangeAuthor, summary: String?,
                                     _ change: (inout [SavedFilter]) throws(ConfigurationError) -> Void,
                                     summarize: (([SavedFilter], [SavedFilter]) -> String)? = nil) throws(ConfigurationError) {
         var before: [SavedFilter] = []
         var after: [SavedFilter] = []
-        try changeSavedFilterFile(author: author) { (file) throws(ConfigurationError) in
-            before = file.savedFilters
-            try change(&file.savedFilters)
-            after = file.savedFilters
+        try changeListsFile(author: author) { (file) throws(ConfigurationError) in
+            before = file.lists
+            try change(&file.lists)
+            after = file.lists
         } summarize: {
             summary ?? summarize?(before, after) ?? "Changed the lists"
         }
     }
 
     /// The whole file as it stands, changed, checked, written and recorded as one version.
-    private func changeSavedFilterFile(author: ChangeAuthor,
-                                       _ change: (inout SavedFilterFile) throws(ConfigurationError) -> Void,
-                                       summarize: () -> String) throws(ConfigurationError) {
+    private func changeListsFile(author: ChangeAuthor,
+                                 _ change: (inout ListsFile) throws(ConfigurationError) -> Void,
+                                 summarize: () -> String) throws(ConfigurationError) {
         try prepare(author: author)
-        if let problem = snapshot.problems.first(where: { $0.file == SavedFilterFile.fileName && $0.refusesFile }) {
-            throw ConfigurationError("\(SavedFilterFile.fileName) has a problem, so it was not changed: \(problem). Fix the file, or restore an earlier version from History.")
+        // A saved-filters.json that could not be moved because it has a problem is the lists in
+        // use, so a change waits for it to be fixed, as one to a refused lists.json does.
+        if let problem = snapshot.problems.first(where: { [ListsFile.fileName, ListsFile.earlierFileName].contains($0.file) && $0.refusesFile }) {
+            throw ConfigurationError("\(problem.file) has a problem, so the lists were not changed: \(problem). Fix the file, or restore an earlier version from History.")
         }
-        var file = SavedFilterFile(savedFilters: snapshot.savedFilters, pullRequestsList: snapshot.pullRequestsArrangement)
+        var file = ListsFile(lists: snapshot.savedFilters, pullRequestsList: snapshot.pullRequestsArrangement)
         try change(&file)
         let data: Data
-        do { data = try file.encoded() } catch { throw ConfigurationError("Could not encode the saved filters: \(error)") }
+        do { data = try file.encoded() } catch { throw ConfigurationError("Could not encode the lists: \(error)") }
         do throws(ConfigurationFileError) {
-            _ = try SavedFilterFile.decode(data)
+            _ = try ListsFile.decode(data)
         } catch {
             throw ConfigurationError(error.description)
         }
-        try write(data, to: SavedFilterFile.fileName)
+        try write(data, to: ListsFile.fileName)
         reload(committingAs: author, summary: summarize())
     }
 
@@ -155,12 +157,12 @@ extension ConfigurationStore {
     }
 
     private static func existing(_ id: String, in filters: [SavedFilter]) throws(ConfigurationError) -> Int {
-        if id == SavedFilter.everythingID {
-            throw ConfigurationError("Everything is built in: it is always first and cannot be renamed, moved, changed or removed.")
+        if id == SavedFilter.pullRequestsID {
+            throw ConfigurationError("Pull Requests is built in: it is always first and cannot be renamed, moved or removed, and only its sort and grouping can change.")
         }
         guard let index = filters.firstIndex(where: { $0.id == id }) else {
             let ids = filters.map(\.id)
-            throw ConfigurationError("No saved filter has the id \"\(id)\". Saved filters: \(ids.isEmpty ? "none" : ids.joined(separator: ", ")).")
+            throw ConfigurationError("No list has the id \"\(id)\". Lists: \(ids.isEmpty ? "none" : ids.joined(separator: ", ")).")
         }
         return index
     }
@@ -168,7 +170,7 @@ extension ConfigurationStore {
     /// A 1-based position after Everything, as a 0-based index into the saved filters.
     private static func index(for position: Int, count: Int) throws(ConfigurationError) -> Int {
         guard (1...max(count, 1)).contains(position) else {
-            throw ConfigurationError("The position is from 1, first after Everything, to \(max(count, 1)), not \(position).")
+            throw ConfigurationError("The position is from 1, first after Pull Requests, to \(max(count, 1)), not \(position).")
         }
         return position - 1
     }

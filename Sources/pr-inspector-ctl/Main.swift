@@ -4,6 +4,9 @@ import PRInspectorCore
 @main
 struct PRInspectorControl {
     static func main() async {
+        // First: this is the real tool, so it uses the real ~/Library/Application Support. Only
+        // this and the app's main opt in; tests call `ControlCommand.run` and never get here.
+        SupportFolder.useTheRealFolder()
         let arguments = Array(CommandLine.arguments.dropFirst())
         // `--version` is answered before anything else, so it reads only the enclosing app's
         // Info.plist and never touches Application Support.

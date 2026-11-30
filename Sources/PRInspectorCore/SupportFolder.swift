@@ -51,6 +51,7 @@ public enum SupportFolder {
     /// together, one rename wins, the other finds the earlier folder gone and the new one there,
     /// and reports `alreadyMoved`.
     public static func migrate(applicationSupport: URL) -> Migration {
+        refuseTheRealFolderOutsideTheApp(applicationSupport.appending(path: name, directoryHint: .isDirectory))
         let earlier = applicationSupport.appending(path: earlierName, directoryHint: .isDirectory)
         let current = applicationSupport.appending(path: name, directoryHint: .isDirectory)
         if exists(current) { return exists(earlier) ? .bothExist : .alreadyMoved }
@@ -78,6 +79,96 @@ public enum SupportFolder {
         return applicationSupport.appending(path: name, directoryHint: .isDirectory)
     }
 
+    // MARK: Which Application Support this process may use
+
+    /// Chooses the real `~/Library/Application Support` for this process. Only the two real entry
+    /// points call it, once, before anything resolves a folder: the app's `main.swift`, after it
+    /// has ruled out `--render-previews`, and `pr-inspector-ctl`'s `Main.swift`, first thing. A
+    /// process that never calls it, which is every test and every render, uses a stand-in in the
+    /// temporary folder (`applicationSupport`), and stops if it names the real folder by hand
+    /// (`refuseTheRealFolderOutsideTheApp`).
+    ///
+    /// It stops the process, and chooses nothing, when it is called under a test runner, so a test
+    /// cannot opt in by accident. That check can only refuse the real folder to a test; it can
+    /// never take it away from the app or the tool. It also stops the process when a default
+    /// folder was already resolved before it, since that resolution would have been the stand-in.
+    public static func useTheRealFolder() {
+        if isUnderTestRunner {
+            preconditionFailure("SupportFolder.useTheRealFolder() is for the app's and pr-inspector-ctl's main only. Tests and renders use the stand-in and pass their own folders.")
+        }
+        choiceLock.withLock {
+            if standInWasResolved {
+                preconditionFailure("SupportFolder.useTheRealFolder() was called after a default folder had been resolved. Call it first.")
+            }
+            realFolderChosen = true
+        }
+    }
+
+    /// True once `useTheRealFolder()` has been called in this process.
+    public static var usesTheRealFolder: Bool { choiceLock.withLock { realFolderChosen } }
+
+    /// Its own lock, apart from `prepareForLaunch`'s, which resolves `applicationSupport` while it holds that one.
+    private static let choiceLock = NSLock()
+    nonisolated(unsafe) private static var realFolderChosen = false
+    nonisolated(unsafe) private static var standInWasResolved = false
+
+    /// Whether a test runner hosts this process: XCTest's environment, or an `.xctest` bundle in
+    /// the arguments, as `swift test`'s `swiftpm-testing-helper` has. Used only to refuse
+    /// `useTheRealFolder()`.
+    static var isUnderTestRunner: Bool {
+        let environment = ProcessInfo.processInfo.environment
+        return ["XCTestConfigurationFilePath", "XCTestBundlePath", "XCTestSessionIdentifier"].contains { environment[$0] != nil }
+            || CommandLine.arguments.contains { $0.hasSuffix(".xctest") || $0.contains(".xctest/") }
+    }
+
+    /// The app's argument for windowless renders, `PreviewRenderer.argument`.
+    public static let renderPreviewsArgument = "--render-previews"
+
+    /// `~/Library/Application Support` as the system names it. A path only: nothing here reads or
+    /// writes it. `applicationSupport` is what the app and the tool use.
+    public static var realApplicationSupport: URL { URL.applicationSupportDirectory }
+
+    /// The real folder's path, `~/Library/Application Support/pr-inspector`, for saying where it
+    /// is. A path only, never for reading or writing: use `defaultFolder` for that.
+    public static var realDefaultFolder: URL {
+        realApplicationSupport.appending(path: name, directoryHint: .isDirectory)
+    }
+
+    /// The Application Support folder this process uses: the real one once `useTheRealFolder()`
+    /// has been called, and otherwise a stand-in in the temporary folder, one per process, named
+    /// `pr-inspector-stand-in-<pid>/Application Support`. So a test that forgets `--config`, or
+    /// any default, reads and writes the stand-in, never a person's folder.
+    public static var applicationSupport: URL {
+        choiceLock.withLock {
+            if !realFolderChosen { standInWasResolved = true }
+            return applicationSupport(realFolderChosen: realFolderChosen)
+        }
+    }
+
+    /// The same, as a function of the choice, with no state: for tests of both answers.
+    static func applicationSupport(realFolderChosen: Bool) -> URL {
+        realFolderChosen ? realApplicationSupport : standIn
+    }
+
+    private static let standIn: URL = FileManager.default.temporaryDirectory
+        .appending(path: "pr-inspector-stand-in-\(ProcessInfo.processInfo.processIdentifier)", directoryHint: .isDirectory)
+        .appending(path: "Application Support", directoryHint: .isDirectory)
+
+    /// Stops the process when it has not called `useTheRealFolder()` and `url` is inside the real
+    /// `~/Library/Application Support/pr-inspector` or the folder's earlier name: a test that
+    /// names the real folder by hand. `ConfigurationStore`, `JSONFileIndexStorage` and `migrate`
+    /// call it before they touch a folder.
+    public static func refuseTheRealFolderOutsideTheApp(_ url: URL) {
+        guard !usesTheRealFolder else { return }
+        let path = url.standardizedFileURL.resolvingSymlinksInPath().path
+        for folder in [name, earlierName] {
+            let real = realApplicationSupport.appending(path: folder, directoryHint: .isDirectory).standardizedFileURL.resolvingSymlinksInPath().path
+            if path == real || path.hasPrefix(real + "/") {
+                preconditionFailure("\(path) is the real support folder. Only the app and pr-inspector-ctl may use it; tests and renders pass a temporary folder.")
+            }
+        }
+    }
+
     // MARK: The real folder, for the app and ctl
 
     nonisolated(unsafe) private static var preparedFolder: URL?
@@ -91,7 +182,7 @@ public enum SupportFolder {
     public static func prepareForLaunch() -> Migration {
         lock.withLock {
             if let preparedMigration { return preparedMigration }
-            let applicationSupport = URL.applicationSupportDirectory
+            let applicationSupport = Self.applicationSupport
             let migration = migrate(applicationSupport: applicationSupport)
             preparedMigration = migration
             preparedFolder = folder(in: applicationSupport, after: migration)
@@ -100,11 +191,12 @@ public enum SupportFolder {
     }
 
     /// `~/Library/Application Support/pr-inspector`, or the earlier folder when
-    /// `prepareForLaunch()` could not move it. Reading it never moves anything: before
-    /// `prepareForLaunch()` it is the new folder's path, which is what tests see.
+    /// `prepareForLaunch()` could not move it. Reading it never moves anything. Outside the app
+    /// and the tool, in tests above all, it is inside the stand-in (`applicationSupport`), never
+    /// the real folder.
     public static var defaultFolder: URL {
         lock.withLock { preparedFolder }
-            ?? URL.applicationSupportDirectory.appending(path: name, directoryHint: .isDirectory)
+            ?? applicationSupport.appending(path: name, directoryHint: .isDirectory)
     }
 
     private static func exists(_ url: URL) -> Bool {

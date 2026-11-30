@@ -14,7 +14,7 @@ import Foundation
 
 /// The lists, the one chosen, and the changes tried on it and not saved.
 ///
-/// The window's model holds one and writes what a save returns to `saved-filters.json`. A
+/// The window's model holds one and writes what a save returns to `lists.json`. A
 /// change made anywhere else, such as a hand edit or `ctl`, comes back through `takeIn`.
 public struct ListFilterState: Sendable, Hashable {
     /// Everything first, which the navigation list calls Pull Requests, then the saved filters
@@ -35,10 +35,10 @@ public struct ListFilterState: Sendable, Hashable {
     /// cleans to the saved one (`SavedFilter.cleanDescription`), is no change.
     public private(set) var appliedDescription: String?
 
-    public init(lists: [SavedFilter] = [.everything] + SavedFilterFile.defaults.savedFilters,
-                chosenID: String = SavedFilter.everythingID, applied: PullRequestFilter? = nil) {
+    public init(lists: [SavedFilter] = [.everything] + ListsFile.defaults.lists,
+                chosenID: String = SavedFilter.pullRequestsID, applied: PullRequestFilter? = nil) {
         self.lists = lists
-        self.chosenID = lists.contains { $0.id == chosenID } ? chosenID : SavedFilter.everythingID
+        self.chosenID = lists.contains { $0.id == chosenID } ? chosenID : SavedFilter.pullRequestsID
         self.applied = nil
         if let applied { apply(applied) }
     }
@@ -61,7 +61,7 @@ public struct ListFilterState: Sendable, Hashable {
     /// The name the list's header shows: the name tried, trimmed, or the saved one when the
     /// name tried is blank.
     public var name: String {
-        guard !chosen.isEverything, let appliedName else { return chosen.name }
+        guard !chosen.isPullRequests, let appliedName else { return chosen.name }
         let trimmed = appliedName.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? chosen.name : trimmed
     }
@@ -80,7 +80,7 @@ public struct ListFilterState: Sendable, Hashable {
     /// The list's description as shown, one line, or nil: the one tried, or else the saved one.
     /// Pull Requests has none.
     public var description: String? {
-        guard !chosen.isEverything else { return nil }
+        guard !chosen.isPullRequests else { return nil }
         return SavedFilter.cleanDescription(appliedDescription ?? chosen.description)
     }
 
@@ -106,13 +106,13 @@ public struct ListFilterState: Sendable, Hashable {
 
     /// True when a name is tried that, trimmed, differs from the saved one, blank included.
     public var nameIsChanged: Bool {
-        guard !chosen.isEverything, let appliedName else { return false }
+        guard !chosen.isPullRequests, let appliedName else { return false }
         return appliedName.trimmingCharacters(in: .whitespacesAndNewlines) != chosen.name
     }
 
     /// True when a description is tried that, cleaned, differs from the saved one.
     public var descriptionIsChanged: Bool {
-        guard !chosen.isEverything, let appliedDescription else { return false }
+        guard !chosen.isPullRequests, let appliedDescription else { return false }
         return SavedFilter.cleanDescription(appliedDescription) != SavedFilter.cleanDescription(chosen.description)
     }
 
@@ -155,7 +155,7 @@ public struct ListFilterState: Sendable, Hashable {
     /// nil.
     public var mark: Mark? {
         guard hasChange else { return nil }
-        return chosen.isEverything ? .filtered : .edited
+        return chosen.isPullRequests ? .filtered : .edited
     }
 
     /// The buttons before the view editor's button in the list's header, left to right: Clear
@@ -173,7 +173,7 @@ public struct ListFilterState: Sendable, Hashable {
     /// them, so the two places always agree. Save also needs a name.
     public func editorButtons(canChangeLists: Bool) -> (leading: [ListHeaderButton], trailing: [ListHeaderButton]) {
         let changed = hasChange
-        if chosen.isEverything {
+        if chosen.isPullRequests {
             return ([], [ListHeaderButton(.clear, isEnabled: changed),
                          ListHeaderButton(.saveList, isEnabled: changed && canChangeLists,
                                           disabledHelp: canChangeLists ? nil : ListHeaderButton.cannotChangeListsHelp)])
@@ -213,7 +213,7 @@ public struct ListFilterState: Sendable, Hashable {
     /// (`suggestedName(for:)`); on a saved list, its name as shown with "copy" after it, as
     /// Duplicate names a copy.
     public var suggestedNewListName: String {
-        guard !chosen.isEverything else { return suggestedName(for: shown) }
+        guard !chosen.isPullRequests else { return suggestedName(for: shown) }
         return Self.copyName(name, taken: Set(lists.map(\.name)))
     }
 
@@ -238,7 +238,7 @@ public struct ListFilterState: Sendable, Hashable {
     /// Chooses the list the window shows. Whatever was tried on the list chosen before is
     /// dropped.
     public mutating func choose(_ id: String) {
-        let next = lists.contains { $0.id == id } ? id : SavedFilter.everythingID
+        let next = lists.contains { $0.id == id } ? id : SavedFilter.pullRequestsID
         guard next != chosenID else { return }
         chosenID = next
         dropTrial()
@@ -256,11 +256,11 @@ public struct ListFilterState: Sendable, Hashable {
     /// for the window to write (`pullRequestsList` in the file). Returns nil when there is
     /// nothing to write.
     public mutating func setArrangement(_ arrangement: ListArrangement) -> ListArrangement? {
-        guard chosen.isEverything else {
+        guard chosen.isPullRequests else {
             appliedArrangement = arrangement == chosen.arrangement ? nil : arrangement
             return nil
         }
-        guard let position = lists.firstIndex(where: { $0.isEverything }) else { return nil }
+        guard let position = lists.firstIndex(where: { $0.isPullRequests }) else { return nil }
         guard lists[position].arrangement != arrangement else { return nil }
         lists[position].arrangement = arrangement
         return arrangement
@@ -269,14 +269,14 @@ public struct ListFilterState: Sendable, Hashable {
     /// A name typed in the view editor, kept as typed. Pull Requests cannot be renamed, so
     /// there it is ignored.
     public mutating func applyName(_ name: String) {
-        guard !chosen.isEverything else { return }
+        guard !chosen.isPullRequests else { return }
         appliedName = name == chosen.name ? nil : name
     }
 
     /// A description typed in the view editor, kept as typed. Pull Requests has none, so there
     /// it is ignored.
     public mutating func applyDescription(_ text: String) {
-        guard !chosen.isEverything else { return }
+        guard !chosen.isPullRequests else { return }
         appliedDescription = text == (chosen.description ?? "") ? nil : text
     }
 
@@ -292,7 +292,7 @@ public struct ListFilterState: Sendable, Hashable {
     public mutating func takeIn(_ filters: [SavedFilter]) {
         lists = filters
         if !filters.contains(where: { $0.id == chosenID }) {
-            choose(SavedFilter.everythingID)
+            choose(SavedFilter.pullRequestsID)
         }
         if let applied { apply(applied) }
         if let appliedArrangement, appliedArrangement == chosen.arrangement { self.appliedArrangement = nil }
@@ -318,7 +318,7 @@ public struct ListFilterState: Sendable, Hashable {
     /// grouping, becomes the list's own, and the header goes back to plain. Returns the list to
     /// write, or nil, changing nothing, on Pull Requests, with no change, or with a blank name.
     public mutating func saveChangeToChosenList() -> SavedFilter? {
-        guard hasChange, nameCanBeSaved, !chosen.isEverything,
+        guard hasChange, nameCanBeSaved, !chosen.isPullRequests,
               let position = lists.firstIndex(where: { $0.id == chosenID }) else { return nil }
         var saved = lists[position]
         saved.name = name

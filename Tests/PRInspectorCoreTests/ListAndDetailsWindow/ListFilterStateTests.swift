@@ -11,7 +11,7 @@ import Testing
                                      FilterCondition(field: .repository, values: ["acme/api"])])
     let byLee = PullRequestFilter([FilterCondition(field: .author, values: ["lee-chen"])])
 
-    func state(chosen: String = SavedFilter.everythingID, applied: PullRequestFilter? = nil) -> ListFilterState {
+    func state(chosen: String = SavedFilter.pullRequestsID, applied: PullRequestFilter? = nil) -> ListFilterState {
         ListFilterState(lists: [.everything, .needsMyReview, .mine], chosenID: chosen, applied: applied)
     }
 
@@ -22,7 +22,7 @@ import Testing
     // MARK: Filtered and Edited
 
     @Test func plainWithNothingApplied() {
-        for id in [SavedFilter.everythingID, SavedFilter.mine.id] {
+        for id in [SavedFilter.pullRequestsID, SavedFilter.mine.id] {
             let plain = state(chosen: id)
             #expect(plain.mark == nil)
             #expect(!plain.hasChange)
@@ -180,7 +180,7 @@ import Testing
         #expect(filtered.applied == nil)
         #expect(filtered.mark == nil)
         #expect(filtered.shown == .everything)
-        #expect(filtered.chosenID == SavedFilter.everythingID)
+        #expect(filtered.chosenID == SavedFilter.pullRequestsID)
     }
 
     @Test func saveListAddsChoosesAndLeavesPullRequestsPlain() throws {
@@ -199,7 +199,7 @@ import Testing
         #expect(filtered.mark == nil)
         #expect(kinds(filtered).isEmpty)
         // Back on Pull Requests, no filter is applied.
-        filtered.choose(SavedFilter.everythingID)
+        filtered.choose(SavedFilter.pullRequestsID)
         #expect(filtered.applied == nil)
         #expect(filtered.mark == nil)
         #expect(filtered.shown == .everything)
@@ -271,10 +271,10 @@ import Testing
     @Test func aChosenListThatIsGoneGivesWayToPullRequests() {
         var edited = state(chosen: SavedFilter.mine.id, applied: blocked)
         edited.takeIn([.everything, .needsMyReview])
-        #expect(edited.chosenID == SavedFilter.everythingID)
+        #expect(edited.chosenID == SavedFilter.pullRequestsID)
         #expect(edited.applied == nil)
         var unknown = state()
         unknown.choose("no-such-list")
-        #expect(unknown.chosenID == SavedFilter.everythingID)
+        #expect(unknown.chosenID == SavedFilter.pullRequestsID)
     }
 }

@@ -36,13 +36,15 @@ enum ConfigurationReadme {
           comments, links and anything sent to GitHub are unchanged. Missing means none.
           `pr-inspector-ctl shorthands set`, its MCP tools and Settings, Shorthands write
           it.
-        - `saved-filters.json`: the lists in the main window's navigation list, in its order,
-          below Pull Requests. Pull Requests is the built-in saved filter "Everything", which is
-          always first and is not among them; only its sort and grouping can change. Each saved filter has `id` (lowercase letters,
-          digits and hyphens), `name`, `filter`, and optionally `showsAsTab` (kept from when
-          the window had tabs; nothing reads it now). `groupBy`, `starredOnTop` and
-          `groupOrder` on a saved filter, and `everything`, are no longer read: a file that
-          still has them loads, and they are ignored. A filter is `sets` of `conditions`: a pull request
+        - `lists.json`: the lists in the main window's navigation list, in its order, under
+          `lists`, below Pull Requests. Pull Requests is built in, always first and not among
+          them; only its sort and grouping can change, and its id on the command line is
+          `pull-requests`. Each list has `id` (lowercase letters, digits and hyphens), `name`,
+          `filter`, and optionally `showsAsTab` (kept from when the window had tabs; nothing
+          reads it now). `groupBy`, `starredOnTop` and `groupOrder` on a list, and
+          `everything`, are no longer read: a file that still has them loads, and they are
+          ignored. Until 2026-11-29 this file was `saved-filters.json`, with the lists under
+          `savedFilters`; the app moves such a file to `lists.json` once. A list's filter is `sets` of `conditions`: a pull request
           matches when any set matches, and a set matches when all its conditions do. A
           condition is `field` (`status`, `organization`, `repository`, `author`,
           `reviewState`, `draft`), `operator` (`is` or `isNot`, default `is`) and `values`,
@@ -51,8 +53,8 @@ enum ConfigurationReadme {
           `@me` as an author is you, and `waitingOnMe` as a review state, which the app shows
           as "Review requested from me", is a review requested from you or one of your teams. A folder with no file uses the defaults, "Needs my review" and
           "Mine". To check a filter before saving it, run
-          `pr-inspector-ctl filters evaluate --filter '<json>'`.
-          A saved filter may also have:
+          `pr-inspector-ctl lists evaluate --filter '<json>'`.
+          A list may also have:
           - `description`: one line shown quietly in the list's header, after its count.
           - `sortLevels`: how the list is sorted, such as
             `[{"by": "status"}, {"by": "updated", "direction": "ascending"}]`. `by` is
@@ -71,13 +73,13 @@ enum ConfigurationReadme {
           Pull Requests. A sort or grouping value the app does not have does not stop the file
           being used: that sort level is left out, or the list is not grouped, or its groups
           take the default order, and the problem is shown in Settings and by
-          `pr-inspector-ctl config validate`. `pr-inspector-ctl filters change` sets all of
+          `pr-inspector-ctl config validate`. `pr-inspector-ctl lists change` sets all of
           these too.
 
         A folder made by an earlier version may also hold `layouts/`, with layout files that
         once drew the pull request page, and `stars.json`, which held stars and favorites. The
         app no longer reads them, so they do nothing and are never reported as a problem. A
-        condition on `repositoryStarred` in a saved filter is left out when the file is read,
+        condition on `repositoryStarred` in a list is left out when the file is read,
         and so is the status value `checking`, which is no longer a status.
         Keep them or delete them as you like.
 

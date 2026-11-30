@@ -2,7 +2,7 @@ import Foundation
 
 /// A problem with one file in the configuration folder.
 public struct ConfigurationProblem: Sendable, Hashable, CustomStringConvertible, Codable {
-    /// The file, relative to the configuration folder, such as `saved-filters.json`.
+    /// The file, relative to the configuration folder, such as `lists.json`.
     public var file: String
     /// Where in the file, such as `watchedRepositories[0]`. Empty for the whole file.
     public var path: String
@@ -44,14 +44,14 @@ public struct ConfigurationSnapshot: Sendable, Hashable {
     public var settings: ConfigurationSettings
     /// From `shorthands.json`. None when the file is missing.
     public var shorthands: Shorthands
-    /// The saved filters from `saved-filters.json`, in their order, without Everything.
+    /// The lists from `lists.json`, in their order, without Pull Requests.
     public var savedFilters: [SavedFilter]
-    /// Pull Requests' own sort and grouping, from `pullRequestsList` in `saved-filters.json`.
+    /// Pull Requests' own sort and grouping, from `pullRequestsList` in `lists.json`.
     public var pullRequestsArrangement: ListArrangement
     public var problems: [ConfigurationProblem]
 
     public init(settings: ConfigurationSettings = .defaults, shorthands: Shorthands = .none,
-                savedFilters: [SavedFilter] = SavedFilterFile.defaults.savedFilters,
+                savedFilters: [SavedFilter] = ListsFile.defaults.lists,
                 pullRequestsArrangement: ListArrangement = .standard,
                 problems: [ConfigurationProblem] = []) {
         self.settings = settings
@@ -61,10 +61,10 @@ public struct ConfigurationSnapshot: Sendable, Hashable {
         self.problems = problems
     }
 
-    /// Everything first, with Pull Requests' arrangement, then the saved filters in their order.
+    /// Pull Requests first, with its arrangement, then the lists in their order.
     public var filters: [SavedFilter] { [.everything(arranged: pullRequestsArrangement)] + savedFilters }
 
-    /// A filter by id, Everything included.
+    /// A list by id, Pull Requests included.
     public func filter(id: String) -> SavedFilter? { filters.first { $0.id == id } }
 
     /// The defaults, as before there is a folder.
@@ -80,8 +80,9 @@ public struct ConfigurationError: Error, Sendable, Hashable, CustomStringConvert
 
 /// The configuration folder: reads it, checks it, writes changes to it, and keeps its history.
 ///
-/// The folder holds `settings.json`, `shorthands.json` when any are set, `saved-filters.json`,
-/// and a `README.md` that explains them. A folder from before 2026-11-29 may also hold
+/// The folder holds `settings.json`, `shorthands.json` when any are set, `lists.json`,
+/// and a `README.md` that explains them. A folder from before 2026-11-29 has `saved-filters.json`
+/// in place of `lists.json`, which `moveEarlierListsFile` moves once (`ConfigurationStore+ListsFileMove.swift`). A folder from before 2026-11-29 may also hold
 /// `stars.json` and a `layouts/` folder of layout files (`retiredFiles`). Nothing reads them any
 /// more, and they are left as they are. A file that does not validate is never applied: the last version that
 /// worked stays in use and the problem is reported with the file, where in it, and what is
@@ -110,12 +111,17 @@ public final class ConfigurationStore {
     public private(set) var snapshot: ConfigurationSnapshot = .builtIn
     /// Why the last history operation did not work, or nil when history is working.
     public private(set) var historyProblem: String?
+    /// What the last `prepare(author:)` found of `saved-filters.json`, the lists' file until
+    /// 2026-11-29, and did with it. See `ConfigurationStore+ListsFileMove.swift`.
+    public private(set) var listsFileMove: ListsFileMove = .nothingToMove
 
     private var lastGoodSettings: ConfigurationSettings?
     private var lastGoodShorthands: ShorthandsFile?
-    private var lastGoodSavedFilters: SavedFilterFile?
+    private var lastGoodSavedFilters: ListsFile?
 
     public init(folder: URL, gitPath: String = ConfigurationHistory.defaultGitPath, commitDate: (() -> Date)? = nil) {
+        // Outside the app and the tool, the real folder stops the process (`SupportFolder`).
+        SupportFolder.refuseTheRealFolderOutsideTheApp(folder)
         self.folder = folder
         self.history = ConfigurationHistory(folder: folder, gitPath: gitPath, commitDate: commitDate)
     }
@@ -123,14 +129,18 @@ public final class ConfigurationStore {
     public var exists: Bool { FileManager.default.fileExists(atPath: folder.path) }
     public var settingsURL: URL { folder.appending(path: ConfigurationSettings.fileName) }
     public var shorthandsURL: URL { folder.appending(path: ShorthandsFile.fileName) }
-    public var savedFiltersURL: URL { folder.appending(path: SavedFilterFile.fileName) }
+    public var listsURL: URL { folder.appending(path: ListsFile.fileName) }
+    /// `saved-filters.json`, the lists' file until 2026-11-29.
+    public var earlierListsURL: URL { folder.appending(path: ListsFile.earlierFileName) }
     public func url(for file: String) -> URL { folder.appending(path: file) }
 
     // MARK: Loading
 
-    /// Makes the folder if it is not there: `settings.json` with the defaults, the saved
-    /// filters, the README, and the history's first version, recorded as made by `author`. Then
-    /// reads it, recording any change made on disk since the last version as "edited on disk".
+    /// Makes the folder if it is not there: `settings.json` with the defaults, the lists, the
+    /// README, and the history's first version, recorded as made by `author`. Then reads it,
+    /// recording any change made on disk since the last version as "edited on disk". Then moves
+    /// a `saved-filters.json` from before 2026-11-29 to `lists.json`, once, recorded as made by
+    /// `author` (`moveEarlierListsFile`).
     @discardableResult
     public func prepare(author: ChangeAuthor) throws(ConfigurationError) -> ConfigurationSnapshot {
         let manager = FileManager.default
@@ -148,19 +158,22 @@ public final class ConfigurationStore {
             if !manager.fileExists(atPath: settingsURL.path) {
                 try ConfigurationSettings.defaults.encoded().write(to: settingsURL, options: .atomic)
             }
-            // A new folder starts with the saved filters written out, so they can be seen and
-            // edited. A folder made before saved filters has no file, which means the same
-            // defaults, and gets one with the first change to them.
-            if isNew, !manager.fileExists(atPath: savedFiltersURL.path) {
-                try SavedFilterFile.defaults.encoded().write(to: savedFiltersURL, options: .atomic)
+            // A new folder starts with the lists written out, so they can be seen and edited.
+            // A folder made before saved lists has no file, which means the same defaults, and
+            // gets one with the first change to them.
+            if isNew, !manager.fileExists(atPath: listsURL.path) {
+                try ListsFile.defaults.encoded().write(to: listsURL, options: .atomic)
             }
         } catch {
             throw ConfigurationError("Could not create the configuration folder at \(folder.path): \(error.localizedDescription)")
         }
         if isNew || !history.hasRepository {
-            return reload(committingAs: author, summary: isNew ? "Created the configuration folder" : "Started keeping the configuration's history")
+            reload(committingAs: author, summary: isNew ? "Created the configuration folder" : "Started keeping the configuration's history")
+        } else {
+            reload(committingAs: .editedOnDisk)
         }
-        return reload(committingAs: .editedOnDisk)
+        listsFileMove = moveEarlierListsFile(author: author)
+        return snapshot
     }
 
     /// Reads every file again and applies the ones that validate. With an author, any change
@@ -205,26 +218,46 @@ public final class ConfigurationStore {
             lastGoodShorthands = nil
         }
 
-        // saved-filters.json. Missing means the defaults.
-        var savedFilters = SavedFilterFile.defaults
-        if let data = try? Data(contentsOf: savedFiltersURL) {
+        // lists.json. Missing means the defaults, unless saved-filters.json, its name until
+        // 2026-11-29, is there and has not been moved yet: then that is read in its place, so a
+        // move that has not happened, or failed, loses nothing.
+        let listsFile = ListsFile.fileName, earlierFile = ListsFile.earlierFileName
+        let hasLists = FileManager.default.fileExists(atPath: listsURL.path)
+        let hasEarlier = FileManager.default.fileExists(atPath: earlierListsURL.path)
+        let readsEarlier = !hasLists && hasEarlier
+        var savedFilters = ListsFile.defaults
+        if let data = try? Data(contentsOf: readsEarlier ? earlierListsURL : listsURL) {
+            let name = readsEarlier ? earlierFile : listsFile
             do throws(ConfigurationFileError) {
-                savedFilters = try SavedFilterFile.decode(data)
+                savedFilters = readsEarlier ? try ListsFile.decodeEarlier(data) : try ListsFile.decode(data)
                 lastGoodSavedFilters = savedFilters
                 // A sort or grouping value this app does not have is a problem with that list,
                 // not with the file: the file is used, without the value.
-                problems += SavedFilterFile.arrangementNotes(data).map {
-                    ConfigurationProblem(file: SavedFilterFile.fileName, path: $0.path, problem: $0.message, refusesFile: false)
+                let notes = readsEarlier ? ListsFile.earlierArrangementNotes(data) : ListsFile.arrangementNotes(data)
+                problems += notes.map {
+                    ConfigurationProblem(file: name, path: $0.path, problem: $0.message, refusesFile: false)
                 }
             } catch {
-                if lastGoodSavedFilters == nil, let committed = committedContents(SavedFilterFile.fileName) {
-                    lastGoodSavedFilters = try? SavedFilterFile.decode(committed)
+                if lastGoodSavedFilters == nil {
+                    if let committed = committedContents(listsFile) {
+                        lastGoodSavedFilters = try? ListsFile.decode(committed)
+                    } else if let committed = committedContents(earlierFile) {
+                        lastGoodSavedFilters = try? ListsFile.decodeEarlier(committed)
+                    }
                 }
-                problems.append(ConfigurationProblem(error, file: SavedFilterFile.fileName, lastGoodInUse: lastGoodSavedFilters != nil))
+                problems.append(ConfigurationProblem(error, file: name, lastGoodInUse: lastGoodSavedFilters != nil))
                 savedFilters = lastGoodSavedFilters ?? .defaults
             }
         } else {
             lastGoodSavedFilters = nil
+        }
+        if hasLists && hasEarlier {
+            // Both are there: lists.json is used, and saved-filters.json is left as it is, never
+            // deleted, and named so a person can check it and remove it.
+            problems.append(ConfigurationProblem(
+                file: earlierFile,
+                problem: "\(earlierFile) is the name the lists had until 2026-11-29, and \(listsFile) is also here, so \(listsFile) is used and \(earlierFile) is not read. Nothing was deleted. Check that \(listsFile) has every list you want, then delete \(earlierFile)",
+                refusesFile: false))
         }
 
         // A folder from before 2026-11-29 may hold layouts/, with files that once drew the pull
@@ -232,7 +265,7 @@ public final class ConfigurationStore {
         // Nothing reads them now, so they are not checked and never a problem.
 
         snapshot = ConfigurationSnapshot(settings: settings, shorthands: shorthands,
-                                         savedFilters: savedFilters.savedFilters,
+                                         savedFilters: savedFilters.lists,
                                          pullRequestsArrangement: savedFilters.pullRequestsList,
                                          problems: problems)
 
@@ -480,25 +513,60 @@ public final class ConfigurationStore {
 
     /// Brings back the whole folder, or one file, as it was in a version. The restore is itself
     /// a new version, so the versions after it are kept and can be brought back too.
+    ///
+    /// A version from before 2026-11-29 holds the lists as `saved-filters.json`. Restoring the
+    /// whole folder to one brings that file back, and it is then moved to `lists.json` in the same
+    /// version, so the lists come back under today's name. Restoring `lists.json` alone, or
+    /// `saved-filters.json`, from such a version writes its `saved-filters.json` as `lists.json`.
     @discardableResult
     public func restore(_ version: String, file: String? = nil, author: ChangeAuthor) throws(ConfigurationError) -> ConfigurationVersion? {
         // Anything changed on disk and not recorded yet is recorded first, so the restore
         // cannot lose it.
         try prepare(author: author)
         let target: ConfigurationVersion
+        var what = file ?? "the configuration"
+        var note = ""
         do throws(ConfigurationHistoryError) {
             let id = try history.resolve(version)
             guard let found = try history.versions().first(where: { $0.id == id }) else {
                 throw ConfigurationHistoryError("There is no version \(version) in the history.")
             }
             target = found
-            try history.restoreFiles(to: id, file: file)
+            if file == ListsFile.fileName || file == ListsFile.earlierFileName,
+               !history.contains(ListsFile.fileName, in: id) {
+                what = ListsFile.fileName
+                do throws(ConfigurationError) {
+                    if let data = try earlierListsFile(in: id) {
+                        try write(data, to: ListsFile.fileName)
+                        note = ", from its \(ListsFile.earlierFileName)"
+                    } else {
+                        // Neither file was there then, which means the default lists.
+                        try? FileManager.default.removeItem(at: listsURL)
+                    }
+                } catch {
+                    throw ConfigurationHistoryError(error.message)
+                }
+            } else {
+                try history.restoreFiles(to: id, file: file == ListsFile.earlierFileName ? ListsFile.fileName : file)
+                if file == ListsFile.earlierFileName { what = ListsFile.fileName }
+            }
         } catch {
             throw ConfigurationError(error.message)
         }
-        let what = file ?? "the configuration"
+        // The whole folder as it was before 2026-11-29 brings back saved-filters.json and no
+        // lists.json. It is moved now, in this same version, when it reads as lists; one that does
+        // not stays, and is read where it is.
+        if file == nil, Self.exists(earlierListsURL), !Self.exists(listsURL),
+           let data = try? Data(contentsOf: earlierListsURL),
+           (try? ListsFile.decodeEarlier(data)) != nil,
+           let conversion = ListsFile.convertingEarlier(data),
+           Self.keepsEverything(original: data, converted: conversion) {
+            try write(conversion.data, to: ListsFile.fileName)
+            try? FileManager.default.removeItem(at: earlierListsURL)
+            note = ", with its \(ListsFile.earlierFileName) moved to \(ListsFile.fileName)"
+        }
         let before = try versions(limit: 1).first?.id
-        reload(committingAs: author, summary: "Restored \(what) to version \(target.shortID)")
+        reload(committingAs: author, summary: "Restored \(what) to version \(target.shortID)\(note)")
         if let historyProblem { throw ConfigurationError("The files were restored, but the restore was not recorded: \(historyProblem)") }
         let latest = try versions(limit: 1).first
         return latest?.id == before ? nil : latest

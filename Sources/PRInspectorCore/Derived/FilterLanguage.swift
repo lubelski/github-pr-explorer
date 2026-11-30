@@ -22,7 +22,7 @@ import Foundation
 // status value "checking", retired on 2026-11-29, still reads too: it is left out, and a
 // condition it leaves with no values goes (`StatusSentence.Badge.retiredFilterValues`).
 //
-// `schemas/saved-filters.schema.json` describes it, and a test keeps the two in step.
+// `schemas/lists.schema.json` describes it, and a test keeps the two in step.
 
 /// A field a condition can test. Each reads one or more plain values from a pull request, and a
 /// condition compares them with its own values.

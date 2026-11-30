@@ -38,7 +38,7 @@ enum ViewEditorMetrics {
 struct ViewEditorButton: View {
     @Bindable var model: AppModel
 
-    private var isPullRequests: Bool { model.selectedFilter.isEverything }
+    private var isPullRequests: Bool { model.selectedFilter.isPullRequests }
 
     var body: some View {
         Button {
@@ -77,7 +77,7 @@ struct ViewEditor: View {
         _confirmingDelete = State(initialValue: confirmingDelete)
     }
 
-    private var isPullRequests: Bool { model.selectedFilter.isEverything }
+    private var isPullRequests: Bool { model.selectedFilter.isPullRequests }
 
     /// The sections' greatest height: what the screen leaves, so the footer always shows.
     private var maximumHeight: CGFloat {

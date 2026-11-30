@@ -29,6 +29,9 @@ extension MainWindowSelection {
     /// - anything else, such as Repositories or People themselves, a repository, a person, or
     ///   nothing selected, opens on Pull Requests;
     /// - the pull request selected in the chain stays selected.
+    ///
+    /// Until 2026-11-29 Pull Requests' id was `everything`, so `filter:everything` opens on Pull
+    /// Requests, and `rewritten` keeps it as `filter:pull-requests`.
     public static func remembered(_ storedValue: String?) -> MainWindowSelection? {
         guard let storedValue, let stored = try? JSONDecoder().decode(Stored.self, from: Data(storedValue.utf8)) else { return nil }
         let entries = stored.entries
@@ -37,10 +40,11 @@ extension MainWindowSelection {
             let value = String(entry.dropFirst(kind.count + 1))
             return value.isEmpty ? nil : value
         }
-        let list = value(entries.first, kind: "filter")
+        var list = value(entries.first, kind: "filter")
             ?? (entries.first == "collection:savedFilters" ? value(entries.dropFirst().first, kind: "filter") : nil)
+        if list == SavedFilter.earlierPullRequestsID { list = SavedFilter.pullRequestsID }
         let pullRequest = entries.lazy.compactMap { value($0, kind: "pullRequest") }.first
-        return MainWindowSelection(listID: list ?? SavedFilter.everythingID, pullRequestID: pullRequest)
+        return MainWindowSelection(listID: list ?? SavedFilter.pullRequestsID, pullRequestID: pullRequest)
     }
 
     /// What to keep in place of a remembered value written by an earlier release, such as a

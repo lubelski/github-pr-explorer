@@ -8,16 +8,16 @@ extension MCPServer {
     static var configurationTools: [Tool] {
         let version = ["type": "string", "minLength": 1,
                        "description": "A version's id, or the start of it, as configuration_versions_list gives it, such as 1a2b3c4."] as [String: Any]
-        let files = [ConfigurationSettings.fileName, ShorthandsFile.fileName, SavedFilterFile.fileName]
+        let files = [ConfigurationSettings.fileName, ShorthandsFile.fileName, ListsFile.fileName]
         let settingKeys = ConfigurationStore.settableKeys
         return [
             Tool(name: "configuration_guide",
-                 description: "Call this first. How to configure PR Inspector: where the configuration folder is, each file, the filter language with every field, operator and value, the sort and grouping keys, the general settings and their values, which tool changes each thing, and a worked example of adding a list. A saved filter is what the window calls a list. Reads nothing and changes nothing.",
+                 description: "Call this first. How to configure PR Inspector: where the configuration folder is, each file, the filter language with every field, operator and value, the sort and grouping keys, the general settings and their values, which tool changes each thing, and a worked example of adding a list. Reads nothing and changes nothing.",
                  inputSchema: ["type": "object", "properties": [
                     "json": ["type": "boolean", "default": false, "description": "The same guide as JSON instead of plain text."],
                  ] as [String: Any]], readOnly: true),
             Tool(name: "configuration_show",
-                 description: "Everything configured, as JSON: the folder, the general settings, the saved filters in order with Everything first, the shorthands, and any problems. The same as `config show --json`.",
+                 description: "Everything configured, as JSON: the folder, the general settings, the lists in order with Pull Requests first, the shorthands, and any problems. The same as `config show --json`.",
                  inputSchema: ["type": "object", "properties": [String: Any]()], readOnly: true),
             Tool(name: "setting_set",
                  description: "Change one general setting in \(ConfigurationSettings.fileName), as `config set` does. Answers with what changed in a sentence. configuration_guide lists each setting's values and default.",
@@ -39,7 +39,7 @@ extension MCPServer {
                  description: "What one version changed, as a unified diff. The same as `config diff`.",
                  inputSchema: ["type": "object", "required": ["version"], "properties": ["version": version] as [String: Any]], readOnly: true),
             Tool(name: "configuration_version_restore",
-                 description: "Bring back the whole folder, or one file, as it was in a version, as `config restore` does. The restore is a new version, so the versions after it are kept and nothing is lost.",
+                 description: "Bring back the whole folder, or one file, as it was in a version, as `config restore` does. The restore is a new version, so the versions after it are kept and nothing is lost. A version from before 2026-11-29 holds the lists as \(ListsFile.earlierFileName); restoring it, or \(ListsFile.fileName) from it, brings them back as \(ListsFile.fileName).",
                  inputSchema: ["type": "object", "required": ["version"], "properties": [
                     "version": version,
                     "file": ["type": "string", "enum": files, "description": "Only this file. Leave it out to restore the whole folder."],

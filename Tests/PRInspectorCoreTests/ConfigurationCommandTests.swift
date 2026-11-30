@@ -16,8 +16,11 @@ import Testing
         #expect(result.exitCode == 0)
         #expect(result.output == config.folder.standardizedFileURL.path + "\n")
         #expect(!config.store.exists)
-        // The default, with no --config, is the app's folder. Only printed, never touched.
-        #expect(ControlCommand.run(["config", "path"]).output.hasSuffix("/Library/Application Support/pr-inspector/config\n"))
+        // With no --config, the app and the tool print the real folder. Under tests the default is
+        // the stand-in (`SupportFolder.applicationSupport`), so this never reaches the real one,
+        // and the real path is checked as a path only.
+        #expect(ControlCommand.run(["config", "path"]).output == ConfigurationStore.defaultFolder.standardizedFileURL.path + "\n")
+        #expect(SupportFolder.realDefaultFolder.appending(path: "config").path.hasSuffix("/Library/Application Support/pr-inspector/config"))
     }
 
     @Test func validateBeforeAndAfter() throws {
@@ -29,7 +32,7 @@ import Testing
         try config.store.prepare(author: .app)
         result = run("config", "validate")
         #expect(result.exitCode == 0)
-        #expect(result.output == "ok\tsettings.json\nok\tsaved-filters.json\n")
+        #expect(result.output == "ok\tsettings.json\nok\tlists.json\n")
 
         // Layout files from before Settings, Layouts went are not read, so not checked, even
         // a broken one, and the retired defaultLayout is no problem.
@@ -38,7 +41,7 @@ import Testing
         try config.write(#"{"formatVersion": 1, "defaultLayout": "broken"}"#, to: "settings.json")
         result = run("config", "validate")
         #expect(result.exitCode == 0, "\(result.errorOutput)")
-        #expect(result.output == "ok\tsettings.json\nok\tsaved-filters.json\n")
+        #expect(result.output == "ok\tsettings.json\nok\tlists.json\n")
 
         try config.write(myStars, to: "stars.json")
         try config.write(#"{"formatVersion": 1, "stars": []"#, to: "shorthands.json")
@@ -49,7 +52,7 @@ import Testing
             invalid\tshorthands.json
             """))
         #expect(result.output.hasSuffix("""
-            ok\tsaved-filters.json
+            ok\tlists.json
 
             """))
         #expect(result.errorOutput == "1 problem found.\n")

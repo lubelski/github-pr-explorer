@@ -299,9 +299,9 @@ struct ListAndDetailsStatusReadout: View {
     }
 }
 
-/// Lines changed by kind of file: "App +128 −80 · Tests +71 −4". It is the row's footnote, so
+/// Lines changed by kind of file: "App +128/−80   Tests +71/−4". It is the row's footnote, so
 /// it is drawn quietly: small regular text, the kinds in the secondary color, the numbers in a
-/// muted green and red, and no border. The plus and minus signs tell added from removed without
+/// soft green and red joined by a faint slash, and no border. The plus and minus signs tell added from removed without
 /// the color. It takes the fullest form that fits the column (`ListAndDetailsPillSegment.Form`):
 /// numbers shortened to thousands, then labels shortened to their first letter. It is never
 /// clipped. Resting the pointer on it says how a file's kind is decided.
@@ -329,8 +329,11 @@ struct ListAndDetailsLineCounts: View {
             ForEach(segments) { segment in
                 HStack(spacing: 3) {
                     Text(segment.label(form)).foregroundStyle(.secondary)
-                    Text(segment.added(form)).foregroundStyle(Style.addedMuted)
-                    Text(segment.removed(form)).foregroundStyle(Style.removedMuted)
+                    HStack(spacing: 0) {
+                        Text(segment.added(form)).foregroundStyle(Style.addedMuted)
+                        Text("/").foregroundStyle(.tertiary)
+                        Text(segment.removed(form)).foregroundStyle(Style.removedMuted)
+                    }
                 }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(segment.text(.full))

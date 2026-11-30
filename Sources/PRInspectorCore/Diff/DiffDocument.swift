@@ -23,6 +23,14 @@ public struct DiffThreadMarker: Sendable, Hashable {
         let name = startedBy.map { shorthands.name(for: $0).text } ?? firstCommenter
         return "\(threadIDs.count) \(threadIDs.count == 1 ? "thread" : "threads") · \(name)"
     }
+
+    /// The marker's tooltip, with the full name: "1 review thread on this line, started by Ada
+    /// Park." The window shows only the marker, not the threads.
+    public var help: String {
+        threadIDs.count == 1
+            ? "1 review thread on this line, started by \(firstCommenter)."
+            : "\(threadIDs.count) review threads on this line, the first started by \(firstCommenter)."
+    }
 }
 
 /// One row of a diff in inline mode: a hunk header or a line.

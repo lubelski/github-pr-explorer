@@ -15,13 +15,19 @@ struct PullRequestWindowView: View {
     @State private var diffs: PullRequestWindowDiffs
     @State private var mode: DiffMode
     @State private var chosenKinds: [String: PullRequestFileKind]
+    /// Where the diff mode last chosen is kept for the next window (`DiffMode.remembered`). Nil
+    /// in renders, which remember nothing.
+    private let windowState: UserDefaults?
 
+    /// `mode` is what a render draws. Without one, the window opens in the mode last chosen in
+    /// any pull request window.
     init(model: AppModel, pullRequest: PullRequest, diffs: PullRequestWindowDiffs = PullRequestWindowDiffs(),
-         mode: DiffMode = .sideBySide, chosenKinds: [String: PullRequestFileKind] = [:]) {
+         mode: DiffMode? = nil, windowState: UserDefaults? = nil, chosenKinds: [String: PullRequestFileKind] = [:]) {
         self.model = model
         self.pullRequest = pullRequest
+        self.windowState = windowState
         _diffs = State(initialValue: diffs)
-        _mode = State(initialValue: mode)
+        _mode = State(initialValue: mode ?? windowState.map(DiffMode.remembered(in:)) ?? DiffMode.firstChoice)
         _chosenKinds = State(initialValue: chosenKinds)
     }
 
@@ -61,6 +67,7 @@ struct PullRequestWindowView: View {
             .help(ReadOnlyNote.help)
         }
         .task(id: pullRequest.files) { await diffs.load(pullRequest) }
+        .onChange(of: mode) { _, chosen in if let windowState { chosen.remember(in: windowState) } }
     }
 }
 
@@ -210,14 +217,13 @@ struct PullRequestWindowDiffSide: View {
                 switch mode {
                 case .inline:
                     ForEach(document.rows) { row in
-                        InlineDiffRow(row: row, language: language, shift: 0, openThreadID: nil, openThread: { _ in })
+                        InlineDiffRow(row: row, language: language, shift: 0)
                             .frame(width: width, height: rowHeight, alignment: .leading)
                             .cardSides()
                     }
                 case .sideBySide:
                     ForEach(document.sideBySideRows) { row in
-                        SideBySideDiffRow(row: row, half: (width - 1) / 2, language: language, shift: 0,
-                                          openThreadID: nil, openThread: { _ in })
+                        SideBySideDiffRow(row: row, half: (width - 1) / 2, language: language, shift: 0)
                             .frame(width: width, height: rowHeight, alignment: .leading)
                             .cardSides()
                     }

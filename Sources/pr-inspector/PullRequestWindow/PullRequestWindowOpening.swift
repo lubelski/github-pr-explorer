@@ -34,27 +34,34 @@ private struct PullRequestWindowOpening: ViewModifier {
     }
 }
 
-/// File, Open in New Window, for the pull request selected in the main window's list.
-struct PullRequestWindowCommands: Commands {
-    let model: AppModel
+extension FocusedValues {
+    /// The pull request selected in the main window's list, while the main window is the key
+    /// window. Nil while a pull request window is in front, or no pull request is selected.
+    @Entry var mainWindowSelectedPullRequest: PullRequest.ID?
+}
 
+/// File, Open in New Window (Command-O), for the pull request selected in the main window's
+/// list. A menu command acts on the window in front, so it is there only while the main window
+/// is: with a pull request window in front, which already shows its pull request, it is
+/// disabled.
+struct PullRequestWindowCommands: Commands {
     var body: some Commands {
         CommandGroup(after: .newItem) {
-            PullRequestWindowMenuItem(model: model)
+            PullRequestWindowMenuItem()
         }
     }
 }
 
 private struct PullRequestWindowMenuItem: View {
-    let model: AppModel
+    @FocusedValue(\.mainWindowSelectedPullRequest) private var selected
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         Button("Open in New Window") {
-            if let id = model.selection { openWindow(id: PullRequestWindows.id, value: id) }
+            if let selected { openWindow(id: PullRequestWindows.id, value: selected) }
         }
         .keyboardShortcut("o")
-        .disabled(model.selection == nil)
+        .disabled(selected == nil)
     }
 }
 
@@ -86,7 +93,7 @@ struct PullRequestWindowRoot: View {
 
     var body: some View {
         if let id, let pullRequest = model.index.pullRequest(id: id) {
-            PullRequestWindowView(model: model, pullRequest: pullRequest)
+            PullRequestWindowView(model: model, pullRequest: pullRequest, windowState: .standard)
         } else {
             ContentUnavailableView {
                 Label("Pull Request Not Found", systemImage: "macwindow")

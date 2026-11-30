@@ -19,16 +19,16 @@ let blockedInAPIFilter = #"{"sets": [{"conditions": [{"field": "status", "values
         let result = run("filters", "list")
         #expect(result.exitCode == 0, "\(result.errorOutput)")
         #expect(result.output == """
-            everything\tfixed\t218\tEverything\tEvery open pull request.
-            needs-my-review\ttab\t53\tNeeds my review\tWaiting on me.
-            mine\ttab\t12\tMine\tBy me.
+            everything\t218\tEverything\tEvery open pull request.
+            needs-my-review\t53\tNeeds my review\tWaiting on me.
+            mine\t12\tMine\tBy me.
 
             """)
         #expect(!config.store.exists, "looking never creates the folder")
     }
 
     @Test func addEvaluateMoveChangeRemove() throws {
-        var result = run("filters", "add", "blocked-in-api", "--name", "Blocked in api", "--filter", blockedInAPIFilter, "--hidden")
+        var result = run("filters", "add", "blocked-in-api", "--name", "Blocked in api", "--filter", blockedInAPIFilter)
         #expect(result.exitCode == 0, "\(result.errorOutput)")
         #expect(result.output == "Added the list Blocked in api: Merge conflicts or check failed and in acme/api.\n")
 
@@ -43,9 +43,13 @@ let blockedInAPIFilter = #"{"sets": [{"conditions": [{"field": "status", "values
         result = run("filters", "move", "blocked-in-api", "1")
         #expect(result.output == "The order is now: Everything, Blocked in api, Needs my review, Mine.\n")
 
-        result = run("filters", "change", "blocked-in-api", "--tab", "true", "--name", "API blocked")
+        result = run("filters", "change", "blocked-in-api", "--name", "API blocked")
         #expect(result.exitCode == 0, "\(result.errorOutput)")
-        #expect(result.output == "List Blocked in api: renamed it API blocked, showed it as a tab.\n")
+        #expect(result.output == "List Blocked in api: renamed it API blocked.\n")
+
+        // Whether a list showed as a tab went with the tabs, and so did the options that set it.
+        #expect(run("filters", "change", "blocked-in-api", "--tab", "true").exitCode == 2)
+        #expect(run("filters", "add", "other", "--name", "Other", "--filter", blockedInAPIFilter, "--hidden").exitCode == 2)
 
         // The grouping options went with the list's grouping.
         result = run("filters", "change", "blocked-in-api", "--group-by", "author")
@@ -53,7 +57,7 @@ let blockedInAPIFilter = #"{"sets": [{"conditions": [{"field": "status", "values
 
         result = run("filters", "show", "blocked-in-api", "--json")
         let shown = try JSONDecoder().decode(ControlCommand.SavedFilterReport.self, from: Data(result.output.utf8))
-        #expect(shown.name == "API blocked" && shown.showsAsTab && shown.position == 1)
+        #expect(shown.name == "API blocked" && shown.position == 1)
 
         result = run("filters", "remove", "blocked-in-api")
         #expect(result.exitCode == 0)
@@ -93,7 +97,7 @@ let blockedInAPIFilter = #"{"sets": [{"conditions": [{"field": "status", "values
         #expect(result.exitCode == 1)
         #expect(result.output.contains("invalid\tsaved-filters.json"))
         result = run("config", "show")
-        #expect(result.output.contains("Saved filters (saved-filters.json), in tab order\n  everything\tEverything\tfixed"))
+        #expect(result.output.contains("Saved filters (saved-filters.json), in the navigation list's order\n  everything\tEverything\tEvery open"))
     }
 }
 
@@ -156,7 +160,7 @@ let blockedInAPIFilter = #"{"sets": [{"conditions": [{"field": "status", "values
         let added = try JSONDecoder().decode(ControlCommand.SavedFilterReport.self, from: Data(answer.text.utf8))
         #expect(added.position == 1 && added.counts?.matching == report.counts.matching)
 
-        answer = try call(server, "saved_filter_change", ["id": "mine", "showsAsTab": false])
+        answer = try call(server, "saved_filter_change", ["id": "mine", "name": "My pull requests"])
         #expect(!answer.isError, "\(answer.text)")
         answer = try call(server, "saved_filter_move", ["id": "mine", "position": 1])
         #expect(try JSONDecoder().decode([String].self, from: Data(answer.text.utf8)) == ["everything", "mine", "blocked-in-api", "needs-my-review"])

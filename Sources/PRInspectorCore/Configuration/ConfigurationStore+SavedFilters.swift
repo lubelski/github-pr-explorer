@@ -149,7 +149,6 @@ extension ConfigurationStore {
         if old.name != new.name { parts.append("renamed it \(new.name)") }
         if old.id != new.id { parts.append("gave it the id \(new.id)") }
         if old.filter != new.filter { parts.append("changed its conditions") }
-        if old.showsAsTab != new.showsAsTab { parts.append(new.showsAsTab ? "showed it as a tab" : "took it off the tab bar") }
         let what = parts.isEmpty ? "changed nothing" : parts.joined(separator: ", ")
         return "List \(old.name): \(what)"
     }

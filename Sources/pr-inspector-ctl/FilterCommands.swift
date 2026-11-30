@@ -2,8 +2,8 @@ import Foundation
 import PRInspectorCore
 
 /// `filters`: list, read, evaluate, add, change, move and remove saved filters, the same
-/// `saved-filters.json` the app's Settings writes. MCP's saved filter tools call the same
-/// functions, so the two always agree.
+/// `saved-filters.json` the main window's navigation list writes. MCP's saved filter
+/// tools call the same functions, so the two always agree.
 extension ControlCommand {
     static let filtersHelp = """
         \(name) filters <command> [--config <folder>] [--source mock|github]
@@ -13,20 +13,19 @@ extension ControlCommand {
         folder, in their order. A filter applies to the open pull requests in the index.
 
         Commands:
-          filters list [--json]               One line per filter: id, tab or hidden, how many
-                                              open pull requests match, name, and the filter in
-                                              plain words.
+          filters list [--json]               One line per filter: id, how many open pull
+                                              requests match, name, and the filter in plain
+                                              words.
           filters show <id> [--json]          One filter: its name, conditions and count.
           filters evaluate <id> [--json] [--limit N]
           filters evaluate --filter <json> [--json] [--limit N]
                                               The count, the count by status, and the matching
                                               pull requests. With --filter, try a filter before
                                               saving it.
-          filters add <id> --name <name> --filter <json> [--hidden] [--position N]
+          filters add <id> --name <name> --filter <json> [--position N]
                                               Add a saved filter, last or at a position. 1 is
                                               first after Everything.
           filters change <id> [--name <name>] [--new-id <id>] [--filter <json>]
-                      [--tab true|false]
                                               Change a saved filter. Everything is built in
                                               and cannot change.
           filters move <id> <position>        Move a saved filter. 1 is first after Everything.
@@ -41,7 +40,7 @@ extension ControlCommand {
           \(name) filters list
           \(name) filters evaluate --filter '{"sets": [{"conditions": [{"field": "status", "values": ["mergeConflicts", "checkFailed"]}, {"field": "repository", "values": ["acme/api"]}]}]}'
           \(name) filters add blocked-in-api --name "Blocked in api" --filter '{"sets": [{"conditions": [{"field": "status", "values": ["mergeConflicts", "checkFailed"]}, {"field": "repository", "values": ["acme/api"]}]}]}'
-          \(name) filters change blocked-in-api --tab false
+          \(name) filters change blocked-in-api --name "API blocked"
           \(name) filters move blocked-in-api 1
         """
 
@@ -62,7 +61,6 @@ extension ControlCommand {
         var position: Int
         /// True for Everything, which cannot be changed.
         var builtIn: Bool
-        var showsAsTab: Bool
         var summary: String
         var filter: PullRequestFilter
         /// Missing when the index could not be read.
@@ -102,8 +100,7 @@ extension ControlCommand {
                 counts = Self.counts(saved.evaluate(choice.index.allPullRequests, context: context))
             }
             return SavedFilterReport(id: saved.id, name: saved.name, position: position, builtIn: saved.isEverything,
-                                     showsAsTab: saved.showsAsTab, summary: saved.summary,
-                                     filter: saved.filter, counts: counts)
+                                     summary: saved.summary, filter: saved.filter, counts: counts)
         }
     }
 
@@ -140,7 +137,7 @@ extension ControlCommand {
         let rest = Array(arguments.dropFirst())
         if rest.contains("--help") || rest.contains("-h") { return .success(filtersHelp + "\n") }
         let options: FilterOptions
-        switch FilterOptions.parse(rest, flags: ["--json", "--hidden"]) {
+        switch FilterOptions.parse(rest, flags: ["--json"]) {
         case .success(let parsed): options = parsed
         case .failure(let error): return .failure(error.message + "\n", exitCode: 2)
         }
@@ -154,9 +151,8 @@ extension ControlCommand {
             let reports = savedFilterReports(currentSnapshot(store), choice: choice)
             if options.flags.contains("--json") { return encodeJSON(reports) }
             let lines = reports.map { report in
-                let place = report.builtIn ? "fixed" : report.showsAsTab ? "tab" : "hidden"
                 let count = report.counts.map { String($0.matching) } ?? "-"
-                return "\(report.id)\t\(place)\t\(count)\t\(report.name)\t\(report.summary)\n"
+                return "\(report.id)\t\(count)\t\(report.name)\t\(report.summary)\n"
             }
             return .success(lines.joined() + problemLines(store.exists ? store.problems.filter { $0.file == SavedFilterFile.fileName } : []))
 
@@ -206,7 +202,7 @@ extension ControlCommand {
             return .success(text)
 
         case "add":
-            guard options.positional.count == 1, options.unknown(allowed: ["--name", "--filter", "--hidden", "--position"]) == nil else {
+            guard options.positional.count == 1, options.unknown(allowed: ["--name", "--filter", "--position"]) == nil else {
                 return .failure("filters add needs an id, --name and --filter. \(usage)", exitCode: 2)
             }
             guard let name = options.values["--name"] else { return .failure("filters add needs --name <name>.\n", exitCode: 2) }
@@ -221,8 +217,7 @@ extension ControlCommand {
                 guard let number = Int(text) else { return .failure("--position needs a number, 1 for first after Everything.\n", exitCode: 2) }
                 position = number
             }
-            let saved = SavedFilter(id: options.positional[0], name: name, filter: filter,
-                                    showsAsTab: !options.flags.contains("--hidden"))
+            let saved = SavedFilter(id: options.positional[0], name: name, filter: filter)
             do throws(ConfigurationError) {
                 try store.addSavedFilter(saved, at: position, author: .commandLine)
                 return .success("Added the list \(saved.name): \(saved.summary)\n" + historyWarning(store))
@@ -232,7 +227,7 @@ extension ControlCommand {
 
         case "change":
             guard options.positional.count == 1,
-                  options.unknown(allowed: ["--name", "--new-id", "--filter", "--tab"]) == nil else {
+                  options.unknown(allowed: ["--name", "--new-id", "--filter"]) == nil else {
                 return .failure("filters change needs one id and what to change. \(usage)", exitCode: 2)
             }
             var filter: PullRequestFilter?
@@ -242,18 +237,12 @@ extension ControlCommand {
                 case .failure(let error): return .failure(error.message + "\n")
                 }
             }
-            var tab: Bool?
-            if let text = options.values["--tab"] {
-                guard let flag = ["true": true, "false": false][text.lowercased()] else { return .failure("--tab is true or false.\n", exitCode: 2) }
-                tab = flag
-            }
             let name = options.values["--name"], newID = options.values["--new-id"]
             do throws(ConfigurationError) {
                 let changed = try store.changeSavedFilter(id: options.positional[0], author: .commandLine) { saved in
                     if let name { saved.name = name }
                     if let newID { saved.id = newID }
                     if let filter { saved.filter = filter }
-                    if let tab { saved.showsAsTab = tab }
                 }
                 let summary = (try? store.versions(limit: 1).first?.summary) ?? nil
                 return .success((summary ?? "Changed the saved filter \(changed.name)") + ".\n" + historyWarning(store))
@@ -296,7 +285,7 @@ extension ControlCommand {
     static func filterText(_ report: SavedFilterReport) -> String {
         var text = "\(report.id)  \(report.name)\n"
         text += report.builtIn ? "Built in, always first. It cannot be changed.\n"
-            : "Position \(report.position) after Everything, \(report.showsAsTab ? "shown as a tab" : "not on the tab bar").\n"
+            : "Position \(report.position) after Everything.\n"
         if let counts = report.counts { text += counts.text + "\n" }
         text += "\n\(report.summary)\n"
         for (number, set) in report.filter.sets.enumerated() {

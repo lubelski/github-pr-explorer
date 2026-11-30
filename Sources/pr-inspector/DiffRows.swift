@@ -50,13 +50,6 @@ struct ScrolledCode: View {
     }
 }
 
-/// A thin bar at the start of the line whose thread is open in the pane beside it.
-struct OpenThreadBar: View {
-    var body: some View {
-        Rectangle().fill(Color.accentColor).frame(width: 3)
-    }
-}
-
 /// The colors a diff line is drawn in. A removed or added line is always marked with its symbol
 /// too, so the color is never the only sign.
 enum DiffColors {
@@ -113,27 +106,23 @@ enum DiffColors {
     }
 }
 
-/// The small "1 thread · Ada Park" marker at the end of a line. It opens the line's first thread.
-struct ThreadMarkerButton: View {
+/// The small "1 thread · Ada Park" marker at the end of a line: how many review threads are on
+/// it, and who started the first. It is a marker only. The window does not show the threads.
+struct DiffThreadMarkerLabel: View {
     let marker: DiffThreadMarker
-    let isOpen: Bool
-    let open: (String) -> Void
     @Environment(\.shorthands) private var shorthands
 
     var body: some View {
-        Button { if let first = marker.threadIDs.first { open(first) } } label: {
-            Text(marker.label(using: shorthands))
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(isOpen ? Color.white : Color.accentColor)
-                .padding(.horizontal, 7)
-                .padding(.vertical, 1.5)
-                .background(Capsule().fill(isOpen ? Color.accentColor : Color.accentColor.opacity(0.13)))
-                // Opaque underneath, so a long line running under the marker does not show through.
-                .background(Capsule().fill(Style.surface))
-        }
-        .buttonStyle(.plain)
-        .help("Open the thread on this line")
-        .padding(.trailing, 10)
+        Text(marker.label(using: shorthands))
+            .font(.system(size: 11, weight: .medium))
+            .foregroundStyle(Color.accentColor)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 1.5)
+            .background(Capsule().fill(Color.accentColor.opacity(0.13)))
+            // Opaque underneath, so a long line running under the marker does not show through.
+            .background(Capsule().fill(Style.surface))
+            .help(marker.help)
+            .padding(.trailing, 10)
     }
 }
 
@@ -141,8 +130,6 @@ struct InlineDiffRow: View {
     let row: DiffRow
     let language: SyntaxTint.Language
     let shift: CGFloat
-    let openThreadID: String?
-    let openThread: (String) -> Void
 
     var body: some View {
         if row.kind == .hunkHeader {
@@ -153,7 +140,6 @@ struct InlineDiffRow: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
                 .background(DiffColors.background(.hunkHeader))
         } else {
-            let isOpen = row.threads.map { marker in openThreadID.map(marker.threadIDs.contains) ?? false } ?? false
             HStack(spacing: 0) {
                 number(row.oldLineNumber)
                 number(row.newLineNumber)
@@ -166,10 +152,9 @@ struct InlineDiffRow: View {
             }
             .frame(maxHeight: .infinity)
             .background(DiffColors.background(row.kind))
-            .overlay(alignment: .leading) { if isOpen { OpenThreadBar() } }
             .overlay(alignment: .trailing) {
                 if let marker = row.threads {
-                    ThreadMarkerButton(marker: marker, isOpen: isOpen, open: openThread)
+                    DiffThreadMarkerLabel(marker: marker)
                 }
             }
             .accessibilityElement(children: .combine)
@@ -190,8 +175,6 @@ struct SideBySideDiffRow: View {
     let half: CGFloat
     let language: SyntaxTint.Language
     let shift: CGFloat
-    let openThreadID: String?
-    let openThread: (String) -> Void
 
     var body: some View {
         if let hunk = row.hunk {
@@ -222,7 +205,6 @@ struct SideBySideDiffRow: View {
         if let line {
             // A context line's thread shows once, on the new side.
             let marker = isOld && line.kind == .context ? nil : line.threads
-            let isOpen = marker.map { marker in openThreadID.map(marker.threadIDs.contains) ?? false } ?? false
             HStack(spacing: 0) {
                 Text(number.map(String.init) ?? "")
                     .foregroundStyle(.tertiary)
@@ -236,10 +218,9 @@ struct SideBySideDiffRow: View {
             .frame(width: half)
             .frame(maxHeight: .infinity)
             .background(DiffColors.background(line.kind))
-            .overlay(alignment: .leading) { if isOpen { OpenThreadBar() } }
             .overlay(alignment: .trailing) {
                 if let marker {
-                    ThreadMarkerButton(marker: marker, isOpen: isOpen, open: openThread)
+                    DiffThreadMarkerLabel(marker: marker)
                 }
             }
         } else {

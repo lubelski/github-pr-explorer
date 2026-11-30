@@ -84,10 +84,9 @@ import Testing
 
         try store.changeSavedFilter(id: "mine", author: .settingsWindow) {
             $0.name = "My pull requests"
-            $0.showsAsTab = false
         }
         let mine = try #require(store.snapshot.filter(id: "mine"))
-        #expect(mine.name == "My pull requests" && !mine.showsAsTab)
+        #expect(mine.name == "My pull requests")
 
         try store.removeSavedFilter(id: "needs-my-review", author: .mcp)
         #expect(store.snapshot.savedFilters.map(\.id) == ["blocked-in-api", "mine"])
@@ -95,7 +94,7 @@ import Testing
         let versions = try config.versions()
         #expect(versions.map(\.summary).prefix(4) == [
             "Removed the list Needs my review",
-            "List Mine: renamed it My pull requests, took it off the tab bar",
+            "List Mine: renamed it My pull requests",
             "Moved the list Blocked in api to position 1",
             "Added the list Blocked in api",
         ])
@@ -183,6 +182,20 @@ import Testing
         let text = #"{"formatVersion": 1, "savedFilters": [{"id": "a", "name": "A", "filter": {"sets": []}}]}"#
         let file = try SavedFilterFile.decode(Data(text.utf8))
         #expect(file.savedFilters[0].showsAsTab)
+    }
+
+    /// `showsAsTab` is kept from when the window had tabs. Nothing reads or sets it now, and a
+    /// change to a list leaves what the file holds as it was.
+    @Test func aChangeLeavesShowsAsTabAsTheFileHadIt() throws {
+        try config.store.prepare(author: .app)
+        try config.write(#"{"formatVersion": 1, "savedFilters": [{"id": "a", "name": "A", "filter": {"sets": []}, "showsAsTab": false}]}"#,
+                         to: "saved-filters.json")
+        let store = config.store
+        #expect(store.reload().problems.isEmpty)
+        try store.changeSavedFilter(id: "a", author: .mainWindow) { $0.name = "B" }
+        #expect(try config.versions().first?.summary == "List A: renamed it B")
+        let written = try config.read("saved-filters.json")
+        #expect(written.contains(#""showsAsTab" : false"#))
     }
 
     /// A file from when the list had a grouping and an order of its own still loads, with no

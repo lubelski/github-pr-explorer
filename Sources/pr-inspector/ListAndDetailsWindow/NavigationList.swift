@@ -1,8 +1,8 @@
 import PRInspectorCore
 import SwiftUI
 
-// The main window's navigation list, on the system's list, and the pieces the window and
-// Settings share. See `ListAndDetailsWindowView`.
+// The main window's navigation list, on the system's list, and the quiet line its columns show
+// when they have nothing to show. See `ListAndDetailsWindowView`.
 
 /// The navigation list: Pull Requests, then, after a divider, every list in
 /// `saved-filters.json`'s order, each with its count of open pull requests.
@@ -75,50 +75,6 @@ struct NavigationListCounts {
         if saved.filter.matchesEverything { return open.count }
         let context = model.filterContext
         return open.count { saved.filter.matches($0, context: context) }
-    }
-}
-
-// MARK: - Shared with Settings
-
-/// One row of Settings' list of sections: an icon, a name, and things at the trailing edge.
-/// The selected row is filled.
-struct SettingsSectionRow<Trailing: View>: View {
-    var icon: String?
-    let title: Text
-    var isSelected = false
-    let action: () -> Void
-    @ViewBuilder var trailing: (_ isHovering: Bool) -> Trailing
-
-    @State private var isHovering = false
-
-    var body: some View {
-        HStack(spacing: 7) {
-            if let icon {
-                Image(systemName: icon)
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 16)
-                    .accessibilityHidden(true)
-            }
-            title
-                .font(.system(size: 13))
-                .lineLimit(1)
-                .truncationMode(.middle)
-            Spacer(minLength: 4)
-            trailing(isHovering)
-        }
-        .padding(.horizontal, 8)
-        .frame(height: 28)
-        .background {
-            if isSelected { RoundedRectangle(cornerRadius: 6).fill(Color.accentColor.opacity(0.18)) }
-        }
-        .contentShape(Rectangle())
-        .onTapGesture(perform: action)
-        .onHover { isHovering = $0 }
-        .padding(.horizontal, 6)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
-        .accessibilityAction { action() }
     }
 }
 

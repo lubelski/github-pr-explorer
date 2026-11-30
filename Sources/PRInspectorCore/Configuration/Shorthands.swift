@@ -210,7 +210,7 @@ public struct Shorthands: Sendable, Hashable {
         return DisplayName(text: "\(repositoryName.text) #\(number)", fullName: full, isShortened: repositoryName.isShortened)
     }
 
-    /// The pull request's own reference, as the list and the page header draw it.
+    /// The pull request's own reference, such as "Web #4826".
     public func reference(of pr: PullRequest) -> DisplayName { reference(pr.repository, number: pr.number) }
 
     /// A person's shorthand, or their display name as before. Shortened, the full name is the

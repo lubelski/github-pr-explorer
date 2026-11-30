@@ -4,8 +4,8 @@ import SwiftUI
 /// Render states for the main window, drawn offscreen from the mock
 /// world: a pull request selected, nothing selected, a laptop's width, the hard cases (a very
 /// long title, every kind of file, an empty description, a very long description with images,
-/// a selection far down a long list), a saved list selected in the navigation list, the first
-/// layout, and Settings over the window.
+/// a selection far down a long list), a saved list selected in the navigation list, the window
+/// at its least size as it is first drawn, and Settings over the window.
 ///
 /// The hard cases the mock world lacks are put together here, for renders only, in an index of
 /// their own, so the mock world, which the other renders and the tests share, does not change.

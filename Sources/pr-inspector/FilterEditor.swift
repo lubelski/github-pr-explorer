@@ -3,8 +3,8 @@ import PRInspectorCore
 import SwiftUI
 
 // The parts the two filter popovers share, after Figma rows 11 and 13: the Filter popover for
-// a search made on the spot (`FilterPopover`) and the popover that edits a saved filter on its
-// tab (`SavedFilterPopover`). Each part is built once, here.
+// a filter made on the spot (`FilterPopover`) and the popover that edits a list's saved filter
+// from its row in the navigation list (`SavedFilterPopover`). Each part is built once, here.
 //
 // A filter is the filter language's: sets joined by OR, each a card of lines joined by AND,
 // each line a field, "is" or "is not", and values that are alternatives. The popovers edit a

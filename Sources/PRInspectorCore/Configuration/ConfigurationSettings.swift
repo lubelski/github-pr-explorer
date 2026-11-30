@@ -178,7 +178,7 @@ public enum Appearance: String, Codable, Sendable, Hashable, CaseIterable {
 public enum Experiment: CaseIterable, Sendable, Hashable, Identifiable {
     public var id: String { key }
 
-    /// The name in `settings.json`, such as `slidingDiffPane`.
+    /// The name in `settings.json`, under `experiments`.
     public var key: String {
         switch self {}
     }

@@ -1,9 +1,7 @@
 import Foundation
 
 /// Why a configuration file could not be used. `description` names the file and what is wrong.
-///
-/// It is named for the layout files it was first written for. Every configuration file is
-/// read through it.
+/// Every configuration file is read through it, and so is a filter given to `ctl` or MCP.
 public struct ConfigurationFileError: Error, Sendable, Hashable, CustomStringConvertible {
     public var fileName: String
     /// Where in the file, such as `savedFilters[0].filter.sets[1]`. Empty for the whole file.

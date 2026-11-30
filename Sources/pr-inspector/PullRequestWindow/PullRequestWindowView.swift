@@ -6,9 +6,9 @@ import SwiftUI
 /// whole description on the right, each scrolling by itself (Figma row D.7). Nothing appears or
 /// hides on scroll.
 ///
-/// It draws with the app's own views, called and not changed: the diff's rows
-/// (`InlineDiffRow`, `SideBySideDiffRow`), the description (`PullRequestDescription`), the status
-/// badge, tags and counts, and the shared `Style`.
+/// It draws with views the rest of the app shares: the diff's rows (`InlineDiffRow`,
+/// `SideBySideDiffRow`), the description (`PullRequestDescription`), the status badge, tags and
+/// counts, and `Style`.
 struct PullRequestWindowView: View {
     let model: AppModel
     let pullRequest: PullRequest

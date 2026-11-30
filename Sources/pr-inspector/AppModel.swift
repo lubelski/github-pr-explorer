@@ -69,7 +69,7 @@ final class AppModel {
         self.index = index
         self.now = now
         self.build = build
-        // Renders set a pull request here to start from. The window's chain replaces it.
+        // Renders set a pull request here to start from. The main window's selection replaces it.
         self.selection = selection.flatMap { index.pullRequest($0)?.id }
     }
 

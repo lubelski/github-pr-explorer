@@ -32,7 +32,7 @@ extension AppModel {
     }
 
     /// What a filter keeps of the open pull requests, with a count by status, for the
-    /// popovers' footers. The search is left out: the count is the filter's own.
+    /// popovers' footers.
     func evaluate(_ filter: PullRequestFilter) -> FilterEvaluation {
         filter.evaluate(openPullRequests, context: filterContext)
     }
@@ -132,8 +132,8 @@ extension AppModel {
         return true
     }
 
-    /// Save in a saved filter's popover. `showsAsTab` in the file is left as it is: the window
-    /// has no tabs, and nothing in it reads that key now.
+    /// Save in a saved filter's popover. `showsAsTab` in the file is left as it is: nothing
+    /// reads it now.
     @discardableResult
     func saveEdits(to id: String, name: String, filter: PullRequestFilter) -> Bool {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)

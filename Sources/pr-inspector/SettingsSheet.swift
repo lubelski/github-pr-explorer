@@ -4,9 +4,8 @@ import Observation
 import SwiftUI
 
 // Settings opens as a sheet over the main window, from Settings… under the title bar's cog,
-// and Settings… in the app menu with Command-comma. The owner: "Settings should become a modal again and get to it
-// through top right menu." Before this it was a row of the navigation list, with its sections
-// in the window's middle column.
+// and Settings… in the app menu with Command-comma. The owner: "Settings should become a modal
+// again and get to it through top right menu."
 //
 // The sheet lists the sections at its side and shows the chosen one beside them, as the Mac
 // apps' Settings windows do, and keeps one size whichever section shows. Done and Escape close it.
@@ -56,8 +55,9 @@ final class SettingsPresenter {
 }
 
 /// Settings as a sheet: the sections listed at its side, the chosen section beside them, and
-/// Done at the foot. The list is drawn with the navigation list's rows rather than a sidebar
-/// `List`, which an offscreen render draws with its selection as a solid block. The sheet keeps one size whichever section shows, so it never jumps.
+/// Done at the foot. The sections are drawn with `SettingsSectionRow` rather than a sidebar
+/// `List`, which an offscreen render draws with its selection as a solid block. The sheet keeps
+/// one size whichever section shows, so it never jumps.
 struct SettingsSheet: View {
     @Bindable var presenter: SettingsPresenter
     let settings: SettingsSheetContext
@@ -94,14 +94,14 @@ struct SettingsSheet: View {
         .frame(width: size.width, height: size.height)
     }
 
-    /// The sections, drawn as the navigation list's rows are. A click chooses one, and up and
+    /// The sections, one `SettingsSectionRow` each. A click chooses one, and up and
     /// down move through them, the section swapping as they go.
     private var sectionList: some View {
         ScrollView(.vertical) {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(SettingsSection.allCases) { section in
-                    SettingsSectionRow(icon: section.symbolName, title: Text(section.title), isSelected: presenter.section == section,
-                             action: { presenter.section = section }) { _ in EmptyView() }
+                    SettingsSectionRow(icon: section.symbolName, title: Text(section.title),
+                                       isSelected: presenter.section == section) { presenter.section = section }
                 }
             }
             .padding(.vertical, 8)
@@ -157,5 +157,39 @@ struct SettingsMenuItem: View {
             presenter.open()
         }
         .keyboardShortcut(",", modifiers: .command)
+    }
+}
+
+/// One row of Settings' list of sections: an icon and a name. The selected row is filled.
+struct SettingsSectionRow: View {
+    let icon: String
+    let title: Text
+    var isSelected = false
+    let action: () -> Void
+
+    var body: some View {
+        HStack(spacing: 7) {
+            Image(systemName: icon)
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+                .frame(width: 16)
+                .accessibilityHidden(true)
+            title
+                .font(.system(size: 13))
+                .lineLimit(1)
+                .truncationMode(.middle)
+            Spacer(minLength: 4)
+        }
+        .padding(.horizontal, 8)
+        .frame(height: 28)
+        .background {
+            if isSelected { RoundedRectangle(cornerRadius: 6).fill(Color.accentColor.opacity(0.18)) }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture(perform: action)
+        .padding(.horizontal, 6)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction { action() }
     }
 }

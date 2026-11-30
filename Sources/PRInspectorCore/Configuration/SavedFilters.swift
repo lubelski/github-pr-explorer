@@ -1,7 +1,7 @@
 import Foundation
 
-/// A filter the person keeps, with a name, shown as a tab above the list or kept in the »
-/// menu. Its conditions are the filter language's (`PullRequestFilter`).
+/// A filter the person keeps, with a name: a list in the main window's navigation list. Its
+/// conditions are the filter language's (`PullRequestFilter`).
 ///
 /// Saved filters apply to open pull requests, as the list's views always have: a filter's
 /// count is out of the open pull requests in the index.
@@ -11,8 +11,9 @@ public struct SavedFilter: Codable, Sendable, Hashable, Identifiable {
     public var id: String
     public var name: String
     public var filter: PullRequestFilter
-    /// True when the filter is a tab above the list. False keeps it in the » menu and Settings.
-    /// Kept from when the window had tabs; nothing reads it now.
+    /// Kept from when the window had a row of tabs, where true showed the filter as a tab.
+    /// Nothing reads or sets it now. It is read and written back as the file has it, so the
+    /// file's meaning stays as its schema describes.
     public var showsAsTab: Bool
 
     public init(id: String, name: String, filter: PullRequestFilter, showsAsTab: Bool = true) {
@@ -29,7 +30,7 @@ public struct SavedFilter: Codable, Sendable, Hashable, Identifiable {
     /// they are read and ignored, so the next write leaves them out.
     public static let retiredKeys: Set<String> = ["groupBy", "starredOnTop", "groupOrder"]
 
-    /// `showsAsTab` may be left out: shown as a tab.
+    /// `showsAsTab` may be left out, and is then true, as the schema's default says.
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(String.self, forKey: .id)

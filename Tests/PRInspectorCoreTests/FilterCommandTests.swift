@@ -51,9 +51,11 @@ let blockedInAPIFilter = #"{"sets": [{"conditions": [{"field": "status", "values
         #expect(run("filters", "change", "blocked-in-api", "--tab", "true").exitCode == 2)
         #expect(run("filters", "add", "other", "--name", "Other", "--filter", blockedInAPIFilter, "--hidden").exitCode == 2)
 
-        // The grouping options went with the list's grouping.
+        // The grouping options went with the list's old grouping, and came back with the new
+        // one, which `ListArrangementCommandTests` covers.
         result = run("filters", "change", "blocked-in-api", "--group-by", "author")
-        #expect(result.exitCode == 2)
+        #expect(result.exitCode == 0, "\(result.errorOutput)")
+        #expect(result.output == "List API blocked: grouped it by Author, in name order, starting open.\n")
 
         result = run("filters", "show", "blocked-in-api", "--json")
         let shown = try JSONDecoder().decode(ControlCommand.SavedFilterReport.self, from: Data(result.output.utf8))

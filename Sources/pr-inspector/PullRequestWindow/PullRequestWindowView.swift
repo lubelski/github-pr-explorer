@@ -2,19 +2,22 @@ import PRInspectorCore
 import Observation
 import SwiftUI
 
-/// The pull request window: one pull request as a set of lenses (Figma rows F.8, F.14 and F.16).
-/// A header says who and where in the list row's words. Under it a bar of lenses, Description,
-/// Changes, Checks, Conversation and Commits, and the chosen one gets the room. There is no main
-/// one. Two panels, Files and Description, are each hidden, docked beside the lens, or floating
-/// over it: a docked panel has buttons to detach and to close it, a floating one to pin it and
-/// to close it, and the title bar has a button to bring each back.
+/// The pull request window: one pull request as a set of lenses (Figma rows F.8, F.14, F.16 and
+/// G.4). The title bar names the pull request, centered. The header says where and who in the
+/// list row's words, with what acts on the whole pull request at its right end: Approve with a
+/// menu that holds View on GitHub and Comment, then the sidebar toggle. Under it a bar of
+/// lenses, Description, Changes, Checks, Conversation and Commits, and the chosen one gets the
+/// room. There is no main one. Two panels, Files and Description, are each hidden, docked beside
+/// the lens, or floating over it: a docked panel has buttons to detach and to close it, a
+/// floating one to pin it and to close it. The sidebar toggle brings Description back, and the
+/// Files toggle at the lens bar's left end brings Files back.
 ///
 /// The arrangement, the lens and where the panels are, is window state
 /// (`PullRequestWindowArrangement`), kept as the diff mode is: each window keeps its own, and a
 /// new window opens as the last one was left.
 ///
-/// Open on GitHub is in the title bar (Figma row F.16), and File, Open on GitHub (Command-Return)
-/// opens the same. What the window names on GitHub opens with a plain click, as F.12 proposes.
+/// View on GitHub is in Approve's menu, and File, Open on GitHub (Command-Return) opens the same.
+/// What the window names on GitHub opens with a plain click, as F.12 proposes.
 struct PullRequestWindowView: View {
     let model: AppModel
     let pullRequest: PullRequest
@@ -65,15 +68,22 @@ struct PullRequestWindowView: View {
         let folders = PullRequestFileFolder.group(pullRequest.files, kinds: model.fileKinds)
         GeometryReader { proxy in
             VStack(spacing: 0) {
-                PullRequestWindowHeader(row: row)
+                PullRequestWindowHeader(row: row) { headerActions }
                 Divider()
-                PullRequestWindowLensBar(pullRequest: pullRequest, lens: arrangement.lens,
-                                         choose: { arrangement = arrangement.choosing($0) }) {
-                    if arrangement.lens == .changes {
-                        PullRequestWindowChangesControls(pullRequest: pullRequest, kinds: model.fileKinds, mode: $mode,
-                                                         settings: model.diffSettings) { model.changeDiffSettings($0) }
+                HStack(spacing: 0) {
+                    // Until the Changes toolbar has its own, the Files panel comes back from here.
+                    PullRequestWindowRegionToggle(panel: .files, symbol: "sidebar.left", arrangement: $arrangement)
+                        .controlSize(.small)
+                        .padding(.leading, 10)
+                    PullRequestWindowLensBar(pullRequest: pullRequest, lens: arrangement.lens,
+                                             choose: { arrangement = arrangement.choosing($0) }) {
+                        if arrangement.lens == .changes {
+                            PullRequestWindowChangesControls(pullRequest: pullRequest, kinds: model.fileKinds, mode: $mode,
+                                                             settings: model.diffSettings) { model.changeDiffSettings($0) }
+                        }
                     }
                 }
+                .background(Style.surface)
                 Divider()
                 HStack(spacing: 0) {
                     if arrangement.draws(.files), arrangement.place(of: .files) == .docked {
@@ -117,9 +127,9 @@ struct PullRequestWindowView: View {
         .frame(minWidth: Self.minimumSize.width, minHeight: Self.minimumSize.height)
         .background(Style.surface)
         .environment(\.shorthands, model.shorthands)
-        .pullRequestWindowTitleBar(title: PullRequestWindowTitle.text(for: pullRequest)) {
-            titleBarButtons
-        }
+        .pullRequestWindowTitleBar(windowTitle: PullRequestWindowTitle.text(for: pullRequest),
+                                   reference: [row.repository?.text, row.number].compactMap { $0 }.joined(separator: " "),
+                                   title: pullRequest.title)
         // What File, Open on GitHub opens while this window is in front.
         .focusedSceneValue(\.pullRequestWindowAddress, GitHubAddress.pullRequest(pullRequest.reference))
         .task(id: pullRequest.files) { await diffs.load(pullRequest) }
@@ -181,31 +191,15 @@ struct PullRequestWindowView: View {
         }
     }
 
-    // MARK: The title bar
+    // MARK: The header's actions
 
-    /// A button for each panel that brings it back, or hides it, then Open on GitHub, then the
-    /// actions, which do nothing yet (Figma row F.16).
-    private var titleBarButtons: some View {
-        let arranged = $arrangement
-        return HStack(spacing: 8) {
-            HStack(spacing: 4) {
-                ForEach(PullRequestWindowPanel.allCases) { panel in
-                    PullRequestWindowPanelToggle(panel: panel, arrangement: arranged)
-                }
-            }
-            PullRequestWindowOpenOnGitHubButton(address: GitHubAddress.pullRequest(pullRequest.reference))
-            // Disabled, as the main window's action buttons are: the app reads pull requests
-            // and does not write to GitHub yet, so the tooltip says so. The title bar has no
-            // room for the main window's "Read-only for now" line. What the window does after
-            // Approve is not decided.
-            HStack(spacing: 8) {
-                Button("Comment") {}
-                Button("Approve") {}.buttonStyle(.borderedProminent)
-            }
-            .disabled(true)
-            .help(ReadOnlyNote.help)
+    /// Approve with its menu, then the sidebar toggle, which shows and hides the Description
+    /// panel until the sidebar holds more (Figma row G.4).
+    private var headerActions: some View {
+        Group {
+            PullRequestWindowApproveButton(address: GitHubAddress.pullRequest(pullRequest.reference))
+            PullRequestWindowRegionToggle(panel: .description, symbol: "sidebar.right", arrangement: $arrangement)
         }
-        .controlSize(.small)
     }
 }
 

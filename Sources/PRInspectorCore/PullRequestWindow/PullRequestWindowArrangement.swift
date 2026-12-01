@@ -81,7 +81,7 @@ public enum PullRequestWindowPanelPlace: String, Codable, Sendable, Hashable, Ca
 }
 
 /// Whether a panel shows, and whether it floats. A hidden panel keeps where it was, so the
-/// title bar's button brings it back docked or floating, as it was left.
+/// panel's toggle brings it back docked or floating, as it was left.
 public struct PullRequestWindowPanelState: Codable, Sendable, Hashable {
     public var isShown: Bool
     public var floats: Bool
@@ -146,7 +146,7 @@ public struct PullRequestWindowArrangement: Codable, Sendable, Hashable {
         self[panel].isShown && !(panel == .description && lens == .description)
     }
 
-    /// Whether the title bar's button for the panel does anything now: not Description's while the
+    /// Whether the panel's toggle does anything now: not Description's while the
     /// Description lens is chosen.
     public func canToggle(_ panel: PullRequestWindowPanel) -> Bool {
         !(panel == .description && lens == .description)
@@ -160,7 +160,7 @@ public struct PullRequestWindowArrangement: Codable, Sendable, Hashable {
     /// The close button: hides the panel, keeping where it was for when it comes back.
     public func hiding(_ panel: PullRequestWindowPanel) -> Self { changing(panel) { $0.isShown = false } }
 
-    /// The title bar's button: hidden to where it was, shown to hidden.
+    /// The panel's toggle: hidden to where it was, shown to hidden.
     public func toggling(_ panel: PullRequestWindowPanel) -> Self { changing(panel) { $0.isShown.toggle() } }
 
     /// The pin: docks the panel beside the lens.

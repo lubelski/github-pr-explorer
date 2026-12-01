@@ -73,7 +73,9 @@ public enum ListSortKey: String, Codable, Sendable, Hashable, CaseIterable, Iden
         case .updated: "when it last changed"
         case .created: "when it was opened"
         case .size: "lines added plus lines removed"
-        case .status, .merge, .review, .checks:
+        case .checks:
+            "the checks, by which counts are not zero: any running first, then any failed, then any passed, then no checks"
+        case .status, .merge, .review:
             "the \(rawValue) in the order of its values, \((stateNames ?? []).map { $0.lowercased() }.joined(separator: ", "))"
         }
     }

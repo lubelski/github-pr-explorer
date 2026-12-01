@@ -187,7 +187,8 @@ public enum FilterValues {
         case .checks: PullRequestStates.Checks.Value(rawValue: value)?.meaning
         case .organization, .repository, .author: nil
         }
-        return meaning.map { "\(name). \($0)" } ?? name
+        guard let meaning, meaning != name else { return name }
+        return "\(name). \(meaning)"
     }
 }
 

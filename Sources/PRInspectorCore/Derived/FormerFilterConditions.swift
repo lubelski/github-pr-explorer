@@ -156,13 +156,21 @@ public enum FormerFilterConditions {
         return result
     }
 
-    /// Every condition a former status value reads as, in words, for the configuration guide,
-    /// MCP and the schema: "mergeConflicts: merge conflicts".
+    /// Conditions that must all hold, with the field names and values as a filter writes them:
+    /// "status open, merge clean, checks not failed or running".
+    static func words(_ conjunction: [FilterCondition]) -> String {
+        conjunction.map { condition in
+            "\(condition.field.rawValue) " + (condition.operator == .isNot ? "not " : "") + condition.values.joined(separator: " or ")
+        }.joined(separator: ", ")
+    }
+
+    /// Every condition a former status value reads as, in words, for the configuration guide
+    /// and MCP: "mergeConflicts as merge conflicts".
     public static var statusValueWords: String {
         let order = ["merging", "mergeConflicts", "checkFailed", "failing", "changesRequested", "running", "waitingOnReview",
                      "needsReviewer", "behind", "ready", "blocked", "waiting"]
         let mapped = order.compactMap { value in
-            statusValues[value].map { "\(value) as " + $0.map { FilterSummary.phrase(for: FilterConditionSet($0)) }.joined(separator: " or ") }
+            statusValues[value].map { "\(value) as " + $0.map(words).joined(separator: ", or ") }
         }
         return mapped.joined(separator: "; ") + "; " + retiredStatusValues.sorted().joined(separator: " and ") + " are left out"
     }

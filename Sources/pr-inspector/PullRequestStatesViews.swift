@@ -46,17 +46,26 @@ struct PullRequestStateLabel: View {
 struct PullRequestChecksLabel: View {
     let checks: PullRequestStates.Checks
     var size: CGFloat = 11
+    /// Whether the counts may go onto a second line when they do not fit, as in the details
+    /// pane's narrow rail. On a row they never wrap.
+    var wraps = false
 
     var body: some View {
-        HStack(spacing: 7) {
-            if checks.counts.isEmpty {
-                PullRequestStateLabel(text: PullRequestStates.Checks.Value.none.name, tone: .neutral, size: size)
-            }
-            ForEach(checks.counts) { count in
-                PullRequestStateLabel(text: count.text, tone: count.value.tone, size: size)
-            }
+        if wraps {
+            PullRequestWindowWrappingRow(spacing: 7) { labels }
+        } else {
+            HStack(spacing: 7) { labels }
+                .fixedSize()
         }
-        .fixedSize()
+    }
+
+    @ViewBuilder private var labels: some View {
+        if checks.counts.isEmpty {
+            PullRequestStateLabel(text: PullRequestStates.Checks.Value.none.name, tone: .neutral, size: size)
+        }
+        ForEach(checks.counts) { count in
+            PullRequestStateLabel(text: count.text, tone: count.value.tone, size: size)
+        }
     }
 }
 

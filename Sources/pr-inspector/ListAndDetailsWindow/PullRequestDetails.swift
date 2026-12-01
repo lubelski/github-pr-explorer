@@ -136,10 +136,16 @@ struct ListAndDetailsRail: View {
                 PullRequestStateLabel(text: card.merge, tone: states.merge?.tone ?? .neutral, size: 12)
             }
             ListAndDetailsStateRow(name: "Review", help: states.review.meaning) {
-                PullRequestStateLabel(text: card.review, tone: states.review.tone, size: 12)
+                PullRequestStateLabel(text: states.review.name, tone: states.review.tone, size: 12)
+            }
+            if states.isReviewRequestedFromViewer {
+                Text(PullRequestStates.requestedFromYouName)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .padding(.leading, ListAndDetailsStateNameWidth.value + 8)
             }
             ListAndDetailsStateRow(name: "Checks", help: card.otherChecks.map { "Also \($0)" } ?? "Checks on the latest commit") {
-                PullRequestChecksLabel(checks: states.checks, size: 12)
+                PullRequestChecksLabel(checks: states.checks, size: 12, wraps: true)
             }
         }
     }
@@ -236,7 +242,7 @@ struct ListAndDetailsLinesRow: View {
     }
 }
 
-/// "Checks   ● 19 passed": a state's name and its value, the value at the right.
+/// "Checks   ● 19 passed": a state's name and its value, the values lined up after the names.
 struct ListAndDetailsStateRow<Value: View>: View {
     let name: String
     let help: String
@@ -247,10 +253,18 @@ struct ListAndDetailsStateRow<Value: View>: View {
             Text(name)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
-            Spacer(minLength: 4)
+                .fixedSize()
+                .frame(width: ListAndDetailsStateNameWidth.value, alignment: .leading)
             value
                 .help(help)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
         .font(.system(size: 12))
     }
+}
+
+/// The width of a state's name in the Status card, wide enough for the longest, "Review" or
+/// "Checks", so the values line up.
+enum ListAndDetailsStateNameWidth {
+    static let value: CGFloat = 52
 }

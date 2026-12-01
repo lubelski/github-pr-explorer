@@ -36,6 +36,15 @@ public struct ConfigurationSettings: Codable, Sendable, Hashable {
     /// Repositories, as `owner/name`, that show a size breakdown of their own instead of
     /// `sizeBreakdown`, each with the breakdown's id.
     public var sizeBreakdownByRepository: [String: String]
+    /// The diff's helpers, size and spacing, as `DiffSettings` describes them. `diff` reads and
+    /// writes them as one value.
+    public var diffHidesWhitespace: Bool
+    public var diffMarksChangedWords: Bool
+    public var diffGraysUnchangedLines: Bool
+    public var diffShowsLineNumbers: Bool
+    /// Points, within `DiffSettings.codeSizeRange`.
+    public var diffCodeSize: Int
+    public var diffLineSpacing: DiffLineSpacing
 
     public static let syncIntervalRange = 60...3600
 
@@ -44,7 +53,7 @@ public struct ConfigurationSettings: Codable, Sendable, Hashable {
                 pullRequestSource: PullRequestSource = .mock, syncIntervalSeconds: Int = 300,
                 watchedRepositories: [String] = [], unwatchedRepositories: [String] = [],
                 sizeBreakdown: String = FileKindsFile.totalOnlyID,
-                sizeBreakdownByRepository: [String: String] = [:]) {
+                sizeBreakdownByRepository: [String: String] = [:], diff: DiffSettings = .standard) {
         self.formatVersion = formatVersion
         self.appearance = appearance
         self.updatesAutomatically = updatesAutomatically
@@ -55,6 +64,12 @@ public struct ConfigurationSettings: Codable, Sendable, Hashable {
         self.unwatchedRepositories = unwatchedRepositories
         self.sizeBreakdown = sizeBreakdown
         self.sizeBreakdownByRepository = sizeBreakdownByRepository
+        diffHidesWhitespace = diff.hidesWhitespace
+        diffMarksChangedWords = diff.marksChangedWords
+        diffGraysUnchangedLines = diff.graysUnchangedLines
+        diffShowsLineNumbers = diff.showsLineNumbers
+        diffCodeSize = diff.codeSize
+        diffLineSpacing = diff.lineSpacing
     }
 
     /// The watched repositories that parse as `owner/name`. `decode` refuses a file with one
@@ -68,7 +83,9 @@ public struct ConfigurationSettings: Codable, Sendable, Hashable {
     /// The keys a settings file may hold, for the unknown-key check and `config set`.
     public static let keys = ["formatVersion", "appearance", "updatesAutomatically", "experiments",
                               "pullRequestSource", "syncIntervalSeconds", "watchedRepositories",
-                              "unwatchedRepositories", "sizeBreakdown", "sizeBreakdownByRepository"]
+                              "unwatchedRepositories", "sizeBreakdown", "sizeBreakdownByRepository",
+                              "diffHidesWhitespace", "diffMarksChangedWords", "diffGraysUnchangedLines",
+                              "diffShowsLineNumbers", "diffCodeSize", "diffLineSpacing"]
 
     /// Keys of settings that have gone. A file written while one was a setting may still hold
     /// it, so it is read without a problem and ignored: the next write leaves it out.
@@ -81,6 +98,8 @@ public struct ConfigurationSettings: Codable, Sendable, Hashable {
         case formatVersion, appearance, updatesAutomatically, experiments
         case pullRequestSource, syncIntervalSeconds, watchedRepositories, unwatchedRepositories
         case sizeBreakdown, sizeBreakdownByRepository
+        case diffHidesWhitespace, diffMarksChangedWords, diffGraysUnchangedLines, diffShowsLineNumbers
+        case diffCodeSize, diffLineSpacing
     }
 
     public init(from decoder: any Decoder) throws {
@@ -99,6 +118,13 @@ public struct ConfigurationSettings: Codable, Sendable, Hashable {
         sizeBreakdown = try container.decodeIfPresent(String.self, forKey: .sizeBreakdown) ?? defaults.sizeBreakdown
         sizeBreakdownByRepository = try container.decodeIfPresent([String: String].self, forKey: .sizeBreakdownByRepository)
             ?? defaults.sizeBreakdownByRepository
+        diffHidesWhitespace = try container.decodeIfPresent(Bool.self, forKey: .diffHidesWhitespace) ?? defaults.diffHidesWhitespace
+        diffMarksChangedWords = try container.decodeIfPresent(Bool.self, forKey: .diffMarksChangedWords) ?? defaults.diffMarksChangedWords
+        diffGraysUnchangedLines = try container.decodeIfPresent(Bool.self, forKey: .diffGraysUnchangedLines)
+            ?? defaults.diffGraysUnchangedLines
+        diffShowsLineNumbers = try container.decodeIfPresent(Bool.self, forKey: .diffShowsLineNumbers) ?? defaults.diffShowsLineNumbers
+        diffCodeSize = try container.decodeIfPresent(Int.self, forKey: .diffCodeSize) ?? defaults.diffCodeSize
+        diffLineSpacing = try container.decodeIfPresent(DiffLineSpacing.self, forKey: .diffLineSpacing) ?? defaults.diffLineSpacing
     }
 
     public func isOn(_ experiment: Experiment) -> Bool { experiments[experiment.key] ?? false }
@@ -138,6 +164,11 @@ public struct ConfigurationSettings: Codable, Sendable, Hashable {
                 throw ConfigurationFileError(fileName: fileName, path: "\(key)[\(position)]",
                                       problem: "\"\(name)\" is not a repository written as owner/name, such as acme/api")
             }
+        }
+        if !DiffSettings.codeSizeRange.contains(settings.diffCodeSize) {
+            let range = DiffSettings.codeSizeRange
+            throw ConfigurationFileError(fileName: fileName, path: "diffCodeSize",
+                                  problem: "the code size is \(settings.diffCodeSize) points. It must be from \(range.lowerBound) to \(range.upperBound).")
         }
         if !SavedFilter.isValidID(settings.sizeBreakdown) {
             throw ConfigurationFileError(fileName: fileName, path: "sizeBreakdown",

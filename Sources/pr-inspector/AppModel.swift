@@ -29,6 +29,12 @@ final class AppModel {
     var sizeBreakdowns = SizeBreakdownChoice.standard
     /// The kinds of file the pull request window sorts each folder's files into.
     var fileKinds: FileKinds { sizeBreakdowns.kinds }
+    /// How the pull request window's Changes lens draws a diff: its helpers, and the size and
+    /// spacing of its code, from `settings.json`.
+    var diffSettings = DiffSettings.standard
+    /// Writes the diff's settings to the configuration folder. Set by the app. Without one, as
+    /// in renders, a change is kept in this model only.
+    @ObservationIgnored var diffSettingsStore: DiffSettingsStore?
 
     /// The lists, the one chosen, and what is tried on it in the view editor and not saved
     /// (`ListFilterState`). The lists are Everything, then the saved filters from
@@ -116,7 +122,21 @@ final class AppModel {
     func apply(_ configuration: ConfigurationSnapshot, previous: ConfigurationSnapshot?) {
         shorthands = configuration.shorthands
         sizeBreakdowns = configuration.sizeBreakdownChoice
+        if diffSettings != configuration.settings.diff { diffSettings = configuration.settings.diff }
         applySavedFilters(configuration.filters)
+    }
+
+    /// Changes the diff's settings from the Changes lens's controls. They are written to
+    /// `settings.json` and come back through `apply`, as a change made on disk does.
+    func changeDiffSettings(_ change: (inout DiffSettings) -> Void) {
+        var changed = diffSettings
+        change(&changed)
+        guard changed != diffSettings else { return }
+        if let diffSettingsStore {
+            diffSettingsStore.changeDiffSettings(from: diffSettings, to: changed)
+        } else {
+            diffSettings = changed
+        }
     }
 
     // MARK: Where the index comes from

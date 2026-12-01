@@ -365,4 +365,33 @@ extension SchemaTests {
             #expect(!validator.validate(try Self.json(Data(text.utf8))).isEmpty, "the schema accepted \(text)")
         }
     }
+
+    /// The diff's helpers, size and spacing: the schema's defaults, range and values are the
+    /// type's, and what one refuses the other does.
+    @Test func theDiffSettingsAreInTheSettingsSchema() throws {
+        let schema = try Self.schema("settings.schema.json")
+        let properties = try #require(schema["properties"] as? [String: [String: Any]])
+        let defaults = try #require(try Self.json(ConfigurationSettings.defaults.encoded()) as? [String: Any])
+        for key in ["diffHidesWhitespace", "diffMarksChangedWords", "diffGraysUnchangedLines", "diffShowsLineNumbers"] {
+            #expect(properties[key]?["type"] as? String == "boolean", "\(key)")
+            #expect(properties[key]?["default"] as? Bool == defaults[key] as? Bool, "\(key)")
+        }
+        #expect(properties["diffCodeSize"]?["default"] as? Int == DiffSettings.standard.codeSize)
+        #expect(properties["diffCodeSize"]?["minimum"] as? Int == DiffSettings.codeSizeRange.lowerBound)
+        #expect(properties["diffCodeSize"]?["maximum"] as? Int == DiffSettings.codeSizeRange.upperBound)
+        #expect(properties["diffLineSpacing"]?["enum"] as? [String] == DiffLineSpacing.allCases.map(\.rawValue))
+        #expect(properties["diffLineSpacing"]?["default"] as? String == DiffSettings.standard.lineSpacing.rawValue)
+        let validator = MiniSchemaValidator(root: schema)
+        let chosen = #"{"formatVersion": 1, "diffHidesWhitespace": true, "diffCodeSize": 9, "diffLineSpacing": "compact"}"#
+        #expect(validator.validate(try Self.json(Data(chosen.utf8))).isEmpty)
+        #expect(try ConfigurationSettings.decode(Data(chosen.utf8)).diff
+                == DiffSettings(hidesWhitespace: true, codeSize: 9, lineSpacing: .compact))
+        for text in [#"{"formatVersion": 1, "diffCodeSize": 17}"#,
+                     #"{"formatVersion": 1, "diffCodeSize": 8}"#,
+                     #"{"formatVersion": 1, "diffLineSpacing": "airy"}"#,
+                     #"{"formatVersion": 1, "diffShowsLineNumbers": "yes"}"#] {
+            #expect(throws: ConfigurationFileError.self, "the app accepted \(text)") { try ConfigurationSettings.decode(Data(text.utf8)) }
+            #expect(!validator.validate(try Self.json(Data(text.utf8))).isEmpty, "the schema accepted \(text)")
+        }
+    }
 }

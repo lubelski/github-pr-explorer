@@ -385,7 +385,13 @@ public final class ConfigurationStore {
     public static var settableKeys: [String] {
         ["appearance", "updatesAutomatically",
          "pullRequestSource", "syncIntervalSeconds", "watchedRepositories", "unwatchedRepositories",
-         "sizeBreakdown", "sizeBreakdownByRepository"] + Experiment.allCases.map { "experiments.\($0.key)" }
+         "sizeBreakdown", "sizeBreakdownByRepository"] + diffKeys + Experiment.allCases.map { "experiments.\($0.key)" }
+    }
+
+    /// The diff's settings, in the order the guide lists them.
+    public static var diffKeys: [String] {
+        ["diffHidesWhitespace", "diffMarksChangedWords", "diffGraysUnchangedLines", "diffShowsLineNumbers",
+         "diffCodeSize", "diffLineSpacing"]
     }
 
     /// One setting `set(key:value:)` takes, described for the configuration guide: what it
@@ -441,6 +447,25 @@ public final class ConfigurationStore {
             return .init(key: key, meaning: "Repositories that show a size breakdown of their own instead of sizeBreakdown. `size-breakdowns use <id> --repository <owner/name>` changes one at a time.",
                          form: "repositories written as owner/name, each with = and a size breakdown's id, separated by commas, such as \"acme/api=\(FileKindsFile.codeTestsDocsID), acme/web=\(FileKindsFile.totalOnlyID)\". An empty value gives none a breakdown of its own",
                          defaultValue: "")
+        case "diffHidesWhitespace":
+            return .init(key: key, meaning: "In the pull request window's diffs, lines that changed only in spaces and tabs show as unchanged, and each file says how many changed lines that leaves. Off by default, as on GitHub, since indentation can be meaning. The Changes lens's Hide Whitespace button sets it.",
+                         values: flag, defaultValue: String(defaults.diffHidesWhitespace))
+        case "diffMarksChangedWords":
+            return .init(key: key, meaning: "A line where a few words changed shows once, with the removed words struck and the added ones marked. A line with too much changed to read that way shows the old line above the new one. false always shows the old line above the new.",
+                         values: flag, defaultValue: String(defaults.diffMarksChangedWords))
+        case "diffGraysUnchangedLines":
+            return .init(key: key, meaning: "Unchanged lines in a diff are drawn gray, so the changed ones carry the color. false draws them in full color.",
+                         values: flag, defaultValue: String(defaults.diffGraysUnchangedLines))
+        case "diffShowsLineNumbers":
+            return .init(key: key, meaning: "Each line of a diff shows its old and new line numbers. Off by default. The Changes lens's Line Numbers button sets it.",
+                         values: flag, defaultValue: String(defaults.diffShowsLineNumbers))
+        case "diffCodeSize":
+            let range = DiffSettings.codeSizeRange
+            return .init(key: key, meaning: "The size of the code in a diff, in points. The Changes lens's Aa button sets it, with the spacing.",
+                         form: "a whole number of points from \(range.lowerBound) to \(range.upperBound)", defaultValue: String(defaults.diffCodeSize))
+        case "diffLineSpacing":
+            return .init(key: key, meaning: "The room between lines of code in a diff: compact, standard or roomy.",
+                         values: DiffLineSpacing.allCases.map(\.rawValue), defaultValue: defaults.diffLineSpacing.rawValue)
         default:
             guard key.hasPrefix("experiments."), let experiment = Experiment(key: String(key.dropFirst("experiments.".count))) else { return nil }
             return .init(key: key, meaning: "The experiment \(experiment.title): \(experiment.summary)", values: flag, defaultValue: "false")
@@ -509,6 +534,35 @@ public final class ConfigurationStore {
             summary = names.isEmpty ? "No repository has a size breakdown of its own"
                 : "Size breakdowns of their own for \(names.joined(separator: ", "))"
             change = { $0.sizeBreakdownByRepository = chosen }
+        case "diffHidesWhitespace", "diffMarksChangedWords", "diffGraysUnchangedLines", "diffShowsLineNumbers":
+            guard let flag = Self.bool(value) else { throw ConfigurationError("\(key) is true or false, not \"\(value)\".") }
+            switch key {
+            case "diffHidesWhitespace":
+                summary = flag ? "Diffs hide whitespace" : "Diffs show whitespace"
+                change = { $0.diffHidesWhitespace = flag }
+            case "diffMarksChangedWords":
+                summary = flag ? "Diffs mark changed words inside one line" : "Diffs show the old line above the new"
+                change = { $0.diffMarksChangedWords = flag }
+            case "diffGraysUnchangedLines":
+                summary = flag ? "Diffs draw unchanged lines gray" : "Diffs draw unchanged lines in full color"
+                change = { $0.diffGraysUnchangedLines = flag }
+            default:
+                summary = flag ? "Diffs show line numbers" : "Diffs hide line numbers"
+                change = { $0.diffShowsLineNumbers = flag }
+            }
+        case "diffCodeSize":
+            let range = DiffSettings.codeSizeRange
+            guard let points = Int(value), range.contains(points) else {
+                throw ConfigurationError("diffCodeSize is a whole number of points from \(range.lowerBound) to \(range.upperBound), not \"\(value)\".")
+            }
+            summary = "Code in diffs is \(points) points"
+            change = { $0.diffCodeSize = points }
+        case "diffLineSpacing":
+            guard let spacing = DiffLineSpacing(rawValue: value) else {
+                throw ConfigurationError("diffLineSpacing is one of \(DiffLineSpacing.allCases.map(\.rawValue).joined(separator: ", ")), not \"\(value)\".")
+            }
+            summary = "Code in diffs has \(spacing.title.lowercased()) spacing"
+            change = { $0.diffLineSpacing = spacing }
         default:
             if key.hasPrefix("experiments."), let experiment = Experiment(key: String(key.dropFirst("experiments.".count))) {
                 guard let flag = Self.bool(value) else { throw ConfigurationError("\(key) is true or false, not \"\(value)\".") }

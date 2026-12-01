@@ -51,6 +51,8 @@ struct PRInspectorApp: App {
         }
         // The window writes saved filters through the same model as Settings.
         model.savedFilterStore = configuration
+        // The Changes lens writes the diff's settings through it too.
+        model.diffSettingsStore = configuration
         configuration.start()
         _model = State(initialValue: model)
         _configuration = State(initialValue: configuration)

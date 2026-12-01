@@ -1,73 +1,67 @@
 import PRInspectorCore
 import SwiftUI
 
-/// The pull request window's header: who and where, in the list row's words (Figma row F.14).
-/// The repository with its number beside it, very light, the title, the branch and its target,
-/// then the named facts: opened, reviewers, status, merge, review and checks, each with its name
-/// over it, the list's column names, so a dot is never read alone. The four states are drawn as
-/// F.14 draws them; the owner left them open on purpose: "there is still something off bout
-/// these 4 statuses but I don't want to block forward progress on it."
+/// The pull request window's header: where and who, in the list row's words (Figma rows G.3 and
+/// G.4). From the left, the branch and its target, then the named facts right after it: opened,
+/// reviewers, status, merge, review and checks, each with its name over it, the list's column
+/// names, so a dot is never read alone. At the right end what acts on the whole pull request:
+/// Approve with its menu, then the sidebar toggle. The repository, number and title are in the
+/// title bar above it. The four states are drawn as F.14 draws them; the owner left them open
+/// on purpose: "there is still something off bout these 4 statuses but I don't want to block
+/// forward progress on it."
 ///
-/// What it names on GitHub opens with a plain click (`GitHubLink`): the repository, the number,
-/// the branch and its target, the author, each reviewer's face and the checks.
+/// What it names on GitHub opens with a plain click (`GitHubLink`): the branch and its target,
+/// the author, each reviewer's face and the checks.
 ///
-/// The facts sit beside the title where the title still fits on two lines there, and under it
-/// where it would not, so a long title is never squeezed into a narrow column.
-struct PullRequestWindowHeader: View {
+/// When the window is too narrow for the facts on one line, they wrap under themselves, and
+/// the branch and the actions stay on the first line.
+struct PullRequestWindowHeader<Actions: View>: View {
     let row: PullRequestTableRow
+    @ViewBuilder let actions: () -> Actions
+
+    /// The branch and its target are never wider than this, so the facts keep their room; each
+    /// gives way in its middle.
+    static var widestBranch: CGFloat { 300 }
 
     var body: some View {
-        PullRequestWindowHeaderLayout {
-            titleBlock
-            PullRequestWindowWrappingRow(spacing: 24, lineSpacing: 10) {
+        // The branch and the actions sit on the facts' first line, so when the facts wrap, what
+        // stayed the same stays where it was.
+        HStack(alignment: .top, spacing: 20) {
+            branch
+                // Its own width up to the widest, not the widest whatever it says.
+                .frame(maxWidth: Self.widestBranch, alignment: .leading)
+                .fixedSize()
+                .frame(height: PullRequestWindowFactMetrics.height)
+            PullRequestWindowWrappingRow(spacing: 20, lineSpacing: 10) {
                 ForEach(PullRequestWindowFact.facts(of: row)) { fact in
                     PullRequestWindowFactView(fact: fact) { value(of: fact) }
                 }
             }
             .layoutProbe("window.facts")
+            HStack(spacing: 12) { actions() }
+                .fixedSize()
+                .frame(height: PullRequestWindowFactMetrics.height)
+                .layoutProbe("window.actions")
         }
         .padding(.horizontal, 16)
-        .padding(.top, 10)
-        .padding(.bottom, 12)
+        .padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Style.surface)
     }
 
-    private var titleBlock: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            HStack(spacing: 4) {
-                if let repository = row.repository {
-                    GitHubLink(address: row.addresses.repository) {
-                        Text(repository.text).foregroundStyle(.secondary)
-                    }
-                    .help(repository.help ?? "Open the repository on GitHub")
-                }
-                GitHubLink(address: row.addresses.pullRequest) {
-                    Text(row.number).foregroundStyle(.tertiary)
-                }
-                .help("Open this pull request on GitHub")
-            }
-            .font(.system(size: 11.5))
-            .lineLimit(1)
-            Text(row.title)
-                .font(.system(size: PullRequestWindowHeaderLayout.titleSize, weight: .semibold))
-                .lineLimit(PullRequestWindowHeaderLayout.titleLineLimit)
-                .truncationMode(.tail)
-                .textSelection(.enabled)
-                .help(row.title)
-                .layoutProbe("window.title", text: .init(size: PullRequestWindowHeaderLayout.titleSize, weight: .semibold))
-            // The arrow always shows, and the branch and the target give way evenly around it.
-            HStack(spacing: 4) {
-                GitHubLink(address: row.addresses.headBranch) { Text(row.headBranch).truncationMode(.middle) }
-                    .help("Open the branch \(row.headBranch) on GitHub")
-                Text(verbatim: "\u{2192}").fixedSize()
-                GitHubLink(address: row.addresses.baseBranch) { Text(row.baseBranch).truncationMode(.middle) }
-                    .help("Open the branch \(row.baseBranch) on GitHub")
-            }
-            .font(.system(size: 11.5))
-            .foregroundStyle(.secondary)
-            .lineLimit(1)
+    /// The arrow always shows, and the branch and the target give way evenly around it.
+    private var branch: some View {
+        HStack(spacing: 4) {
+            GitHubLink(address: row.addresses.headBranch) { Text(row.headBranch).truncationMode(.middle) }
+                .help("Open the branch \(row.headBranch) on GitHub")
+            Text(verbatim: "\u{2192}").fixedSize()
+            GitHubLink(address: row.addresses.baseBranch) { Text(row.baseBranch).truncationMode(.middle) }
+                .help("Open the branch \(row.baseBranch) on GitHub")
         }
+        .font(.system(size: 12))
+        .foregroundStyle(.secondary)
+        .lineLimit(1)
+        .layoutProbe("window.branch")
     }
 
     @ViewBuilder
@@ -113,6 +107,8 @@ struct PullRequestWindowHeader: View {
 enum PullRequestWindowFactMetrics {
     static let valueSize: CGFloat = 12.5
     static let faceSize: CGFloat = 18
+    /// A fact's whole height, its name over its value: one line of the header.
+    static let height: CGFloat = 36
 }
 
 /// One named fact: its name in small capitals, the list's column name, over its value.
@@ -130,6 +126,7 @@ struct PullRequestWindowFactView<Value: View>: View {
                 .frame(height: 20)
         }
         .fixedSize()
+        .frame(height: PullRequestWindowFactMetrics.height, alignment: .top)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(fact.name)
     }
@@ -171,62 +168,6 @@ struct PullRequestWindowReviewers: View {
                     .font(.system(size: 11.5))
                     .foregroundStyle(.secondary)
             }
-        }
-    }
-}
-
-/// Puts the facts beside the title when the title still fits on two lines in what is left, and
-/// under it when it would not. Its first view is the title's block, its second the facts.
-struct PullRequestWindowHeaderLayout: Layout {
-    static let titleSize: CGFloat = 16
-    /// A title longer than this many lines at the window's width is cut at its end; its tooltip
-    /// has it whole. The 242-character title of the hard set takes three at the least width.
-    static let titleLineLimit = 3
-    /// About one line of the title.
-    static let titleLine: CGFloat = 20
-    /// The title is never narrower than this beside the facts.
-    static let leastTitleWidth: CGFloat = 320
-    let gap: CGFloat = 32
-    let rowGap: CGFloat = 10
-
-    /// The title's width when the facts fit beside it, or nil when they go under it.
-    private func titleWidthBeside(_ subviews: Subviews, width: CGFloat) -> CGFloat? {
-        guard subviews.count == 2 else { return nil }
-        let facts = subviews[1].sizeThatFits(.unspecified)
-        let titleWidth = width - facts.width - gap
-        guard titleWidth >= Self.leastTitleWidth else { return nil }
-        let oneLine = subviews[0].sizeThatFits(.unspecified).height
-        let wrapped = subviews[0].sizeThatFits(ProposedViewSize(width: titleWidth, height: nil)).height
-        return wrapped <= oneLine + Self.titleLine + 1 ? titleWidth : nil
-    }
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        guard subviews.count == 2 else { return .zero }
-        let facts = subviews[1].sizeThatFits(.unspecified)
-        guard let width = proposal.width, width.isFinite else {
-            let title = subviews[0].sizeThatFits(.unspecified)
-            return CGSize(width: title.width + gap + facts.width, height: max(title.height, facts.height))
-        }
-        if let titleWidth = titleWidthBeside(subviews, width: width) {
-            let title = subviews[0].sizeThatFits(ProposedViewSize(width: titleWidth, height: nil))
-            return CGSize(width: width, height: max(title.height, facts.height))
-        }
-        let title = subviews[0].sizeThatFits(ProposedViewSize(width: width, height: nil))
-        let wrapped = subviews[1].sizeThatFits(ProposedViewSize(width: width, height: nil))
-        return CGSize(width: width, height: title.height + rowGap + wrapped.height)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        guard subviews.count == 2 else { return }
-        if let titleWidth = titleWidthBeside(subviews, width: bounds.width) {
-            let facts = subviews[1].sizeThatFits(.unspecified)
-            subviews[0].place(at: bounds.origin, proposal: ProposedViewSize(width: titleWidth, height: nil))
-            subviews[1].place(at: CGPoint(x: bounds.maxX - facts.width, y: bounds.minY + 2), proposal: .unspecified)
-        } else {
-            let title = subviews[0].sizeThatFits(ProposedViewSize(width: bounds.width, height: nil))
-            subviews[0].place(at: bounds.origin, proposal: ProposedViewSize(width: bounds.width, height: nil))
-            subviews[1].place(at: CGPoint(x: bounds.minX, y: bounds.minY + title.height + rowGap),
-                              proposal: ProposedViewSize(width: bounds.width, height: nil))
         }
     }
 }

@@ -6,8 +6,9 @@ import SwiftUI
 // hidden, docked beside the lens, or floating over it. A docked panel has two buttons, detach to
 // float it and close; a floating one has a pin to dock it again and close. No words: the owner,
 // "instead of saying the words we'd have a little [x] a [pin] icon or some such. I've seen
-// 'detach' as verb for going from docked to floating". The title bar has a button for each that
-// brings it back where it was.
+// 'detach' as verb for going from docked to floating". A toggle brings each back where it was:
+// the sidebar toggle at the header's right end for Description, the Files toggle at the lens
+// bar's left end for Files.
 
 /// A panel's frame: its name and count in small capitals, its two buttons, then what it holds.
 struct PullRequestWindowPanelFrame<Content: View>: View {
@@ -38,7 +39,7 @@ struct PullRequestWindowPanelFrame<Content: View>: View {
                     }
                 }
                 PullRequestWindowPanelButton(symbol: "xmark", label: "Close \(panel.title)",
-                                             help: "Close: hide \(panel.title). Its button in the title bar brings it back") {
+                                             help: "Close: hide \(panel.title). \(panel.toggleLocation) brings it back") {
                     arrangement = arrangement.hiding(panel)
                 }
             }
@@ -50,6 +51,16 @@ struct PullRequestWindowPanelFrame<Content: View>: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(panel.title)
+    }
+}
+
+extension PullRequestWindowPanel {
+    /// Where the toggle that brings the panel back is, for a close button's tooltip.
+    var toggleLocation: String {
+        switch self {
+        case .files: "The Files toggle left of the lenses"
+        case .description: "The sidebar toggle at the header's right end"
+        }
     }
 }
 
@@ -72,28 +83,6 @@ struct PullRequestWindowPanelButton: View {
         .buttonStyle(.plain)
         .help(help)
         .accessibilityLabel(label)
-    }
-}
-
-/// The title bar's button for a panel: on while the panel shows, and a click brings it back
-/// where it was, docked or floating, or hides it. Description's is off and disabled while the
-/// Description lens is chosen, which shows the description itself.
-struct PullRequestWindowPanelToggle: View {
-    let panel: PullRequestWindowPanel
-    @Binding var arrangement: PullRequestWindowArrangement
-
-    var body: some View {
-        let isShown = Binding(get: { arrangement.draws(panel) },
-                              set: { _ in arrangement = arrangement.toggling(panel) })
-        Toggle(panel.title, isOn: isShown)
-            .toggleStyle(.button)
-            .disabled(!arrangement.canToggle(panel))
-            .help(help)
-    }
-
-    private var help: String {
-        guard arrangement.canToggle(panel) else { return "The Description lens shows the description" }
-        return arrangement.draws(panel) ? "Hide \(panel.title)" : "Show \(panel.title)"
     }
 }
 

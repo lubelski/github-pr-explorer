@@ -153,7 +153,7 @@ struct PullRequestWindowRoot: View {
                 Text("This pull request is no longer in the list of pull requests on this Mac.")
             }
             .frame(minWidth: 480, minHeight: 320)
-            .pullRequestWindowTitleBar(title: PullRequestWindowTitle.missing) { EmptyView() }
+            .pullRequestWindowTitleBar(windowTitle: PullRequestWindowTitle.missing, title: PullRequestWindowTitle.missing)
         }
     }
 }

@@ -179,13 +179,12 @@ import Testing
         #expect(pr.body.contains("- [ ] "))
     }
 
-    @Test func statusSentence() {
-        let status = pr.statusSentence(for: world.viewer, now: world.now)
-        #expect(status.symbol == .cross)
-        #expect(status.state == .requiredChecksFailed)
-        #expect(status.badge.name == "Check failed")
-        #expect(status.detail == "e2e-chrome, 3 threads unresolved")
-        #expect(status.sentence == "e2e-chrome failed, 3 threads unresolved. Review requested from you.")
-        #expect(status.text == "✕ e2e-chrome failed, 3 threads unresolved. Review requested from you.")
+    @Test func states() {
+        let states = pr.states(for: world.viewer)
+        #expect(states.status == .open)
+        #expect(states.isReviewRequestedFromViewer)
+        #expect(states.checks.failed == 1)
+        #expect(states.text.hasPrefix("Open \u{00B7} "))
+        #expect(states.text.contains("1 failed"))
     }
 }

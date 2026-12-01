@@ -88,7 +88,7 @@ import Testing
         #expect(mine.arrangement.sortLevels == [ListSortLevel(.status), ListSortLevel(.updated, .ascending)])
         #expect(mine.arrangement.grouping == ListGrouping(by: .repository, order: .count, startsOpen: true))
         #expect(file.pullRequestsList == ListArrangement(sortLevels: [ListSortLevel(.size)],
-                                                         grouping: ListGrouping(by: .status, order: .status, startsOpen: false)))
+                                                         grouping: ListGrouping(by: .status, order: .natural, startsOpen: false)))
         #expect(file.filters[0].arrangement == file.pullRequestsList)
         #expect(ListsFile.arrangementNotes(Data(text.utf8)).isEmpty)
         // Written back: the new keys stay, the retired ones go.
@@ -143,7 +143,7 @@ import Testing
             "lists[0].sortLevels[1].by", "lists[0].sortLevels[2].direction", "lists[0].grouping.order",
             "lists[1].grouping.order", "pullRequestsList.grouping.by",
         ])
-        #expect(notes[0].message == "\"priority\" is not a sort key. Keys: updated, created, size, status. This sort level is left out until the file is fixed.")
+        #expect(notes[0].message == "\"priority\" is not a sort key. Keys: updated, created, size, status, merge, review, checks. This sort level is left out until the file is fixed.")
         #expect(notes[2].message.contains("is not an order for groups by repository. Orders: name, count. The groups are in name order until the file is fixed."))
         #expect(notes[4].message.contains("The list is not grouped until the file is fixed."))
     }
@@ -157,7 +157,7 @@ import Testing
         let problems = snapshot.problems.filter { $0.file == ListsFile.fileName }
         #expect(problems.count == 5)
         #expect(problems.allSatisfy { !$0.refusesFile })
-        #expect(problems[0].description == "lists.json, at lists[0].sortLevels[1].by: \"priority\" is not a sort key. Keys: updated, created, size, status. This sort level is left out until the file is fixed.")
+        #expect(problems[0].description == "lists.json, at lists[0].sortLevels[1].by: \"priority\" is not a sort key. Keys: updated, created, size, status, merge, review, checks. This sort level is left out until the file is fixed.")
         // The file is kept in History, as any valid change is.
         #expect(try config.versions().first?.author == "edited on disk")
         // A change can still be made, and it writes the list as it is used.
@@ -187,7 +187,7 @@ import Testing
         #expect(changed.isPullRequests && changed.arrangement.grouping.by == .repository)
         #expect(config.store.snapshot.filters[0].arrangement == changed.arrangement)
         #expect(try config.read(ListsFile.fileName).contains("\"pullRequestsList\""))
-        #expect(try config.versions().first?.summary == "Pull Requests: sorted it by Status, most urgent first, grouped it by Repository, in name order, starting open")
+        #expect(try config.versions().first?.summary == "Pull Requests: sorted it by Status, draft first, grouped it by Repository, in name order, starting open")
         // A change to another list keeps it.
         try config.store.changeSavedFilter(id: "mine", author: .commandLine) { $0.description = "Mine" }
         try config.store.moveSavedFilter(id: "mine", to: 1, author: .commandLine)
@@ -195,7 +195,7 @@ import Testing
         // An order that does not fit is refused and writes nothing.
         let before = try config.versions().count
         #expect(throws: ConfigurationError.self) {
-            try config.store.changeListArrangement(id: SavedFilter.pullRequestsID, author: .commandLine) { $0.grouping.order = .status }
+            try config.store.changeListArrangement(id: SavedFilter.pullRequestsID, author: .commandLine) { $0.grouping.order = .natural }
         }
         #expect(try config.versions().count == before)
     }

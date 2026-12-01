@@ -38,7 +38,7 @@ extension ControlCommand {
           --description <text>                One line shown under the list's name. "" removes it.
           --sort <levels>                     Sort levels separated by commas, each a key with
                                               :descending (the default) or :ascending after it,
-                                              such as status,updated:ascending. Later levels
+                                              such as merge,updated:ascending. Later levels
                                               break ties. none goes back to the default, \(ListArrangement.fallbackWords).
           --group-by <grouping>               \(ListGroupKey.allCases.map(\.rawValue).joined(separator: ", ")).
           --group-order <order>               How the groups are put in order: \(ListGroupOrder.allCases.map(\.rawValue).joined(separator: ", ")).
@@ -51,17 +51,19 @@ extension ControlCommand {
         A list's filter is JSON in the one filter language: sets joined by OR, each holding
         conditions joined by AND. A condition is a field, "is" or "isNot", and values that are
         alternatives. Fields: \(FilterField.allCases.map(\.rawValue).joined(separator: ", ")).
+        Status, merge, review and checks are a pull request's four states, each filtered by
+        itself. configuration-guide lists every value.
         The schema is schemas/\(ListsFile.schemaFileName) in the app's repository.
 
         Examples:
           \(name) lists list
-          \(name) lists evaluate --filter '{"sets": [{"conditions": [{"field": "status", "values": ["mergeConflicts", "checkFailed"]}, {"field": "repository", "values": ["acme/api"]}]}]}'
-          \(name) lists add blocked-in-api --name "Blocked in api" --filter '{"sets": [{"conditions": [{"field": "status", "values": ["mergeConflicts", "checkFailed"]}, {"field": "repository", "values": ["acme/api"]}]}]}'
-          \(name) lists change blocked-in-api --name "API blocked"
-          \(name) lists change blocked-in-api --description "What stops a merge in the API" --sort status,updated:ascending
+          \(name) lists evaluate --filter '{"sets": [{"conditions": [{"field": "merge", "values": ["conflicts"]}, {"field": "review", "values": ["approved"]}]}]}'
+          \(name) lists add conflicts-in-api --name "Conflicts in api" --filter '{"sets": [{"conditions": [{"field": "merge", "values": ["conflicts"]}, {"field": "repository", "values": ["acme/api"]}]}]}'
+          \(name) lists change conflicts-in-api --name "API conflicts"
+          \(name) lists change conflicts-in-api --description "What needs a rebase in the API" --sort checks,updated:ascending
           \(name) lists change mine --group-by repository --group-order count --groups-start closed
           \(name) lists change \(SavedFilter.pullRequestsID) --group-by status
-          \(name) lists move blocked-in-api 1
+          \(name) lists move conflicts-in-api 1
         """
 
     // MARK: Reports, shared with MCP
@@ -72,7 +74,7 @@ extension ControlCommand {
             var matching: Int
             var total: Int
             var byStatus: [String: Int]
-            /// "7 of 218 match, 3 blocked · 2 waiting · 2 ready"
+            /// "7 of 218 match, 5 open · 2 draft"
             var text: String
         }
         var id: String
@@ -87,7 +89,7 @@ extension ControlCommand {
         var description: String?
         var sortLevels: [ListSortLevel]
         var grouping: ListGrouping
-        /// "Sorted by Status, most urgent first. Grouped by Repository, in name order, starting open."
+        /// "Sorted by Status, draft first. Grouped by Repository, in name order, starting open."
         var arrangement: String
         /// Missing when the index could not be read.
         var counts: Counts?
@@ -97,8 +99,26 @@ extension ControlCommand {
     struct FilterEvaluationReport: Codable, Equatable {
         struct Match: Codable, Equatable {
             var reference: String
+            /// The four states, as `status`, `merge` (missing once merged or closed), `review` and
+            /// the filter language's `checks` values, then all four in words.
             var status: String
+            var merge: String?
+            var review: String
+            var reviewRequestedFromYou: Bool
+            var checks: [String]
+            var states: String
             var title: String
+
+            init(_ pr: PullRequest, states: PullRequestStates) {
+                reference = pr.reference.description
+                status = states.status.rawValue
+                merge = states.merge?.rawValue
+                review = states.review.rawValue
+                reviewRequestedFromYou = states.isReviewRequestedFromViewer
+                checks = states.checks.values.map(\.rawValue)
+                self.states = states.text
+                title = pr.title
+            }
         }
         var summary: String
         var counts: SavedFilterReport.Counts
@@ -115,7 +135,7 @@ extension ControlCommand {
 
     /// What a filter needs.
     static func context(_ choice: IndexChoice) -> FilterContext {
-        FilterContext(viewer: choice.index.viewer, now: choice.now)
+        FilterContext(viewer: choice.index.viewer)
     }
 
     static func savedFilterReports(_ snapshot: ConfigurationSnapshot, choice: IndexChoice?) -> [SavedFilterReport] {
@@ -139,7 +159,7 @@ extension ControlCommand {
         let shown = limit.map { Array(evaluation.matches.prefix($0)) } ?? evaluation.matches
         return FilterEvaluationReport(
             summary: filter.summary, counts: counts(evaluation),
-            matches: shown.map { .init(reference: $0.reference.description, status: context.status($0).badge.rawValue, title: $0.title) },
+            matches: shown.map { .init($0, states: context.states($0)) },
             truncated: shown.count < evaluation.count)
     }
 
@@ -251,7 +271,7 @@ extension ControlCommand {
             let report = evaluationReport(filter, choice: choice, limit: limit)
             if options.flags.contains("--json") { return encodeJSON(report) }
             var text = "\(report.summary)\n\(report.counts.text)\n"
-            text += report.matches.map { "\($0.reference)\t\($0.status)\t\($0.title)\n" }.joined()
+            text += report.matches.map { "\($0.reference)\t\($0.states)\t\($0.title)\n" }.joined()
             if report.truncated { text += "… and \(report.counts.matching - report.matches.count) more\n" }
             return .success(text)
 

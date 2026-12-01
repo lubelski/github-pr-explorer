@@ -112,7 +112,7 @@ import Testing
         let shown = run(["lists", "show", ConfigurationGuide.exampleID, "--json"])
         let report = try JSONDecoder().decode(ControlCommand.SavedFilterReport.self, from: Data(shown.output.utf8))
         #expect(report.filter == ConfigurationGuide.exampleFilter)
-        #expect(report.sortLevels == [ListSortLevel(.status), ListSortLevel(.updated, .ascending)])
+        #expect(report.sortLevels == [ListSortLevel(.checks), ListSortLevel(.updated, .ascending)])
         #expect(report.grouping.by == .author)
         #expect(report.counts?.matching ?? 0 > 0, "the example matches something in the mock world")
         // Placeholder names only.

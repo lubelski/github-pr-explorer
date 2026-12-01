@@ -51,12 +51,12 @@ struct FilterStarter: View {
     let start: (FilterField, String?) -> Void
 
     private var suggestions: [(title: String, field: FilterField, value: String)] {
-        [(FilterValues.waitingOnMeTitle, .reviewState, FilterValues.waitingOnMe),
+        [(FilterValues.waitingOnMeTitle, .review, FilterValues.waitingOnMe),
          ("By me", .author, FilterValues.me),
-         (StatusSentence.Badge.mergeConflicts.name, .status, StatusSentence.Badge.mergeConflicts.rawValue),
-         (StatusSentence.Badge.checkFailed.name, .status, StatusSentence.Badge.checkFailed.rawValue),
-         (StatusSentence.Badge.changesRequested.name, .status, StatusSentence.Badge.changesRequested.rawValue),
-         ("Not a draft", .draft, "false")]
+         ("Merge " + PullRequestStates.Merge.conflicts.name.lowercased(), .merge, PullRequestStates.Merge.conflicts.rawValue),
+         ("Checks " + PullRequestStates.Checks.Value.failed.name.lowercased(), .checks, PullRequestStates.Checks.Value.failed.rawValue),
+         (PullRequestStates.Review.changesRequested.name, .review, PullRequestStates.Review.changesRequested.rawValue),
+         (PullRequestStates.Status.draft.name, .status, PullRequestStates.Status.draft.rawValue)]
     }
 
     var body: some View {
@@ -315,7 +315,7 @@ struct AddValueButton: View {
         }
         .buttonStyle(.plain)
         .contentShape(Rectangle())
-        .help(condition.field == .draft ? "Choose Yes or No" : "Add another \(condition.field.name.lowercased()), as an alternative")
+        .help("Add another \(condition.field.name.lowercased()), as an alternative")
         .popover(isPresented: $isPicking, arrowEdge: .bottom) {
             ValuePicker(draft: $draft, conditionID: condition.id, choices: model.valueChoices(for: condition.field)) {
                 isPicking = false
@@ -430,9 +430,7 @@ struct ValuePicker: View {
     }
 
     private var footnote: String {
-        choices.field == .draft
-            ? "Counts are open pull requests."
-            : "Counts are open pull requests. Pick several: any of them matches."
+        "Counts are open pull requests. Pick several: any of them matches."
     }
 
     private func move(_ offset: Int) {
@@ -451,8 +449,6 @@ struct ValuePicker: View {
 
     private func toggle(_ choice: FilterValueChoices.Choice) {
         withAnimation(.snappy(duration: 0.15)) { draft.toggleValue(choice.value, in: conditionID) }
-        // Draft has one value: choosing it is the whole choice.
-        if choices.field == .draft { close() }
     }
 
     private func row(title: String, detail: String?, count: Int?, isChosen: Bool, isHighlighted: Bool, symbol: String?,
@@ -491,9 +487,8 @@ struct ValuePicker: View {
     }
 }
 
-/// The match count and its breakdown by status, as in "7 of 218 match  3 blocked · 2 waiting ·
-/// 2 ready", at the head of the view editor's Filter section. Each status carries a dot in its
-/// badge's color. It follows the edits live.
+/// The match count and its breakdown by status, as in "7 of 218 match  5 open · 2 draft", at
+/// the head of the view editor's Filter section. Each status carries a dot in its color. It follows the edits live.
 struct FilterMatchSummary: View {
     let evaluation: FilterEvaluation
 

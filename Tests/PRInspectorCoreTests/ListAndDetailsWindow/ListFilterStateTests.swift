@@ -7,7 +7,7 @@ import Testing
 /// editor's other trials, sort, grouping, name and description, are in
 /// `ListFilterStateViewEditorTests`.
 @Suite struct ListFilterStateTests {
-    let blocked = PullRequestFilter([FilterCondition(field: .status, values: ["mergeConflicts", "checkFailed"]),
+    let blocked = PullRequestFilter([FilterCondition(field: .merge, values: ["conflicts", "behind"]),
                                      FilterCondition(field: .repository, values: ["acme/api"])])
     let byLee = PullRequestFilter([FilterCondition(field: .author, values: ["lee-chen"])])
 
@@ -75,7 +75,7 @@ import Testing
         var list = ListFilterState(lists: [.everything, SavedFilter(id: "blocked", name: "Blocked", filter: blocked)],
                                    chosenID: "blocked")
         let reordered = PullRequestFilter([FilterCondition(field: .repository, values: ["acme/api"]),
-                                           FilterCondition(field: .status, values: ["checkFailed", "mergeConflicts"])])
+                                           FilterCondition(field: .merge, values: ["behind", "conflicts"])])
         list.apply(reordered)
         #expect(list.applied == nil)
         #expect(list.mark == nil)
@@ -148,7 +148,7 @@ import Testing
 
     @Test func suggestedNameIsCutAt40Characters() {
         let long = PullRequestFilter([FilterCondition(field: .repository, values: ["acme/api", "acme/web", "acme/infra", "acme/docs"]),
-                                      FilterCondition(field: .status, values: ["mergeConflicts", "checkFailed", "changesRequested"])])
+                                      FilterCondition(field: .review, values: ["changesRequested", "reviewRequired", "approved"])])
         let name = state().suggestedName(for: long)
         #expect(name.count == 40)
         #expect(name.hasSuffix("\u{2026}"))

@@ -179,7 +179,7 @@ struct ConfigurationGuide: Codable, Equatable {
             ],
             lists: [
                 "A list is a row in the main window's navigation list, below Pull Requests. It shows the open pull requests its filter matches, in its sort and grouping.",
-                "Each list has an id (lowercase letters, digits and hyphens, such as blocked-in-api), a name, a filter, and optionally a description (one line shown quietly in the list's header), sort levels and a grouping.",
+                "Each list has an id (lowercase letters, digits and hyphens, such as conflicts-in-api), a name, a filter, and optionally a description (one line shown quietly in the list's header), sort levels and a grouping.",
                 "Pull Requests is built in, with the id \(SavedFilter.pullRequestsID). It is always first and matches every open pull request. Only its sort and grouping can change.",
                 "A filter applies to the open pull requests in the index: the built-in placeholder pull requests, or the ones synced from GitHub, as the pullRequestSource setting says.",
                 "Try a filter with `lists evaluate --filter <json>` before saving it as a list. It prints how many match and which.",
@@ -194,13 +194,13 @@ struct ConfigurationGuide: Codable, Equatable {
                 "The synced pull requests are kept in the index, a cache in the index folder next to the configuration folder. Deleting it is always safe. Every command takes --index <folder> to use another.",
             ],
             filterLanguage: FilterLanguage(
-                shape: "A filter is {\"sets\": [...]}. The sets are joined by OR: a pull request matches when any set matches. A set is {\"conditions\": [...]}, joined by AND: it matches when every condition does. A set with no conditions matches every pull request. A condition is {\"field\": ..., \"operator\": ..., \"values\": [...]}, and its values are alternatives. Sets do not nest.",
+                shape: "A filter is {\"sets\": [...]}. The sets are joined by OR: a pull request matches when any set matches. A set is {\"conditions\": [...]}, joined by AND: it matches when every condition does. A set with no conditions matches every pull request. A condition is {\"field\": ..., \"operator\": ..., \"values\": [...]}, and its values are alternatives. Sets do not nest. The fields status, merge, review and checks are a pull request's four states, each filtered, sorted and grouped by itself, such as merge conflicts and review approved. \(FilterValues.formerDescription)",
                 example: exampleFilterJSON,
                 operators: operators,
                 defaultOperator: FilterOperator.is.rawValue,
                 fields: fields),
             sorting: Sorting(
-                shape: "sortLevels is a list of {\"by\": key, \"direction\": direction}, first to last. Later levels break the ties of earlier ones. On the command line: --sort status,updated:ascending.",
+                shape: "sortLevels is a list of {\"by\": key, \"direction\": direction}, first to last. Later levels break the ties of earlier ones. On the command line: --sort checks,updated:ascending.",
                 keys: sortKeys,
                 directions: ListSortDirection.allCases.map(\.rawValue),
                 defaultDirection: ListSortKey.defaultDirection.rawValue,
@@ -241,12 +241,12 @@ struct ConfigurationGuide: Codable, Equatable {
 
     // MARK: The worked example
 
-    static let exampleID = "blocked-in-api"
+    static let exampleID = "conflicts-in-api"
 
-    /// Pull requests in acme/api that cannot merge: a merge conflict or a failed required check.
+    /// Pull requests in acme/api whose branch conflicts with its target.
     static var exampleFilter: PullRequestFilter {
         PullRequestFilter([
-            FilterCondition(field: .status, .is, values: [StatusSentence.Badge.mergeConflicts.rawValue, StatusSentence.Badge.checkFailed.rawValue]),
+            FilterCondition(field: .merge, .is, values: [PullRequestStates.Merge.conflicts.rawValue]),
             FilterCondition(field: .repository, .is, values: ["acme/api"]),
         ])
     }
@@ -255,19 +255,19 @@ struct ConfigurationGuide: Codable, Equatable {
 
     static var example: [Step] {
         let filter = exampleFilterJSON
-        let sort = [ListSortLevel(.status), ListSortLevel(.updated, .ascending)]
+        let sort = [ListSortLevel(.checks), ListSortLevel(.updated, .ascending)]
         let sortArgument = sort.map { "\($0.by.rawValue)\($0.direction == ListSortKey.defaultDirection ? "" : ":\($0.direction.rawValue)")" }.joined(separator: ",")
         let sortJSON = compactJSON(sort)
         return [
-            Step(what: "Try the filter: pull requests in acme/api with merge conflicts or a failed check.",
+            Step(what: "Try the filter: pull requests in acme/api whose branch conflicts with its target.",
                  arguments: ["lists", "evaluate", "--filter", filter, "--limit", "5"],
                  mcpTool: "filter_evaluate", mcpArguments: #"{"filter": \#(filter), "limit": 5}"#),
-            Step(what: "Save it as a list, most urgent first and then the oldest, grouped by author.",
-                 arguments: ["lists", "add", exampleID, "--name", "Blocked in api", "--filter", filter,
-                             "--description", "What stops a merge in acme/api", "--sort", sortArgument,
+            Step(what: "Save it as a list, those with checks running first and then the oldest, grouped by author.",
+                 arguments: ["lists", "add", exampleID, "--name", "Conflicts in api", "--filter", filter,
+                             "--description", "What needs a rebase in acme/api", "--sort", sortArgument,
                              "--group-by", ListGroupKey.author.rawValue],
                  mcpTool: "list_add",
-                 mcpArguments: #"{"id": "\#(exampleID)", "name": "Blocked in api", "filter": \#(filter), "description": "What stops a merge in acme/api", "sortLevels": \#(sortJSON), "groupBy": "\#(ListGroupKey.author.rawValue)"}"#),
+                 mcpArguments: #"{"id": "\#(exampleID)", "name": "Conflicts in api", "filter": \#(filter), "description": "What needs a rebase in acme/api", "sortLevels": \#(sortJSON), "groupBy": "\#(ListGroupKey.author.rawValue)"}"#),
             Step(what: "Check it: its count, its conditions, its sort and grouping.",
                  arguments: ["lists", "show", exampleID],
                  mcpTool: "list_show", mcpArguments: #"{"id": "\#(exampleID)"}"#),

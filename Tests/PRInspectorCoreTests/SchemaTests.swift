@@ -124,23 +124,31 @@ extension SchemaTests {
         #expect(levelProperties["direction"]?["default"] as? String == ListSortKey.defaultDirection.rawValue)
         let groupingProperties = try #require(definitions["grouping"]?["properties"] as? [String: [String: Any]])
         #expect(groupingProperties["by"]?["enum"] as? [String] == ListGroupKey.allCases.map(\.rawValue))
-        #expect(groupingProperties["order"]?["enum"] as? [String] == ListGroupOrder.allCases.map(\.rawValue))
+        // The former order status is still accepted, as the app reads it as natural.
+        #expect(groupingProperties["order"]?["enum"] as? [String] == ListGroupOrder.allCases.map(\.rawValue) + ListGroupOrder.formerNames.keys.sorted())
         #expect(groupingProperties["startsOpen"]?["default"] as? Bool == ListGrouping.none.startsOpen)
-        // The statuses the status key describes are the app's, in its order.
-        let statusWords = StatusSentence.Badge.urgencyOrder.map(\.rawValue).joined(separator: ", ")
-        #expect((levelProperties["by"]?["description"] as? String)?.contains(statusWords) == true)
+        // The states' values the sort keys describe are the app's, in their order.
+        let byDescription = try #require(levelProperties["by"]?["description"] as? String)
+        for names in [PullRequestStates.Status.allCases.map(\.name), PullRequestStates.Merge.allCases.map(\.name),
+                      PullRequestStates.Review.allCases.map(\.name)] {
+            let words = names.map { $0.lowercased() }.joined(separator: ", ")
+            #expect(byDescription.contains(words), "\(words)")
+        }
         // None of the new keys is a retired one, so an old value is never read as a new setting.
         #expect(Set(saved.keys).subtracting(SavedFilter.retiredKeys).isDisjoint(with: SavedFilter.retiredKeys))
         #expect(!SavedFilter.retiredKeys.contains("sortLevels") && !SavedFilter.retiredKeys.contains("grouping"))
         #expect(!ListsFile.retiredKeys.contains("pullRequestsList"))
 
         let conditionProperties = try #require(definitions["condition"]?["properties"] as? [String: [String: Any]])
-        #expect(conditionProperties["field"]?["enum"] as? [String] == FilterField.allCases.map(\.rawValue))
+        // The former fields are still accepted, as the app reads them as the fields they became.
+        #expect(conditionProperties["field"]?["enum"] as? [String]
+                == FilterField.allCases.map(\.rawValue) + ["reviewState", "draft"])
+        #expect(Set(FilterField.formerNames.keys) == ["reviewState", "draft"])
         #expect(conditionProperties["operator"]?["enum"] as? [String] == FilterOperator.allCases.map(\.rawValue))
         // The values the schema describes are the ones the app takes.
         let valuesText = try #require(conditionProperties["values"]?["description"] as? String)
         for field in FilterField.allCases {
-            for value in FilterValues.fixed(for: field) ?? [] where field != .draft {
+            for value in FilterValues.fixed(for: field) ?? [] {
                 #expect(valuesText.contains(value), "\(field.rawValue) \(value) is not described")
             }
         }
@@ -189,6 +197,12 @@ extension SchemaTests {
         let old = #"{"formatVersion": 1, "everything": {"starredOnTop": true}, "lists": [{"id": "a", "name": "A", "filter": {"sets": []}, "groupBy": ["a", "b", "c"], "starredOnTop": true, "groupOrder": {"repository": ["acme/api"]}}]}"#
         #expect(validator.validate(try Self.json(Data(old.utf8))).isEmpty)
         #expect(try ListsFile.decode(Data(old.utf8)).lists.map(\.id) == ["a"])
+        // A file written before the four states passes both, with its former fields, values and
+        // group order.
+        let former = #"{"formatVersion": 1, "lists": [{"id": "a", "name": "A", "filter": {"sets": [{"conditions": [{"field": "status", "values": ["mergeConflicts", "ready"]}, {"field": "draft", "values": ["false"]}, {"field": "reviewState", "values": ["noDecision"]}]}]}, "grouping": {"by": "status", "order": "status"}}]}"#
+        #expect(validator.validate(try Self.json(Data(former.utf8))).isEmpty)
+        #expect(try ListsFile.decode(Data(former.utf8)).lists[0].arrangement.grouping == ListGrouping(by: .status, order: .natural))
+        #expect(ListsFile.arrangementNotes(Data(former.utf8)).isEmpty)
         // A file with every new key passes both.
         let arranged = #"{"formatVersion": 1, "pullRequestsList": {"grouping": {"by": "status"}}, "lists": [{"id": "a", "name": "A", "filter": {"sets": []}, "description": "One line", "sortLevels": [{"by": "status"}, {"by": "updated", "direction": "ascending"}], "grouping": {"by": "repository", "order": "count", "startsOpen": false}}]}"#
         #expect(validator.validate(try Self.json(Data(arranged.utf8))).isEmpty)

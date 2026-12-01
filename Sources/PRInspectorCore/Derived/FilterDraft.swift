@@ -110,16 +110,11 @@ public struct FilterDraft: Sendable, Hashable {
         update(id) { $0.operator = op }
     }
 
-    /// Adds a value as one more alternative. A value already there is not added twice. Draft
-    /// takes one value, so choosing one replaces the other.
+    /// Adds a value as one more alternative. A value already there is not added twice.
     public mutating func addValue(_ value: String, to id: Int) {
         update(id) { condition in
             let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty else { return }
-            if condition.field == .draft {
-                condition.values = [trimmed]
-                return
-            }
             let ignoresCase = condition.field.ignoresCase
             let present = condition.values.contains { ignoresCase ? $0.lowercased() == trimmed.lowercased() : $0 == trimmed }
             if !present { condition.values.append(trimmed) }
@@ -157,7 +152,7 @@ public struct FilterDraft: Sendable, Hashable {
 /// it, so choosing a value shows at once what it would keep.
 ///
 /// Values come from the open pull requests in the index, as the filter menu's did. Fixed
-/// vocabularies (status, review state, draft) list every value in their own order, with a
+/// vocabularies (status, merge, review, checks) list every value in their own order, with a
 /// count of 0 for what nothing has right now. Names from the index (organization, repository,
 /// author) are listed most used first, and `@me` leads the authors.
 public struct FilterValueChoices: Sendable {
@@ -227,8 +222,8 @@ public struct FilterValueChoices: Sendable {
     }
 }
 
-/// How the window names a filter value: a status by its name, a review state in
-/// words, a draft as Yes or No, `@me` as "me", and a person by their display name.
+/// How the window names a filter value: a state by its name, `@me` as "me", and a person by
+/// their display name.
 public struct FilterValueNames: Sendable {
     /// Display names by login, lowercased.
     private var people: [String: String]
@@ -245,13 +240,8 @@ public struct FilterValueNames: Sendable {
 
     public func title(_ value: String, field: FilterField) -> String {
         switch field {
-        case .status:
-            return StatusSentence.Badge(rawValue: value)?.name ?? value
-        case .reviewState:
-            if value == FilterValues.waitingOnMe { return FilterValues.waitingOnMeTitle }
-            return ListFilter.ReviewState(rawValue: value)?.name ?? value
-        case .draft:
-            return value == "true" ? "Yes" : value == "false" ? "No" : value
+        case .status, .merge, .review, .checks:
+            return FilterValues.name(of: value, for: field) ?? value
         case .author:
             if value == FilterValues.me { return "Me" }
             if let short = shorthands.shorthand(.person, for: value) { return short }

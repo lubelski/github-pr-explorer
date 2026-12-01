@@ -7,20 +7,16 @@ import Foundation
 // not" against one or more values, and several values on one condition are alternatives. Sets
 // do not nest.
 //
-// This grew out of `ListFilter.Clause`, the "field is one of values" condition the filter menu
-// already produced. That condition is now `FilterCondition`, and `ListFilter.Clause` is a name
-// for it, so everything that needs a condition writes it the same way. The extension is the smallest that carries saved filters: an operator ("is" or
-// "is not") on each condition, an `organization` field, the review state "review requested from me", the
-// author "@me", and sets joined by "or".
-//
 // In a file a filter is JSON:
 //
-//     {"sets": [{"conditions": [{"field": "status", "operator": "is", "values": ["mergeConflicts"]}]}]}
+//     {"sets": [{"conditions": [{"field": "merge", "operator": "is", "values": ["conflicts"]}]}]}
 //
-// The status values "blocked" and "waiting", from before each status named its reason, still
-// read: each is replaced by the statuses it was split into when a condition is decoded. The
-// status value "checking", retired on 2026-11-29, still reads too: it is left out, and a
-// condition it leaves with no values goes (`StatusSentence.Badge.retiredFilterValues`).
+// The fields `status`, `merge`, `review` and `checks` are the four states of a pull request
+// (`PullRequestStates`), each filtered by itself, such as "conflicts, and approved". Until
+// 2026-11-30 `status` held one badge of 14 values, and the fields `reviewState` and `draft`
+// said part of what `review` and `status` say now. A filter written then still reads: each old
+// value becomes the conditions closest to it when the filter is read, and the file is left as
+// it is until the next change a person makes to it (`FormerFilterConditions`).
 //
 // `schemas/lists.schema.json` describes it, and a test keeps the two in step.
 
@@ -31,27 +27,33 @@ import Foundation
 /// `values(of:context:)`, its check in `FilterCondition.problem`, and its words in
 /// `FilterSummary`. Nothing else changes.
 public enum FilterField: String, Codable, Sendable, Hashable, CaseIterable, Identifiable {
-    /// The status badge's raw value, such as `mergeConflicts` or `ready`.
+    /// Where it is in its life: `draft`, `open`, `inMergeQueue`, `merged`, `closed`.
     case status
+    /// Whether it can merge: `clean`, `conflicts`, `behind`, `unknown`. A merged or closed pull
+    /// request has none of them.
+    case merge
+    /// What the review rule says: `approved`, `changesRequested`, `reviewRequired`, `noRule`,
+    /// and also `waitingOnMe` when a review is asked of the viewer or one of the viewer's teams.
+    case review
+    /// Its checks: `running`, `failed` and `passed` for each it has at least one of, or `none`.
+    case checks
     /// The repository's owner, such as `acme`.
     case organization
     /// The repository as `owner/name`, such as `acme/api`.
     case repository
     /// The author's login. The value `@me` stands for the viewer.
     case author
-    /// GitHub's review decision (`approved`, `changesRequested`, `reviewRequired`,
-    /// `noDecision`), and also `waitingOnMe` when a review is asked of the viewer or one of
-    /// the viewer's teams.
-    case reviewState
-    /// `true` for a draft, `false` otherwise.
-    case draft
 
     public var id: String { rawValue }
 
-    /// Fields a filter no longer has. `repositoryStarred`, "Starred repository", went with stars
-    /// on 2026-11-29. A condition on one is dropped when a filter is read, so a saved filter
-    /// written before still loads (`PullRequestFilter.init(from:)`).
+    /// Fields a filter no longer has, with nothing they became. `repositoryStarred`, "Starred
+    /// repository", went with stars on 2026-11-29. A condition on one is dropped when a filter is
+    /// read, so a saved filter written before still loads (`PullRequestFilter.init(from:)`).
     public static let retiredNames: Set<String> = ["repositoryStarred"]
+
+    /// Fields a filter no longer has, which read as the field they were folded into on
+    /// 2026-11-30: `reviewState` as `review`, and `draft` as `status` (`FormerFilterConditions`).
+    public static let formerNames: [String: FilterField] = ["reviewState": .review, "draft": .status]
 
     public init(from decoder: any Decoder) throws {
         self = try decodeNamedValue(decoder, as: FilterField.self)
@@ -61,11 +63,12 @@ public enum FilterField: String, Codable, Sendable, Hashable, CaseIterable, Iden
     public var name: String {
         switch self {
         case .status: "Status"
+        case .merge: "Merge"
+        case .review: "Review"
+        case .checks: "Checks"
         case .organization: "Organization"
         case .repository: "Repository"
         case .author: "Author"
-        case .reviewState: "Review state"
-        case .draft: "Draft"
         }
     }
 
@@ -78,7 +81,7 @@ public enum FilterField: String, Codable, Sendable, Hashable, CaseIterable, Iden
         case .organization: ("an organization's name", "acme")
         case .repository: ("a repository written as owner/name", "acme/api")
         case .author: ("a GitHub login, or \(FilterValues.me) for whoever is signed in. A bot's login ends in [bot]", "ada-park")
-        case .status, .reviewState, .draft: nil
+        case .status, .merge, .review, .checks: nil
         }
     }
 
@@ -87,27 +90,30 @@ public enum FilterField: String, Codable, Sendable, Hashable, CaseIterable, Iden
     var ignoresCase: Bool {
         switch self {
         case .organization, .repository, .author: true
-        case .status, .reviewState, .draft: false
+        case .status, .merge, .review, .checks: false
         }
     }
 
     /// The values the pull request has for this field. Most fields have one. The author also
-    /// has `@me` when the viewer wrote it, and the review state also has `waitingOnMe`.
+    /// has `@me` when the viewer wrote it, the review also has `waitingOnMe`, the checks have one
+    /// for each kind of check they count, and a merged or closed pull request has no merge value.
     public func values(of pr: PullRequest, context: FilterContext) -> [String] {
         switch self {
         case .status:
-            return [context.status(pr).badge.rawValue]
+            return [context.states(pr).status.rawValue]
+        case .merge:
+            return context.states(pr).merge.map { [$0.rawValue] } ?? []
+        case .review:
+            let states = context.states(pr)
+            return states.isReviewRequestedFromViewer ? [states.review.rawValue, FilterValues.waitingOnMe] : [states.review.rawValue]
+        case .checks:
+            return context.states(pr).checks.values.map(\.rawValue)
         case .organization:
             return [pr.repository.owner]
         case .repository:
             return [pr.repository.fullName]
         case .author:
             return context.viewer.isViewer(pr.author) ? [pr.author.login, FilterValues.me] : [pr.author.login]
-        case .reviewState:
-            let decision = ListFilter.ReviewState(pr.reviewDecision).rawValue
-            return pr.isReviewRequested(from: context.viewer) ? [decision, FilterValues.waitingOnMe] : [decision]
-        case .draft:
-            return [pr.isDraft ? "true" : "false"]
         }
     }
 }
@@ -136,10 +142,10 @@ public enum FilterOperator: String, Codable, Sendable, Hashable, CaseIterable, I
 public enum FilterValues {
     /// For `author`: the viewer, whoever is signed in.
     public static let me = "@me"
-    /// For `reviewState`: a review is asked of the viewer or one of the viewer's teams. The
-    /// stored value keeps its first name. A person reads `waitingOnMeTitle`.
+    /// For `review`: a review is asked of the viewer or one of the viewer's teams. The stored
+    /// value keeps its first name. A person reads `waitingOnMeTitle`.
     public static let waitingOnMe = "waitingOnMe"
-    /// What a person reads for `waitingOnMe`, in GitHub's words: after "Review state is" in the
+    /// What a person reads for `waitingOnMe`, in GitHub's words: after "Review is" in the
     /// filter editor, and on its quick-start button. It was "Waiting on me" until 2026-11-29,
     /// when the owner asked what that meant.
     public static let waitingOnMeTitle = "Review requested from me"
@@ -150,9 +156,21 @@ public enum FilterValues {
     /// repository, author).
     public static func fixed(for field: FilterField) -> [String]? {
         switch field {
-        case .status: StatusSentence.Badge.allCases.map(\.rawValue)
-        case .reviewState: ListFilter.ReviewState.allCases.map(\.rawValue) + [waitingOnMe]
-        case .draft: ["true", "false"]
+        case .status: PullRequestStates.Status.allCases.map(\.rawValue)
+        case .merge: PullRequestStates.Merge.allCases.map(\.rawValue)
+        case .review: PullRequestStates.Review.allCases.map(\.rawValue) + [waitingOnMe]
+        case .checks: PullRequestStates.Checks.Value.allCases.map(\.rawValue)
+        case .organization, .repository, .author: nil
+        }
+    }
+
+    /// A fixed value's name, such as "Conflicts", or nil for a value the field does not have.
+    public static func name(of value: String, for field: FilterField) -> String? {
+        switch field {
+        case .status: PullRequestStates.Status(rawValue: value)?.name
+        case .merge: PullRequestStates.Merge(rawValue: value)?.name
+        case .review: value == waitingOnMe ? waitingOnMeTitle : PullRequestStates.Review(rawValue: value)?.name
+        case .checks: PullRequestStates.Checks.Value(rawValue: value)?.name
         case .organization, .repository, .author: nil
         }
     }
@@ -160,18 +178,35 @@ public enum FilterValues {
     /// What one of a field's fixed values means, in words, or nil for a value the field does
     /// not have and for a field that takes names. For the configuration guide.
     public static func meaning(of value: String, for field: FilterField) -> String? {
-        guard fixed(for: field)?.contains(value) == true else { return nil }
-        switch field {
-        case .status:
-            return StatusSentence.Badge(rawValue: value).map { $0.meaning == $0.name ? $0.name : "\($0.name). \($0.meaning)" }
-        case .reviewState:
-            if value == waitingOnMe { return "\(waitingOnMeTitle). A review is requested from the signed-in person or one of their teams" }
-            return ListFilter.ReviewState(rawValue: value).map(\.name)
-        case .draft:
-            return value == "true" ? "a draft" : "not a draft"
-        case .organization, .repository, .author:
-            return nil
+        guard fixed(for: field)?.contains(value) == true, let name = name(of: value, for: field) else { return nil }
+        let meaning: String? = switch field {
+        case .status: PullRequestStates.Status(rawValue: value)?.meaning
+        case .merge: PullRequestStates.Merge(rawValue: value)?.meaning
+        case .review: value == waitingOnMe ? "A review is requested from the signed-in person or one of their teams"
+            : PullRequestStates.Review(rawValue: value)?.meaning
+        case .checks: PullRequestStates.Checks.Value(rawValue: value)?.meaning
+        case .organization, .repository, .author: nil
         }
+        guard let meaning, meaning != name else { return name }
+        return "\(name). \(meaning)"
+    }
+}
+
+extension FilterValues {
+    /// Every field's values in one paragraph, built from the definitions so it cannot fall
+    /// behind them, for MCP's tool descriptions: "status: draft, open, … merge: …".
+    public static var description: String {
+        let fixedFields = FilterField.allCases.compactMap { field in
+            fixed(for: field).map { "\(field.rawValue): \($0.joined(separator: ", "))" }
+        }
+        return fixedFields.joined(separator: ". ")
+            + " (review waitingOnMe: a review requested from the signed-in person or their team, which the app shows as \(waitingOnMeTitle); checks has running, failed and passed for each it has at least one of, and none when it has none of them; a merged or closed pull request has no merge value). author: a login, or @me. repository: owner/name. organization: a name. "
+            + formerDescription
+    }
+
+    /// What a filter written before 2026-11-30 reads as, in one paragraph.
+    public static var formerDescription: String {
+        "Filters written before the four states still read: the field reviewState as review (noDecision as noRule), the field draft as status (true as status is draft, false as status is not draft), and the former status values as the conditions closest to them: \(FormerFilterConditions.statusValueWords)."
     }
 }
 
@@ -189,32 +224,26 @@ public struct FilterCondition: Codable, Sendable, Hashable {
         self.values = values
     }
 
-    /// The form `ListFilter.clauses` has always used: the field is one of the values.
+    /// The field is one of the values.
     public init(field: FilterField, values: [String]) {
         self.init(field: field, .is, values: values)
     }
 
     enum CodingKeys: String, CodingKey { case field, `operator`, values }
 
-    /// `operator` may be left out, and then it is "is". A former status value, such as
-    /// `blocked`, becomes the statuses it was split into, so a saved filter, a `ctl` argument or
-    /// an MCP call written before keeps its meaning.
+    /// `operator` may be left out, and then it is "is". A condition written before 2026-11-30,
+    /// such as one on `reviewState`, reads only as part of a filter, which turns it into the
+    /// conditions it became (`PullRequestFilter.init(from:)`).
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         field = try container.decode(FilterField.self, forKey: .field)
         self.operator = try container.decodeIfPresent(FilterOperator.self, forKey: .operator) ?? .is
         values = try container.decode([String].self, forKey: .values)
-        if field == .status { values = Self.replacingFormerStatusValues(values) }
     }
 
-    /// Each former status value replaced by the statuses it was split into, keeping the order
-    /// and leaving out repeats and retired values.
-    static func replacingFormerStatusValues(_ values: [String]) -> [String] {
-        var seen = Set<String>()
-        return values
-            .filter { !StatusSentence.Badge.retiredFilterValues.contains($0) }
-            .flatMap { StatusSentence.Badge.formerFilterValues[$0]?.map(\.rawValue) ?? [$0] }
-            .filter { seen.insert($0).inserted }
+    /// The same condition the other way round: "is" for "is not", and the reverse.
+    var negated: FilterCondition {
+        FilterCondition(field: field, `operator` == .is ? .isNot : .is, values: values)
     }
 
     public func matches(_ pr: PullRequest, context: FilterContext) -> Bool {
@@ -253,7 +282,7 @@ public struct FilterCondition: Codable, Sendable, Hashable {
                 if value != FilterValues.me, value.wholeMatch(of: /[A-Za-z0-9_.-]+(\[bot\])?/) == nil {
                     return (path, "\"\(value)\" is not a login, such as ada-park, or \(FilterValues.me) for you")
                 }
-            case .status, .reviewState, .draft:
+            case .status, .merge, .review, .checks:
                 break
             }
         }
@@ -274,20 +303,20 @@ public struct FilterConditionSet: Codable, Sendable, Hashable {
     }
 }
 
-/// What a filter needs besides the pull request: who "me" is, and each pull request's status,
-/// which the caller usually has already.
+/// What a filter needs besides the pull request: who "me" is, and each pull request's four
+/// states, which the caller usually has already.
 public struct FilterContext {
     public var viewer: Viewer
-    public var status: (PullRequest) -> StatusSentence
+    public var states: (PullRequest) -> PullRequestStates
 
-    public init(viewer: Viewer, status: @escaping (PullRequest) -> StatusSentence) {
+    public init(viewer: Viewer, states: @escaping (PullRequest) -> PullRequestStates) {
         self.viewer = viewer
-        self.status = status
+        self.states = states
     }
 
-    /// Works out each status sentence from the viewer and a clock.
-    public init(viewer: Viewer, now: Date) {
-        self.init(viewer: viewer) { $0.statusSentence(for: viewer, now: now) }
+    /// Works out each pull request's states from the viewer.
+    public init(viewer: Viewer) {
+        self.init(viewer: viewer) { $0.states(for: viewer) }
     }
 }
 
@@ -306,23 +335,32 @@ public struct PullRequestFilter: Codable, Sendable, Hashable {
 
     private enum CodingKeys: String, CodingKey { case sets }
 
-    /// Reads a filter, leaving out a condition on a retired field (`FilterField.retiredNames`),
-    /// or one whose values were all retired (`StatusSentence.Badge.retiredFilterValues`), so a
-    /// saved filter written before still loads. A set left with no conditions by that is
-    /// left out too, as long as another set remains, so the condition no longer narrows the
-    /// filter but never turns one of its sets into "every pull request". A filter whose only
-    /// sets were emptied that way keeps every pull request.
+    /// Reads a filter. A condition written before the fields changed reads as what it became
+    /// (`FormerFilterConditions`): one on a former field or with a former status value becomes
+    /// the conditions closest to it, which can make one set into several, since a status that
+    /// named one of several reasons becomes a choice among conditions on different fields. A
+    /// condition on a retired field (`FilterField.retiredNames`), or one whose values were all
+    /// retired, is left out. A set left with no conditions by that is left out too, as long as
+    /// another set remains, so the condition no longer narrows the filter but never turns one
+    /// of its sets into "every pull request". A filter whose only sets were emptied that way
+    /// keeps every pull request.
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let read = try container.decode([ReadSet].self, forKey: .sets)
-        let emptied = read.filter { $0.droppedRetired && $0.conditions.isEmpty }
-        let kept = read.filter { !($0.droppedRetired && $0.conditions.isEmpty) }
-        sets = kept.isEmpty && !emptied.isEmpty ? [] : kept.map { FilterConditionSet($0.conditions) }
+        var kept: [FilterConditionSet] = []
+        var emptied = false
+        for set in read {
+            for conjunction in set.alternatives {
+                if set.droppedRetired && conjunction.isEmpty { emptied = true } else { kept.append(FilterConditionSet(conjunction)) }
+            }
+        }
+        sets = kept.isEmpty && emptied ? [] : kept
     }
 
-    /// A set as read, before conditions on retired fields are left out.
+    /// A set as read: what it says, as alternatives of conditions that must all hold, which is
+    /// one alternative unless a former condition became a choice.
     private struct ReadSet: Decodable {
-        var conditions: [FilterCondition] = []
+        var alternatives: [[FilterCondition]] = [[]]
         var droppedRetired = false
 
         private enum CodingKeys: String, CodingKey { case conditions }
@@ -330,28 +368,40 @@ public struct PullRequestFilter: Codable, Sendable, Hashable {
         init(from decoder: any Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
             for read in try container.decode([ReadCondition].self, forKey: .conditions) {
-                if let condition = read.condition { conditions.append(condition) } else { droppedRetired = true }
+                switch read.reading {
+                case .dropped:
+                    droppedRetired = true
+                case .condition(let condition):
+                    alternatives = alternatives.map { $0 + [condition] }
+                case .became(let became):
+                    alternatives = FormerFilterConditions.both(alternatives, became)
+                }
             }
+            alternatives = alternatives.map(FormerFilterConditions.tidied)
         }
     }
 
-    /// A condition as read: nil when its field is retired, or when every value it had is.
+    /// A condition as read.
     private struct ReadCondition: Decodable {
-        var condition: FilterCondition?
+        var reading: PullRequestFilterReading
 
-        private enum CodingKeys: String, CodingKey { case field, values }
+        private enum CodingKeys: String, CodingKey { case field, `operator`, values }
 
         init(from decoder: any Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
-            if let field = try? container.decode(String.self, forKey: .field), FilterField.retiredNames.contains(field) {
-                condition = nil
+            let field = try? container.decode(String.self, forKey: .field)
+            if let field, FilterField.retiredNames.contains(field) {
+                reading = .dropped
                 return
             }
-            let read = try FilterCondition(from: decoder)
-            let written = (try? container.decode([String].self, forKey: .values)) ?? []
-            let allRetired = read.field == .status && !written.isEmpty
-                && written.allSatisfy(StatusSentence.Badge.retiredFilterValues.contains)
-            condition = allRetired ? nil : read
+            if let field, let became = FilterField.formerNames[field] {
+                let op = try container.decodeIfPresent(FilterOperator.self, forKey: .operator) ?? .is
+                let values = try container.decode([String].self, forKey: .values)
+                reading = FormerFilterConditions.reading(formerField: field, as: became, op, values: values)
+                return
+            }
+            let condition = try FilterCondition(from: decoder)
+            reading = FormerFilterConditions.reading(condition)
         }
     }
 
@@ -374,20 +424,20 @@ public struct PullRequestFilter: Codable, Sendable, Hashable {
 
     /// The matches among the pull requests given, with a count by status.
     public func evaluate(_ pullRequests: [PullRequest], context: FilterContext) -> FilterEvaluation {
-        var counts: [StatusSentence.Badge: Int] = [:]
+        var counts: [PullRequestStates.Status: Int] = [:]
         var matches: [PullRequest] = []
         for pr in pullRequests where self.matches(pr, context: context) {
             matches.append(pr)
-            counts[context.status(pr).badge, default: 0] += 1
+            counts[context.states(pr).status, default: 0] += 1
         }
-        let byStatus = StatusSentence.Badge.allCases.compactMap { badge in
-            counts[badge].map { FilterEvaluation.StatusCount(status: badge, count: $0) }
+        let byStatus = PullRequestStates.Status.allCases.compactMap { status in
+            counts[status].map { FilterEvaluation.StatusCount(status: status, count: $0) }
         }
         return FilterEvaluation(matches: matches, total: pullRequests.count, byStatus: byStatus)
     }
 
-    /// The filter in plain words, such as "Merge conflicts or changes requested, in acme/api,
-    /// not by ci-bot. Or review requested from me and not a draft."
+    /// The filter in plain words, such as "Merge conflicts, in acme/api, not by ci-bot. Or
+    /// review requested from me and status not draft."
     public var summary: String { FilterSummary.text(for: self) }
 
     /// What is wrong with the filter, with where in it, or nil when it is fine.
@@ -437,17 +487,17 @@ public struct PullRequestFilter: Codable, Sendable, Hashable {
 /// with, and how many matches have each status.
 public struct FilterEvaluation: Sendable, Hashable {
     public struct StatusCount: Codable, Sendable, Hashable {
-        public var status: StatusSentence.Badge
+        public var status: PullRequestStates.Status
         public var count: Int
 
-        /// Such as "3 merge conflicts" or "2 changes requested".
-        public var text: String { "\(count) \(FilterSummary.countWord(status))" }
+        /// Such as "3 open" or "2 in merge queue".
+        public var text: String { "\(count) \(status.name.lowercased())" }
     }
 
     public var matches: [PullRequest]
     /// How many pull requests the filter was given.
     public var total: Int
-    /// In the badges' order, leaving out statuses no match has.
+    /// In the statuses' order, leaving out statuses no match has.
     public var byStatus: [StatusCount]
 
     public var count: Int { matches.count }
@@ -455,10 +505,10 @@ public struct FilterEvaluation: Sendable, Hashable {
     /// "7 of 218 match"
     public var countText: String { "\(count) of \(total) match" }
 
-    /// "3 merge conflicts · 2 waiting on review · 2 ready to merge", empty when nothing matches.
-    public var breakdownText: String { byStatus.map(\.text).joined(separator: " · ") }
+    /// "5 open · 2 draft", empty when nothing matches.
+    public var breakdownText: String { byStatus.map(\.text).joined(separator: " \u{00B7} ") }
 
-    /// "7 of 218 match, 3 merge conflicts · 2 waiting on review · 2 ready to merge"
+    /// "7 of 218 match, 5 open · 2 draft"
     public var text: String { breakdownText.isEmpty ? countText : "\(countText), \(breakdownText)" }
 }
 
@@ -484,6 +534,8 @@ public enum FilterSummary {
         }
     }
 
+    /// "status draft or open", "merge not conflicts", "review requested from me", "checks
+    /// failed", "in acme/api", "not by me".
     static func phrase(for condition: FilterCondition) -> String {
         let not = condition.operator == .isNot
         let values = condition.values
@@ -495,35 +547,23 @@ public enum FilterSummary {
             }
         }
         switch condition.field {
-        case .status:
-            let words = values.map { StatusSentence.Badge(rawValue: $0).map(statusWord) ?? $0 }
+        case .status, .merge, .checks:
+            let words = values.map { lowercasedName($0, condition.field) }
+            return "\(condition.field.name.lowercased()) " + (not ? "not " : "") + alternatives(words)
+        case .review:
+            // The review's names say what they are, so they read without the field's name.
+            let words = values.map { $0 == FilterValues.waitingOnMe ? FilterValues.waitingOnMeWords : lowercasedName($0, .review) }
             return (not ? "not " : "") + alternatives(words)
         case .organization, .repository:
             return (not ? "not in " : "in ") + alternatives(values)
         case .author:
             return (not ? "not by " : "by ") + alternatives(values.map { $0 == FilterValues.me ? "me" : $0 })
-        case .reviewState:
-            return (not ? "not " : "") + alternatives(values.map(reviewWord))
-        case .draft:
-            let wantsDraft = Set(values) == ["true"] ? true : Set(values) == ["false"] ? false : nil
-            guard let wantsDraft else { return not ? "nothing" : "a draft or not" }
-            return wantsDraft != not ? "a draft" : "not a draft"
         }
     }
 
-    /// The status's name, lowercase, for the middle of a sentence.
-    static func statusWord(_ badge: StatusSentence.Badge) -> String {
-        badge.name.prefix(1).lowercased() + badge.name.dropFirst()
-    }
-
-    static func reviewWord(_ value: String) -> String {
-        if value == FilterValues.waitingOnMe { return FilterValues.waitingOnMeWords }
-        guard let state = ListFilter.ReviewState(rawValue: value) else { return value }
-        return state.name.prefix(1).lowercased() + state.name.dropFirst()
-    }
-
-    /// The status's name for a count, such as "3 merge conflicts".
-    static func countWord(_ badge: StatusSentence.Badge) -> String {
-        badge.name.lowercased()
+    /// A value's name, lowercase, for the middle of a sentence.
+    static func lowercasedName(_ value: String, _ field: FilterField) -> String {
+        guard let name = FilterValues.name(of: value, for: field) else { return value }
+        return name.prefix(1).lowercased() + name.dropFirst()
     }
 }

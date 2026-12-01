@@ -20,8 +20,16 @@ public enum ListSortKey: String, Codable, Sendable, Hashable, CaseIterable, Iden
     case created
     /// Lines added plus lines removed.
     case size
-    /// The order of urgency (`StatusSentence.Badge.urgencyOrder`), most urgent first.
+    /// The status, in its values' order: draft, open, in merge queue, merged, closed.
     case status
+    /// Whether it can merge, in its values' order: clean, conflicts, behind, unknown, then
+    /// merged and closed pull requests, which have none.
+    case merge
+    /// The review, in its values' order: approved, changes requested, review required, no rule.
+    case review
+    /// The checks, by which counts are not zero: any running first, then any failed, then any
+    /// passed, then none (`PullRequestStates.Checks.Mix`).
+    case checks
 
     public var id: String { rawValue }
 
@@ -32,7 +40,31 @@ public enum ListSortKey: String, Codable, Sendable, Hashable, CaseIterable, Iden
         case .created: "Created"
         case .size: "Size of Change"
         case .status: "Status"
+        case .merge: "Merge"
+        case .review: "Review"
+        case .checks: "Checks"
         }
+    }
+
+    /// For a key that sorts by one of the four states, its groups' names in their order, first
+    /// to last. Nil for the others.
+    public var stateNames: [String]? {
+        switch self {
+        case .updated, .created, .size: nil
+        case .status: PullRequestStates.Status.allCases.map(\.name)
+        case .merge: PullRequestStates.Merge.allCases.map(\.name) + [PullRequestStates.noMergeName]
+        case .review: PullRequestStates.Review.allCases.map(\.name)
+        case .checks: PullRequestStates.Checks.Mix.allCases.map(\.name)
+        }
+    }
+
+    /// For a key that sorts by one of the four states, what comes first and what comes last
+    /// when it runs descending, for its plain words: "Draft" and "Closed", "Running" and "No
+    /// checks". Nil for the others.
+    public var stateEnds: (first: String, last: String)? {
+        if self == .checks { return (PullRequestStates.Checks.Value.running.name, PullRequestStates.Checks.Value.none.name) }
+        guard let names = stateNames, let first = names.first, let last = names.last else { return nil }
+        return (first, last)
     }
 
     /// What the key sorts by, in words, for help text and the configuration guide.
@@ -41,28 +73,34 @@ public enum ListSortKey: String, Codable, Sendable, Hashable, CaseIterable, Iden
         case .updated: "when it last changed"
         case .created: "when it was opened"
         case .size: "lines added plus lines removed"
-        case .status: "the order of urgency, \(StatusSentence.Badge.urgencyOrder.map(\.rawValue).joined(separator: ", "))"
+        case .checks:
+            "the checks, by which counts are not zero: any running first, then any failed, then any passed, then no checks"
+        case .status, .merge, .review:
+            "the \(rawValue) in the order of its values, \((stateNames ?? []).map { $0.lowercased() }.joined(separator: ", "))"
         }
     }
 
-    /// Every key puts the newest, the largest or the most urgent on top unless told otherwise.
+    /// Every key puts the newest, the largest or the first of its values on top unless told
+    /// otherwise.
     public static let defaultDirection = ListSortDirection.descending
 
-    /// "newest first", "smallest first", "most urgent first".
+    /// "newest first", "smallest first", "draft first".
     public func words(_ direction: ListSortDirection) -> String {
-        switch (self, direction) {
+        if let ends = stateEnds {
+            return "\((direction == .descending ? ends.first : ends.last).lowercased()) first"
+        }
+        return switch (self, direction) {
         case (.updated, .descending), (.created, .descending): "newest first"
         case (.updated, .ascending), (.created, .ascending): "oldest first"
         case (.size, .descending): "largest first"
         case (.size, .ascending): "smallest first"
-        case (.status, .descending): "most urgent first"
-        case (.status, .ascending): "least urgent first"
+        default: ""
         }
     }
 }
 
 /// Which way a sort level runs. `descending` is every key's natural order: the newest, the
-/// largest, the most urgent on top. `ascending` is the reverse.
+/// largest, the first of a state's values on top. `ascending` is the reverse.
 public enum ListSortDirection: String, Codable, Sendable, Hashable, CaseIterable {
     case descending
     case ascending
@@ -78,7 +116,7 @@ public struct ListSortLevel: Codable, Sendable, Hashable {
         self.direction = direction
     }
 
-    /// "Status, most urgent first".
+    /// "Status, draft first".
     public var words: String { "\(by.title), \(by.words(direction))" }
 
     enum CodingKeys: String, CodingKey { case by, direction }
@@ -105,6 +143,9 @@ public enum ListGroupKey: String, Codable, Sendable, Hashable, CaseIterable, Ide
     case repository
     case author
     case status
+    case merge
+    case review
+    case checks
 
     public var id: String { rawValue }
 
@@ -114,22 +155,33 @@ public enum ListGroupKey: String, Codable, Sendable, Hashable, CaseIterable, Ide
         case .repository: "Repository"
         case .author: "Author"
         case .status: "Status"
+        case .merge: "Merge"
+        case .review: "Review"
+        case .checks: "Checks"
         }
     }
 
-    /// The orders its groups can take. Status order is only for grouping by status.
+    /// Whether it groups by one of the four states.
+    public var isState: Bool {
+        switch self {
+        case .none, .repository, .author: false
+        case .status, .merge, .review, .checks: true
+        }
+    }
+
+    /// The orders its groups can take. The values' own order is only for the four states.
     public var orders: [ListGroupOrder] {
         switch self {
         case .none: []
         case .repository, .author: [.name, .count]
-        case .status: [.status, .name, .count]
+        case .status, .merge, .review, .checks: [.natural, .name, .count]
         }
     }
 
-    /// The order its groups take unless told otherwise: name order, and the status order for
-    /// statuses.
+    /// The order its groups take unless told otherwise: name order, and for a state its
+    /// values' own order.
     public var defaultOrder: ListGroupOrder {
-        self == .status ? .status : .name
+        isState ? .natural : .name
     }
 }
 
@@ -139,17 +191,38 @@ public enum ListGroupOrder: String, Codable, Sendable, Hashable, CaseIterable, I
     case name
     /// The groups with the most pull requests first. Ties go in name order.
     case count
-    /// The order of urgency (`StatusSentence.Badge.urgencyOrder`), most urgent first. Only for
-    /// grouping by status.
-    case status
+    /// The state's values in their own order, such as draft, open, in merge queue, merged,
+    /// closed for the status. Only for grouping by one of the four states. Until 2026-11-30 it
+    /// was `status`, the order of urgency of the one status badge, which still reads as this
+    /// (`formerNames`).
+    case natural
 
     public var id: String { rawValue }
+
+    /// Orders that read as another: `status` as `natural`.
+    public static let formerNames: [String: ListGroupOrder] = ["status": .natural]
+
+    /// Reads an order by its name or a former name.
+    public init?(named text: String) {
+        guard let order = ListGroupOrder(rawValue: text) ?? Self.formerNames[text] else { return nil }
+        self = order
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let text = try container.decode(String.self)
+        guard let order = ListGroupOrder(named: text) else {
+            let known = Self.allCases.map { "\"\($0.rawValue)\"" }.joined(separator: ", ")
+            throw DecodingError.dataCorruptedError(in: container, debugDescription: "\"\(text)\" is not one of \(known)")
+        }
+        self = order
+    }
 
     public var title: String {
         switch self {
         case .name: "Name"
         case .count: "Number of Pull Requests"
-        case .status: "Status Order"
+        case .natural: "Order of Values"
         }
     }
 
@@ -158,7 +231,7 @@ public enum ListGroupOrder: String, Codable, Sendable, Hashable, CaseIterable, I
         switch self {
         case .name: "in name order"
         case .count: "the most pull requests first"
-        case .status: "in status order"
+        case .natural: "in the order of their values"
         }
     }
 }
@@ -331,10 +404,10 @@ public struct ListArrangement: Codable, Sendable, Hashable {
             if let key = ListGroupKey(rawValue: writtenGrouping.by) {
                 var order = key.defaultOrder
                 if let text = writtenGrouping.order, key != .none {
-                    if let read = ListGroupOrder(rawValue: text), key.orders.contains(read) {
+                    if let read = ListGroupOrder(named: text), key.orders.contains(read) {
                         order = read
                     } else {
-                        let reason = ListGroupOrder(rawValue: text) == nil ? "is not an order for groups" : "is not an order for groups by \(key.rawValue)"
+                        let reason = ListGroupOrder(named: text) == nil ? "is not an order for groups" : "is not an order for groups by \(key.rawValue)"
                         notes.append(Note(path: "grouping.order",
                                           message: "\"\(text)\" \(reason). Orders: \(key.orders.map(\.rawValue).joined(separator: ", ")). The groups are \(key.defaultOrder.words) until the file is fixed."))
                     }
@@ -464,8 +537,8 @@ extension ListArrangement {
     }
 
     public static func groupOrder(fromArgument text: String) throws(ConfigurationError) -> ListGroupOrder {
-        guard let order = ListGroupOrder(rawValue: text) else {
-            throw ConfigurationError("\"\(text)\" is not an order for groups. Orders: \(ListGroupOrder.allCases.map(\.rawValue).joined(separator: ", ")) (status only for groups by status).")
+        guard let order = ListGroupOrder(named: text) else {
+            throw ConfigurationError("\"\(text)\" is not an order for groups. Orders: \(ListGroupOrder.allCases.map(\.rawValue).joined(separator: ", ")) (natural only for groups by status, merge, review or checks).")
         }
         return order
     }
@@ -491,7 +564,7 @@ extension ListArrangement {
         }.joined(separator: "; ")
     }
 
-    /// "repository: name, count; author: name, count; status: status, name, count".
+    /// "repository: name, count; author: name, count; status: natural, name, count; …".
     public static var groupOrderExplanation: String {
         ListGroupKey.allCases.filter { $0 != .none }.map { key in
             "\(key.rawValue): \(key.orders.map(\.rawValue).joined(separator: ", ")) (default \(key.defaultOrder.rawValue))"
@@ -503,15 +576,17 @@ extension ListArrangement {
 
 extension ListSortKey {
     /// The direction's title in the view editor's pop-up button, fitted to the key: "Newest on
-    /// Top", "Smallest on Top", "Most Urgent on Top".
+    /// Top", "Smallest on Top", "Draft on Top".
     public func directionTitle(_ direction: ListSortDirection) -> String {
-        switch (self, direction) {
+        if let ends = stateEnds {
+            return "\((direction == .descending ? ends.first : ends.last).capitalized) on Top"
+        }
+        return switch (self, direction) {
         case (.updated, .descending), (.created, .descending): "Newest on Top"
         case (.updated, .ascending), (.created, .ascending): "Oldest on Top"
         case (.size, .descending): "Largest on Top"
         case (.size, .ascending): "Smallest on Top"
-        case (.status, .descending): "Most Urgent on Top"
-        case (.status, .ascending): "Least Urgent on Top"
+        default: ""
         }
     }
 }
@@ -522,7 +597,7 @@ extension ListGroupOrder {
         switch self {
         case .name: "By Name"
         case .count: "Most Pull Requests First"
-        case .status: "Most Urgent First"
+        case .natural: "In Order of Values"
         }
     }
 }

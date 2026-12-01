@@ -5,7 +5,10 @@ import Testing
 
 /// Written with "blocked", the status value from before each status named its reason, so these
 /// tests also show that `ctl` and MCP still take it, meaning merge conflicts or check failed.
+/// Written in the form from before the four states, as an older agent might still write it:
+/// "blocked" reads as merge conflicts or a failed check.
 let blockedInAPIFilter = #"{"sets": [{"conditions": [{"field": "status", "values": ["blocked"]}, {"field": "repository", "values": ["acme/api"]}]}]}"#
+let blockedInAPISummary = "Merge conflicts and in acme/api. Or checks failed and in acme/api."
 
 /// `ctl filters`, always with `--config` and a temporary folder, on the mock world.
 @Suite struct FilterCommandTests {
@@ -30,15 +33,16 @@ let blockedInAPIFilter = #"{"sets": [{"conditions": [{"field": "status", "values
     @Test func addEvaluateMoveChangeRemove() throws {
         var result = run("lists", "add", "blocked-in-api", "--name", "Blocked in api", "--filter", blockedInAPIFilter)
         #expect(result.exitCode == 0, "\(result.errorOutput)")
-        #expect(result.output == "Added the list Blocked in api: Merge conflicts or check failed and in acme/api.\n")
+        #expect(result.output == "Added the list Blocked in api: \(blockedInAPISummary)\n")
 
         result = run("lists", "evaluate", "blocked-in-api", "--json")
         let report = try JSONDecoder().decode(ControlCommand.FilterEvaluationReport.self, from: Data(result.output.utf8))
         #expect(report.counts.total == 218)
         #expect(report.counts.matching == report.matches.count)
-        #expect(Set(report.counts.byStatus.keys) == ["mergeConflicts", "checkFailed"])
+        #expect(Set(report.counts.byStatus.keys).isSubset(of: PullRequestStates.Status.allCases.map(\.rawValue)))
         #expect(report.counts.byStatus.values.reduce(0, +) == report.counts.matching)
-        #expect(report.matches.allSatisfy { $0.reference.hasPrefix("acme/api#") && ["mergeConflicts", "checkFailed"].contains($0.status) })
+        #expect(!report.matches.isEmpty)
+        #expect(report.matches.allSatisfy { $0.reference.hasPrefix("acme/api#") && ($0.merge == "conflicts" || $0.checks.contains("failed")) })
 
         result = run("lists", "move", "blocked-in-api", "1")
         #expect(result.output == "The order is now: Pull Requests, Blocked in api, Needs my review, Mine.\n")
@@ -71,8 +75,8 @@ let blockedInAPIFilter = #"{"sets": [{"conditions": [{"field": "status", "values
         let result = run("lists", "evaluate", "--filter", blockedInAPIFilter, "--limit", "2")
         #expect(result.exitCode == 0, "\(result.errorOutput)")
         let lines = result.output.split(separator: "\n")
-        #expect(lines[0] == "Merge conflicts or check failed and in acme/api.")
-        #expect(lines[1].contains(" of 218 match, ") && lines[1].contains(" merge conflicts · ") && lines[1].hasSuffix(" check failed"))
+        #expect(lines[0] == blockedInAPISummary)
+        #expect(lines[1].contains(" of 218 match, ") && lines[1].contains(" open"))
         #expect(lines.last?.hasPrefix("… and ") == true)
         #expect(!config.store.exists)
     }
@@ -156,7 +160,7 @@ let blockedInAPIFilter = #"{"sets": [{"conditions": [{"field": "status", "values
         var answer = try call(server, "filter_evaluate", ["filter": filter, "limit": 1])
         #expect(!answer.isError, "\(answer.text)")
         let report = try JSONDecoder().decode(ControlCommand.FilterEvaluationReport.self, from: Data(answer.text.utf8))
-        #expect(report.summary == "Merge conflicts or check failed and in acme/api.")
+        #expect(report.summary == blockedInAPISummary)
         #expect(report.matches.count == 1 && report.truncated)
 
         answer = try call(server, "list_add", ["id": "blocked-in-api", "name": "Blocked in api", "filter": filter,

@@ -6,7 +6,7 @@ import Foundation
 // editor is to be built as drawn on Figma row E.8").
 
 /// What sorting and grouping need: the filter's context, for who "me" is and each pull
-/// request's status, and the shorthands, so a group is named and put in name order as its
+/// request's states, and the shorthands, so a group is named and put in name order as its
 /// heading shows it.
 public struct ListArrangementContext {
     public var filter: FilterContext
@@ -23,9 +23,9 @@ public struct ListArrangementContext {
 /// One group of a grouped list: its heading and its pull requests, in the list's sort.
 public struct PullRequestGroup: Sendable, Hashable, Identifiable {
     /// Stable across syncs and across lists: `repository:acme/api`, `author:ada-park`,
-    /// `status:ready`. What a person opened or closed is remembered by it.
+    /// `merge:conflicts`. What a person opened or closed is remembered by it.
     public var id: String
-    /// The heading's name: the repository or person as labels draw them, or the status's name.
+    /// The heading's name: the repository or person as labels draw them, or the state's name.
     /// The signed-in person's group is "You", as their rows say "you".
     public var title: String
     public var pullRequests: [PullRequest]
@@ -70,13 +70,14 @@ extension ListArrangement {
     /// then by repository and number, which no two pull requests share. So the order is total,
     /// and a list never shuffles between syncs.
     public func sorted(_ pullRequests: [PullRequest], context: FilterContext) -> [PullRequest] {
-        // Statuses are worked out once each, not on every comparison.
-        let statusRank: [PullRequest.ID: Int] = sortLevels.contains { $0.by == .status }
-            ? Dictionary(pullRequests.map { ($0.id, Self.rank(context.status($0).badge)) }, uniquingKeysWith: { first, _ in first })
+        // States are worked out once each, not on every comparison.
+        let usesStates = sortLevels.contains { Self.stateGroup($0.by) != nil }
+        let states: [PullRequest.ID: PullRequestStates] = usesStates
+            ? Dictionary(pullRequests.map { ($0.id, context.states($0)) }, uniquingKeysWith: { first, _ in first })
             : [:]
         return pullRequests.sorted { lhs, rhs in
             for level in sortLevels {
-                let order = Self.compare(lhs, rhs, by: level.by, statusRank: statusRank)
+                let order = Self.compare(lhs, rhs, by: level.by, states: states)
                 guard order != .orderedSame else { continue }
                 return level.direction == .descending ? order == .orderedDescending : order == .orderedAscending
             }
@@ -92,15 +93,53 @@ extension ListArrangement {
         return lhs.reference < rhs.reference
     }
 
-    /// Where a status stands in the order of urgency (`StatusSentence.Badge.urgencyOrder`), 0
-    /// the most urgent.
-    static func rank(_ badge: StatusSentence.Badge) -> Int {
-        badge.urgencyRank
+    /// One of the four states as a group: its id, its name and where it stands in the state's
+    /// own order, 0 first.
+    struct StateGroup: Hashable {
+        var id: String
+        var title: String
+        var rank: Int
+    }
+
+    /// The sort key's state, when it sorts by one.
+    static func stateGroup(_ key: ListSortKey) -> ListGroupKey? {
+        switch key {
+        case .updated, .created, .size: nil
+        case .status: .status
+        case .merge: .merge
+        case .review: .review
+        case .checks: .checks
+        }
+    }
+
+    /// The group a pull request's states put it in, for a grouping by one of them. Nil for
+    /// another grouping.
+    static func stateGroup(_ states: PullRequestStates, by key: ListGroupKey) -> StateGroup? {
+        switch key {
+        case .none, .repository, .author:
+            return nil
+        case .status:
+            let status = states.status
+            return StateGroup(id: "status:\(status.rawValue)", title: status.name,
+                              rank: PullRequestStates.Status.allCases.firstIndex(of: status) ?? 0)
+        case .merge:
+            guard let merge = states.merge else {
+                return StateGroup(id: "merge:none", title: PullRequestStates.noMergeName, rank: PullRequestStates.Merge.allCases.count)
+            }
+            return StateGroup(id: "merge:\(merge.rawValue)", title: merge.name, rank: PullRequestStates.Merge.allCases.firstIndex(of: merge) ?? 0)
+        case .review:
+            let review = states.review
+            return StateGroup(id: "review:\(review.rawValue)", title: review.name,
+                              rank: PullRequestStates.Review.allCases.firstIndex(of: review) ?? 0)
+        case .checks:
+            let mix = states.checks.mix
+            return StateGroup(id: "checks:\(mix.key)", title: mix.name, rank: mix.rank)
+        }
     }
 
     /// How two pull requests compare by one key, with "descending" meaning the left one is
-    /// newer, larger or more urgent.
-    static func compare(_ lhs: PullRequest, _ rhs: PullRequest, by key: ListSortKey, statusRank: [PullRequest.ID: Int]) -> ComparisonResult {
+    /// newer, larger or earlier in the state's order.
+    static func compare(_ lhs: PullRequest, _ rhs: PullRequest, by key: ListSortKey, states: [PullRequest.ID: PullRequestStates]) -> ComparisonResult {
         func order<T: Comparable>(_ left: T, _ right: T) -> ComparisonResult {
             left == right ? .orderedSame : (left > right ? .orderedDescending : .orderedAscending)
         }
@@ -108,9 +147,10 @@ extension ListArrangement {
         case .updated: return order(lhs.updatedAt, rhs.updatedAt)
         case .created: return order(lhs.createdAt, rhs.createdAt)
         case .size: return order(lhs.additions + lhs.deletions, rhs.additions + rhs.deletions)
-        case .status:
-            // A lower rank is more urgent, so it counts as the larger.
-            return order(statusRank[rhs.id] ?? 0, statusRank[lhs.id] ?? 0)
+        case .status, .merge, .review, .checks:
+            guard let group = stateGroup(key), let left = states[lhs.id], let right = states[rhs.id] else { return .orderedSame }
+            // A lower rank comes first, so it counts as the larger.
+            return order(stateGroup(right, by: group)?.rank ?? 0, stateGroup(left, by: group)?.rank ?? 0)
         }
     }
 
@@ -121,7 +161,7 @@ extension ListArrangement {
             var title: String
             /// For name order: the signed-in person first, then the title.
             var isViewer: Bool
-            /// For status order.
+            /// For the order of a state's values.
             var rank: Int
         }
         func key(_ pr: PullRequest) -> Key {
@@ -133,9 +173,9 @@ extension ListArrangement {
                 let isViewer = context.viewer.isViewer(pr.author)
                 return Key(id: "author:\(pr.author.login.lowercased())",
                            title: isViewer ? "You" : context.shorthands.name(for: pr.author).text, isViewer: isViewer, rank: 0)
-            case .status:
-                let badge = context.filter.status(pr).badge
-                return Key(id: "status:\(badge.rawValue)", title: badge.name, isViewer: false, rank: Self.rank(badge))
+            case .status, .merge, .review, .checks:
+                let group = Self.stateGroup(context.filter.states(pr), by: grouping.by)
+                return Key(id: group?.id ?? "", title: group?.title ?? "", isViewer: false, rank: group?.rank ?? 0)
             }
         }
         var order: [Key] = []
@@ -157,7 +197,7 @@ extension ListArrangement {
             let left = members[lhs]?.count ?? 0, right = members[rhs]?.count ?? 0
             return left != right ? left > right : byName(lhs, rhs)
         }
-        case .status: order.sorted { $0.rank != $1.rank ? $0.rank < $1.rank : byName($0, $1) }
+        case .natural: order.sorted { $0.rank != $1.rank ? $0.rank < $1.rank : byName($0, $1) }
         }
         return keys.map { PullRequestGroup(id: $0.id, title: $0.title, pullRequests: members[$0] ?? []) }
     }
@@ -167,7 +207,7 @@ extension ListArrangement {
         switch grouping.by {
         case .repository: .repository
         case .author: .author
-        case .none, .status: .nothing
+        case .none, .status, .merge, .review, .checks: .nothing
         }
     }
 }

@@ -15,18 +15,18 @@ import Testing
     @Test func setShowAndClearOnASavedList() throws {
         var result = run("lists", "change", "mine", "--description", "What I opened", "--sort", "status,updated:ascending")
         #expect(result.exitCode == 0, "\(result.errorOutput)")
-        #expect(result.output == "List Mine: gave it a description, sorted it by Status, most urgent first, then Updated, oldest first.\n")
+        #expect(result.output == "List Mine: gave it a description, sorted it by Status, draft first, then Updated, oldest first.\n")
 
         result = run("lists", "change", "mine", "--group-by", "repository", "--group-order", "count", "--groups-start", "closed")
         #expect(result.output == "List Mine: grouped it by Repository, the most pull requests first, starting closed.\n")
 
         result = run("lists", "show", "mine")
         #expect(result.output.contains("Description: What I opened\n"))
-        #expect(result.output.contains("Sorted by Status, most urgent first, then Updated, oldest first. Grouped by Repository, the most pull requests first, starting closed.\n"))
+        #expect(result.output.contains("Sorted by Status, draft first, then Updated, oldest first. Grouped by Repository, the most pull requests first, starting closed.\n"))
 
         result = run("lists", "list")
         let mine = try #require(result.output.split(separator: "\n").first { $0.hasPrefix("mine\t") })
-        #expect(mine.hasSuffix("\tBy me. Sorted by Status, most urgent first, then Updated, oldest first. Grouped by Repository, the most pull requests first, starting closed. Description: \u{201C}What I opened\u{201D}"))
+        #expect(mine.hasSuffix("\tBy me. Sorted by Status, draft first, then Updated, oldest first. Grouped by Repository, the most pull requests first, starting closed. Description: \u{201C}What I opened\u{201D}"))
         // A list with none of them reads as before.
         #expect(result.output.contains("needs-my-review\t53\tNeeds my review\tReview requested from me.\n"))
 
@@ -60,16 +60,16 @@ import Testing
     @Test func pullRequestsTakesOnlySortAndGrouping() throws {
         var result = run("lists", "change", "pull-requests", "--sort", "created", "--group-by", "status")
         #expect(result.exitCode == 0, "\(result.errorOutput)")
-        #expect(result.output == "Pull Requests: sorted it by Created, newest first, grouped it by Status, in status order, starting open.\n")
+        #expect(result.output == "Pull Requests: sorted it by Created, newest first, grouped it by Status, in the order of their values, starting open.\n")
         #expect(config.store.reload().pullRequestsArrangement.grouping.by == .status)
         #expect(try config.read(ListsFile.fileName).contains("pullRequestsList"))
 
         result = run("lists", "show", "pull-requests")
         #expect(result.output.contains("Only its sort and grouping can change."))
-        #expect(result.output.contains("Sorted by Created, newest first. Grouped by Status, in status order, starting open."))
+        #expect(result.output.contains("Sorted by Created, newest first. Grouped by Status, in the order of their values, starting open."))
 
         result = run("config", "show")
-        #expect(result.output.contains("  pull-requests\tPull Requests\tEvery open pull request.\n    Sorted by Created, newest first. Grouped by Status, in status order, starting open.\n"))
+        #expect(result.output.contains("  pull-requests\tPull Requests\tEvery open pull request.\n    Sorted by Created, newest first. Grouped by Status, in the order of their values, starting open.\n"))
 
         for refused in [["--name", "All"], ["--description", "All of them"], ["--filter", #"{"sets": []}"#]] {
             result = ControlCommand.run(["lists", "change", "pull-requests"] + refused + ["--config", config.folder.path])
@@ -89,11 +89,11 @@ import Testing
         result = run("lists", "change", "mine", "--sort", "size,size:ascending")
         #expect(result.errorOutput.contains("size is in the sort levels twice"))
         result = run("lists", "change", "mine", "--group-by", "label")
-        #expect(result.errorOutput.contains("Groupings: none, repository, author, status."))
+        #expect(result.errorOutput.contains("Groupings: none, repository, author, status, merge, review, checks."))
         result = run("lists", "change", "mine", "--group-order", "count")
         #expect(result.errorOutput.contains("The list is not grouped, so its groups have no order."))
         result = run("lists", "change", "mine", "--group-by", "repository", "--group-order", "status")
-        #expect(result.errorOutput.contains("Groups by repository can be in these orders: name, count. Not status."))
+        #expect(result.errorOutput.contains("Groups by repository can be in these orders: name, count. Not natural."))
         result = run("lists", "change", "mine", "--groups-start", "ajar")
         #expect(result.errorOutput.contains("Groups start open or closed"))
         #expect(try config.versions().map(\.summary).allSatisfy { !$0.hasPrefix("List Mine") }, "mistakes change nothing")
@@ -149,7 +149,7 @@ import Testing
         #expect(report.description == "What I opened")
         #expect(report.sortLevels == [ListSortLevel(.status), ListSortLevel(.updated, .ascending)])
         #expect(report.grouping == ListGrouping(by: .author, order: .count, startsOpen: false))
-        #expect(report.arrangement == "Sorted by Status, most urgent first, then Updated, oldest first. Grouped by Author, the most pull requests first, starting closed.")
+        #expect(report.arrangement == "Sorted by Status, draft first, then Updated, oldest first. Grouped by Author, the most pull requests first, starting closed.")
         #expect(try config.versions().first?.author == "MCP")
 
         answer = try call("list_change", ["id": "pull-requests", "groupBy": "repository"])
@@ -161,12 +161,12 @@ import Testing
         answer = try call("list_change", ["id": "pull-requests", "name": "All"])
         #expect(answer.isError && answer.text.contains("only its sortLevels, groupBy, groupOrder and groupsStartOpen can change"))
         answer = try call("list_change", ["id": "mine", "sortLevels": [["by": "priority"]]])
-        #expect(answer.isError && answer.text.contains("Keys: updated, created, size, status."))
+        #expect(answer.isError && answer.text.contains("Keys: updated, created, size, status, merge, review, checks."))
         answer = try call("list_change", ["id": "mine", "sortLevels": "status"])
         #expect(answer.isError)
         answer = try call("list_add", ["id": "big", "name": "Big", "filter": ["sets": []], "sortLevels": [["by": "size"]], "groupBy": "status"])
         #expect(!answer.isError, "\(answer.text)")
-        #expect(config.store.reload().savedFilters.last?.arrangement.grouping.order == .status)
+        #expect(config.store.reload().savedFilters.last?.arrangement.grouping.order == .natural)
     }
 
     @Test func theToolsListTheKeysFromTheTypes() throws {

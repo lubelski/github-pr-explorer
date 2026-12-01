@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import PRInspectorCore
 
-/// The main window's list and details: what a row shows, the badge and the time in status,
+/// The main window's list and details: what a row shows, the four states and the time in status,
 /// the pill's segments and its shorter forms, the folders that change, the description without
 /// its images, and the rail's cards.
 @Suite struct ListAndDetailsSummaryTests {
@@ -35,11 +35,9 @@ import Testing
         return pr
     }
 
-    func status(_ state: StatusSentence.State) -> StatusSentence {
-        StatusSentence(state: state, symbol: .check, sentence: "", reasons: [], isReviewRequestedFromViewer: false)
-    }
+    func states(_ pr: PullRequest) -> PullRequestStates { pr.states(for: MockCast.viewer) }
 
-    // MARK: Durations and the badge
+    // MARK: Durations
 
     static let durations: [(TimeInterval, String)] = [
         (20, "<1 min"), (60, "1 min"), (40 * 60, "40 min"), (59 * 60 + 59, "59 min"),
@@ -51,74 +49,46 @@ import Testing
         #expect(ListAndDetailsDuration.text(seconds) == text)
     }
 
-    /// The badge names the status only, with no time in it.
-    @Test func badgeText() {
-        let expected: [StatusSentence.Badge: String] = [
-            .draft: "Draft", .merging: "In merge queue", .mergeConflicts: "Conflicts", .checkFailed: "Check failed",
-            .changesRequested: "Changes requested", .running: "Checks running", .failing: "Optional check failed",
-            .threads: "Threads unresolved", .waitingOnReview: "Waiting on review", .needsReviewer: "No reviewer",
-            .behind: "Behind base", .ready: "Ready", .merged: "Merged", .closed: "Closed",
-        ]
-        #expect(Set(expected.keys) == Set(StatusSentence.Badge.allCases))
-        for badge in StatusSentence.Badge.allCases {
-            #expect(ListAndDetailsBadge.shortName(badge) == expected[badge], "\(badge)")
-        }
-        // No two statuses share a badge.
-        #expect(Set(expected.values).count == expected.count)
-    }
-
     // MARK: Time in status
 
-    @Test func failedCheckCountsFromItsFailure() {
+    @Test func openCountsFromReadyForReviewOrOpening() {
         var pr = pullRequest()
-        pr.checks = [
-            Check(name: "lint", state: .passed, isRequired: true, startedAt: ago(minutes: 90), finishedAt: ago(minutes: 85)),
-            Check(name: "e2e-chrome", state: .failed, isRequired: true, startedAt: ago(minutes: 60), finishedAt: ago(minutes: 40)),
-            Check(name: "e2e-safari", state: .failed, isRequired: true, startedAt: ago(minutes: 60), finishedAt: ago(minutes: 20)),
-        ]
-        let time = ListAndDetailsTimeInStatus.of(pr, status: status(.requiredChecksFailed), now: now)
-        #expect(time.since == ago(minutes: 40))
-        #expect(time.basis == "since e2e-chrome failed")
-        #expect(!time.isEstimate)
+        let opened = ListAndDetailsTimeInStatus.of(pr, status: .open, now: now)
+        #expect(opened.since == pr.createdAt)
+        #expect(opened.basis == "since it was opened")
+        #expect(!opened.isEstimate)
+        pr.timeline = [TimelineEvent(id: "e1", kind: .readyForReview, actor: ada, occurredAt: ago(minutes: 300), summary: "")]
+        let ready = ListAndDetailsTimeInStatus.of(pr, status: .open, now: now)
+        #expect(ready.since == ago(minutes: 300))
+        #expect(ready.basis == "since it was marked ready for review")
+        #expect(ListAndDetailsDuration.text(ready.seconds(now: now)) == "5 h")
     }
 
-    @Test func readyCountsFromTheLastThingThatMadeItReady() {
+    @Test func aDraftCountsFromBecomingOne() {
         var pr = pullRequest()
-        pr.checks = [Check(name: "ci", state: .passed, isRequired: true, startedAt: ago(minutes: 400), finishedAt: ago(minutes: 360))]
-        pr.reviews = [Review(id: "r1", reviewer: sam, state: .approved, submittedAt: ago(minutes: 300))]
-        let time = ListAndDetailsTimeInStatus.of(pr, status: status(.readyToMerge), now: now)
-        #expect(time.since == ago(minutes: 300))
-        #expect(time.basis == "since Sam Rivera approved")
-        #expect(ListAndDetailsDuration.text(time.seconds(now: now)) == "5 h")
+        pr.isDraft = true
+        #expect(ListAndDetailsTimeInStatus.of(pr, status: .draft, now: now).basis == "since it was opened as a draft")
+        pr.timeline = [TimelineEvent(id: "e1", kind: .convertedToDraft, actor: ada, occurredAt: ago(minutes: 70), summary: "")]
+        #expect(ListAndDetailsTimeInStatus.of(pr, status: .draft, now: now).since == ago(minutes: 70))
     }
 
-    @Test func runningAndWaitingCountFromTheirStart() {
-        var pr = pullRequest()
-        pr.checks = [Check(name: "ci", state: .running, isRequired: true, startedAt: ago(minutes: 12))]
-        #expect(ListAndDetailsTimeInStatus.of(pr, status: status(.checksRunning), now: now).since == ago(minutes: 12))
-        pr.checks = []
-        pr.reviewRequests = [
-            ReviewRequest(reviewer: .person(sam), requestedAt: ago(minutes: 90)),
-            ReviewRequest(reviewer: .person(ada), requestedAt: ago(minutes: 200)),
-        ]
-        #expect(ListAndDetailsTimeInStatus.of(pr, status: status(.waitingOnReviewers), now: now).since == ago(minutes: 200))
-    }
-
-    @Test func conflictsCountFromTheLastPushAndSaySo() {
+    @Test func theMergeQueueCountsFromJoiningOrTheLastPushAndSaysSo() {
         var pr = pullRequest()
         pr.timeline = [TimelineEvent(id: "e1", kind: .pushedCommits, actor: ada, occurredAt: ago(minutes: 70), summary: "")]
-        let time = ListAndDetailsTimeInStatus.of(pr, status: status(.mergeConflicts), now: now)
+        let time = ListAndDetailsTimeInStatus.of(pr, status: .inMergeQueue, now: now)
         #expect(time.since == ago(minutes: 70))
         #expect(time.isEstimate)
+        pr.timeline.append(TimelineEvent(id: "e2", kind: .addedToMergeQueue, actor: ada, occurredAt: ago(minutes: 20), summary: ""))
+        #expect(ListAndDetailsTimeInStatus.of(pr, status: .inMergeQueue, now: now).since == ago(minutes: 20))
         // With no push either, the last update.
         pr.timeline = []
-        #expect(ListAndDetailsTimeInStatus.of(pr, status: status(.mergeConflicts), now: now).since == pr.updatedAt)
+        #expect(ListAndDetailsTimeInStatus.of(pr, status: .inMergeQueue, now: now).since == pr.updatedAt)
     }
 
     @Test func aTimeAfterNowIsNow() {
         var pr = pullRequest()
-        pr.checks = [Check(name: "ci", state: .running, isRequired: true, startedAt: now.addingTimeInterval(600))]
-        let time = ListAndDetailsTimeInStatus.of(pr, status: status(.checksRunning), now: now)
+        pr.createdAt = now.addingTimeInterval(600)
+        let time = ListAndDetailsTimeInStatus.of(pr, status: .open, now: now)
         #expect(time.seconds(now: now) == 0)
     }
 
@@ -152,18 +122,18 @@ import Testing
         var pr = pullRequest()
         pr.files = [file("app/a.tsx", 210, 180), file("tests/a.test.tsx", 40, 0)]
         pr.reviews = [Review(id: "r1", reviewer: sam, state: .approved, submittedAt: ago(minutes: 300))]
-        let row = ListAndDetailsRow(pullRequest: pr, status: status(.readyToMerge), now: now, repositoryName: "Web")
+        pr.timeline = [TimelineEvent(id: "e1", kind: .readyForReview, actor: ada, occurredAt: ago(minutes: 300), summary: "")]
+        let row = ListAndDetailsRow(pullRequest: pr, states: states(pr), now: now, repositoryName: "Web")
         #expect(row.title == pr.title)
-        #expect(row.badgeText == "Ready")
-        // The time is still worked out, for the badge's hover readout.
+        #expect(row.states == states(pr))
+        // The time is worked out, for the states' hover readout.
         #expect(row.timeText == "5 h")
-        #expect(row.mergeabilityNote == nil)
         #expect(row.whoAndWhere == "Web #9112 \u{00B7} Ada Park")
         #expect(row.segments.map(\.kind) == [.application, .tests])
     }
 
     @Test func aRowWithNoLinesChangedHasAnEmptyPill() {
-        let row = ListAndDetailsRow(pullRequest: pullRequest(), status: status(.draft), now: now)
+        let row = ListAndDetailsRow(pullRequest: pullRequest(), states: states(pullRequest()), now: now)
         #expect(row.segments.isEmpty)
         #expect(row.whoAndWhere == "acme/web #9112 \u{00B7} Ada Park")
     }
@@ -231,29 +201,29 @@ import Testing
 
     @Test func statusCard() {
         var pr = pullRequest()
-        pr.checks = (0..<19).map { Check(name: "c\($0)", state: .passed, isRequired: true, startedAt: ago(minutes: 400), finishedAt: ago(minutes: 300)) }
-        var card = ListAndDetailsStatusCard(pullRequest: pr, status: status(.readyToMerge), now: now)
-        #expect(card.name == "Ready to merge")
-        #expect(card.time == "5 h")
+        pr.reviewDecision = .approved
+        pr.mergeState = MergeState(mergeability: .mergeable)
+        pr.checks = (0..<19).map { Check(name: "c\($0)", state: .passed, isRequired: true) }
+        var card = ListAndDetailsStatusCard(pullRequest: pr, states: states(pr), now: now)
+        #expect(card.status == "Open for 3 d")
+        #expect(card.merge == "Clean")
+        #expect(card.review == "Approved")
         #expect(card.checks == "19 passed")
-        #expect(card.checksTone == .positive)
-        #expect(card.review == "Nobody yet")
+        #expect(card.otherChecks == nil)
 
-        pr.checks.append(Check(name: "e2e", state: .failed, isRequired: true, finishedAt: ago(minutes: 10)))
-        pr.reviews = [
-            Review(id: "r1", reviewer: sam, state: .changesRequested, submittedAt: ago(minutes: 100)),
-            Review(id: "r2", reviewer: sam, state: .approved, submittedAt: ago(minutes: 50)),
-            Review(id: "r3", reviewer: ada, state: .approved, submittedAt: ago(minutes: 40)),
-        ]
-        card = ListAndDetailsStatusCard(pullRequest: pr, status: status(.requiredChecksFailed), now: now)
+        pr.checks.append(Check(name: "e2e", state: .failed, isRequired: true))
+        pr.checks.append(Check(name: "docs", state: .skipped, isRequired: false))
+        pr.mergeState = MergeState(mergeability: .conflicting)
+        pr.reviewDecision = .reviewRequired
+        pr.reviewRequests = [ReviewRequest(reviewer: .person(MockCast.viewer.person), requestedAt: ago(minutes: 5))]
+        card = ListAndDetailsStatusCard(pullRequest: pr, states: states(pr), now: now)
+        #expect(card.merge == "Conflicts with main")
+        #expect(card.review == "Review required, requested from you")
         #expect(card.checks == "1 failed, 19 passed")
-        #expect(card.checksTone == .negative)
-        // A reviewer's latest review counts, so Sam's approval replaces the changes asked for.
-        #expect(card.review == "Approved by Sam Rivera +1")
+        #expect(card.otherChecks == "1 skipped")
 
-        pr.reviews = []
-        pr.reviewRequests = [ReviewRequest(reviewer: .person(sam), requestedAt: ago(minutes: 5))]
-        #expect(ListAndDetailsStatusCard(pullRequest: pr, status: status(.waitingOnReviewers), now: now).review == "Waiting on 1")
+        pr.state = .merged
+        #expect(ListAndDetailsStatusCard(pullRequest: pr, states: states(pr), now: now).merge == "Not open")
     }
 
     @Test func headerCount() {

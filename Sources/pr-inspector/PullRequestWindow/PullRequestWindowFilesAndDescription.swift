@@ -2,124 +2,21 @@ import AppKit
 import PRInspectorCore
 import SwiftUI
 
-// The pull request window's panels, Files and Description (Figma rows F.14 and F.16). Each is
-// hidden, docked beside the lens, or floating over it. A docked panel has two buttons, detach to
-// float it and close; a floating one has a pin to dock it again and close. No words: the owner,
-// "instead of saying the words we'd have a little [x] a [pin] icon or some such. I've seen
-// 'detach' as verb for going from docked to floating". A toggle brings each back where it was:
-// the sidebar toggle at the header's right end for Description, the Files toggle at the lens
-// bar's left end for Files.
+// The list of files the Changes tab shows at its leading side, and the description with what
+// the author declared beside it, which the Description tab shows.
 
-/// A panel's frame: its name and count in small capitals, its two buttons, then what it holds.
-struct PullRequestWindowPanelFrame<Content: View>: View {
-    let panel: PullRequestWindowPanel
-    let count: Int?
-    @Binding var arrangement: PullRequestWindowArrangement
-    @ViewBuilder let content: () -> Content
-
-    var body: some View {
-        let floats = arrangement.place(of: panel) == .floating
-        VStack(spacing: 0) {
-            HStack(spacing: 4) {
-                Text(count.map { "\(panel.title.uppercased()) \u{00B7} \($0)" } ?? panel.title.uppercased())
-                    .font(.system(size: 10, weight: .semibold))
-                    .kerning(0.4)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                Spacer(minLength: 8)
-                if floats {
-                    PullRequestWindowPanelButton(symbol: "pin", label: "Pin \(panel.title)",
-                                                 help: "Pin: dock \(panel.title) beside the lens") {
-                        arrangement = arrangement.docking(panel)
-                    }
-                } else {
-                    PullRequestWindowPanelButton(symbol: "pip.enter", label: "Detach \(panel.title)",
-                                                 help: "Detach: float \(panel.title) over the lens, which keeps its full width") {
-                        arrangement = arrangement.floating(panel)
-                    }
-                }
-                PullRequestWindowPanelButton(symbol: "xmark", label: "Close \(panel.title)",
-                                             help: "Close: hide \(panel.title). \(panel.toggleLocation) brings it back") {
-                    arrangement = arrangement.hiding(panel)
-                }
-            }
-            .padding(.leading, 12)
-            .padding(.trailing, 6)
-            .frame(height: PullRequestWindowFilesPanel.headerHeight)
-            .overlay(alignment: .bottom) { Rectangle().fill(Style.hairline.opacity(0.7)).frame(height: 1) }
-            content()
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(panel.title)
-    }
-}
-
-extension PullRequestWindowPanel {
-    /// Where the toggle that brings the panel back is, for a close button's tooltip.
-    var toggleLocation: String {
-        switch self {
-        case .files: "The Files toggle left of the lenses"
-        case .description: "The sidebar toggle at the header's right end"
-        }
-    }
-}
-
-/// A panel's small icon button, on a faint square as F.16 draws it.
-struct PullRequestWindowPanelButton: View {
-    let symbol: String
-    let label: String
-    let help: String
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(.secondary)
-                .frame(width: 20, height: 18)
-                .background(RoundedRectangle(cornerRadius: 4).fill(Color.primary.opacity(0.06)))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .help(help)
-        .accessibilityLabel(label)
-    }
-}
-
-extension View {
-    /// A floating panel's card: the surface, rounded, with a hairline edge and a soft shadow, over
-    /// the lens.
-    func pullRequestWindowFloatingCard() -> some View {
-        let shape = RoundedRectangle(cornerRadius: 10)
-        return self
-            .background(Style.surface)
-            .clipShape(shape)
-            .overlay(shape.strokeBorder(Style.hairline, lineWidth: 1))
-            .shadow(color: .black.opacity(0.16), radius: 14, y: 4)
-    }
-}
-
-// MARK: - Files
-
-/// Every changed file by folder, each with its lines added and removed. Choosing one shows the
-/// Changes lens at it, turning its kind back on if the toolbar hid it. The file last chosen is
-/// marked.
-struct PullRequestWindowFilesPanel: View {
+/// Every changed file by folder, each with its lines added and removed: a column at the Changes
+/// tab's leading side, which the Files toggle at the far left of its toolbar shows and hides
+/// (Figma row G.4). Choosing a file scrolls the diff to it, turning its kind back on if the
+/// toolbar hid it. The file last chosen is marked.
+struct PullRequestWindowFilesColumn: View {
     let folders: [PullRequestFileFolder]
     let chosen: String?
     let choose: (ChangedFile) -> Void
 
-    static let headerHeight: CGFloat = 30
     static let folderHeight: CGFloat = 24
     static let fileHeight: CGFloat = 22
     static let verticalPadding: CGFloat = 6
-
-    /// The panel's whole height, header included, with every file showing: a floating panel is
-    /// no taller than this.
-    static func height(_ folders: [PullRequestFileFolder]) -> CGFloat {
-        headerHeight + verticalPadding * 2
-            + folders.reduce(0) { $0 + folderHeight + CGFloat($1.files.count) * fileHeight }
-    }
 
     var body: some View {
         ScrollView(.vertical) {
@@ -170,31 +67,8 @@ struct PullRequestWindowFilesPanel: View {
 
 // MARK: - Description
 
-/// The Description panel: what the Description lens shows, in a narrower column beside or over
-/// another lens. Floating, it is only as tall as it needs to be, and scrolls past that.
-struct PullRequestWindowDescriptionPanel: View {
-    let model: AppModel
-    let pullRequest: PullRequest
-    let scrollsOnlyWhenNeeded: Bool
-
-    var body: some View {
-        let content = PullRequestWindowDescriptionContent(model: model, pullRequest: pullRequest)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        if scrollsOnlyWhenNeeded {
-            ViewThatFits(in: .vertical) {
-                content
-                ScrollView(.vertical) { content }
-            }
-        } else {
-            ScrollView(.vertical) { content }
-        }
-    }
-}
-
 /// The description, and what the author declared beside it: labels, linked issues, the
-/// milestone and who is assigned. The Description lens and the Description panel both show it.
+/// milestone and who is assigned. The Description tab shows it.
 struct PullRequestWindowDescriptionContent: View {
     let model: AppModel
     let pullRequest: PullRequest

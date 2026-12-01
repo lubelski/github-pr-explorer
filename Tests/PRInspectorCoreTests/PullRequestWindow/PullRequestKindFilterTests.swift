@@ -40,7 +40,7 @@ import Testing
         #expect(filter.hidden == ["tests", "docs"])
         let shown = PullRequestFileFolder.group(files).flatMap { $0.files(shownBy: filter) }
         #expect(shown.map(\.path) == ["a/x.ts", "a/y.ts"])
-        // Showing one kind again, as choosing a hidden file in the Files panel does, keeps the rest hidden.
+        // Showing one kind again, as choosing a hidden file in the list of files does, keeps the rest hidden.
         #expect(filter.showing(kind("docs")).hidden == ["tests"])
     }
 

@@ -5,12 +5,13 @@ import Foundation
 // the list's header says about them, and the buttons the header and the editor's footer offer
 // (Figma rows E.2, E.4 and E.8).
 //
-// A change is a trial until it is saved. On a saved list the trial can be its filter, its sort
-// and grouping, its name and its description; the header says "Edited" and offers Revert and
-// Save, which writes all of them into the list. On Pull Requests only the filter is a trial; the
-// header says "Filtered" and offers Clear and Save List…, which keeps the filter, sort and
-// grouping as a new list. Pull Requests' sort and grouping are kept as soon as they change, so
-// they are never a trial. Choosing another list drops the trial.
+// A change is a trial until it is saved. On a saved list the trial can be its filter, its sort,
+// grouping and columns (its arrangement), its name and its description; the header says
+// "Edited" and offers Revert and Save, which writes all of them into the list. On Pull Requests
+// only the filter is a trial; the header says "Filtered" and offers Clear and Save List…, which
+// keeps the filter, sort, grouping and columns as a new list. Pull Requests' sort, grouping and
+// columns are kept as soon as they change, so they are never a trial. Choosing another list
+// drops the trial.
 
 /// The lists, the one chosen, and the changes tried on it and not saved.
 ///
@@ -25,8 +26,8 @@ public struct ListFilterState: Sendable, Hashable {
     /// A filter tried in the view editor and not saved. Never one equivalent to the chosen
     /// list's own filter: trying that drops it instead.
     public private(set) var applied: PullRequestFilter?
-    /// A sort and grouping tried on a saved list and not saved. Never the list's own, and never
-    /// set on Pull Requests, whose arrangement is kept at once (`setArrangement`).
+    /// A sort, grouping and columns tried on a saved list and not saved. Never the list's own,
+    /// and never set on Pull Requests, whose arrangement is kept at once (`setArrangement`).
     public private(set) var appliedArrangement: ListArrangement?
     /// The name as typed in the view editor, kept as typed so the field shows what was typed.
     /// Only on a saved list. Nil, or a name that trims to the saved one, is no change.
@@ -53,7 +54,8 @@ public struct ListFilterState: Sendable, Hashable {
         applied ?? chosen.filter
     }
 
-    /// How the list is sorted and grouped: the arrangement tried on it, or else its own.
+    /// How the list is sorted and grouped, and the columns it shows: the arrangement tried on
+    /// it, or else its own.
     public var arrangement: ListArrangement {
         appliedArrangement ?? chosen.arrangement
     }
@@ -99,7 +101,8 @@ public struct ListFilterState: Sendable, Hashable {
         applied.map { !$0.isEquivalent(to: chosen.filter) } ?? false
     }
 
-    /// True when a sort or grouping is tried that the chosen list does not have.
+    /// True when a sort, grouping or choice of columns is tried that the chosen list does not
+    /// have.
     public var arrangementIsChanged: Bool {
         appliedArrangement.map { $0 != chosen.arrangement } ?? false
     }
@@ -250,11 +253,11 @@ public struct ListFilterState: Sendable, Hashable {
         applied = filter.isEquivalent(to: chosen.filter) ? nil : filter
     }
 
-    /// A sort and grouping chosen in the view editor. On a saved list it is tried, and the list
-    /// says Edited until it is saved or reverted; one equal to the list's own is no change. On
-    /// Pull Requests it is kept at once: it becomes Pull Requests' own here, and is returned
-    /// for the window to write (`pullRequestsList` in the file). Returns nil when there is
-    /// nothing to write.
+    /// A sort, grouping or choice of columns, from the view editor or the table's header. On a
+    /// saved list it is tried, and the list says Edited until it is saved or reverted; one
+    /// equal to the list's own is no change. On Pull Requests it is kept at once: it becomes
+    /// Pull Requests' own here, and is returned for the window to write (`pullRequestsList` in
+    /// the file). Returns nil when there is nothing to write.
     public mutating func setArrangement(_ arrangement: ListArrangement) -> ListArrangement? {
         guard chosen.isPullRequests else {
             appliedArrangement = arrangement == chosen.arrangement ? nil : arrangement

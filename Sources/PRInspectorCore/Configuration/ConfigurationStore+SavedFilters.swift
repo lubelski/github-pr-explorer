@@ -27,7 +27,7 @@ extension ConfigurationStore {
     public func changeSavedFilter(id: String, author: ChangeAuthor,
                                   _ change: (inout SavedFilter) -> Void) throws(ConfigurationError) -> SavedFilter {
         if id == SavedFilter.pullRequestsID {
-            throw ConfigurationError("Pull Requests is built in: its name, conditions and place cannot change, only its sort and grouping.")
+            throw ConfigurationError("Pull Requests is built in: its name, conditions and place cannot change, only its sort, grouping and columns.")
         }
         var changed: SavedFilter?
         try changeSavedFilters(author: author, summary: nil) { (filters) throws(ConfigurationError) in
@@ -73,7 +73,7 @@ extension ConfigurationStore {
         }
     }
 
-    /// Changes the sort and grouping of Pull Requests, which is built in and keeps them in
+    /// Changes the sort, grouping and columns of Pull Requests, which is built in and keeps them in
     /// `pullRequestsList`, or of a saved filter, by id. Returns the list as it now is.
     @discardableResult
     public func changeListArrangement(id: String, author: ChangeAuthor,
@@ -158,7 +158,7 @@ extension ConfigurationStore {
 
     private static func existing(_ id: String, in filters: [SavedFilter]) throws(ConfigurationError) -> Int {
         if id == SavedFilter.pullRequestsID {
-            throw ConfigurationError("Pull Requests is built in: it is always first and cannot be renamed, moved or removed, and only its sort and grouping can change.")
+            throw ConfigurationError("Pull Requests is built in: it is always first and cannot be renamed, moved or removed, and only its sort, grouping and columns can change.")
         }
         guard let index = filters.firstIndex(where: { $0.id == id }) else {
             let ids = filters.map(\.id)
@@ -192,7 +192,7 @@ extension ConfigurationStore {
     }
 
     /// "sorted it by Status, most urgent first", "grouped it by Repository, in name order,
-    /// starting open", or "changed nothing".
+    /// starting open", "turned off the Size column", or "changed nothing".
     static func describeArrangementChange(from old: ListArrangement, to new: ListArrangement) -> [String] {
         var parts: [String] = []
         if old.sortLevels != new.sortLevels {
@@ -202,6 +202,13 @@ extension ConfigurationStore {
         if old.grouping != new.grouping {
             parts.append(new.grouping.isGrouped ? "grouped it by \(new.grouping.by.title), \(new.grouping.order.words), starting \(new.grouping.startsOpen ? "open" : "closed")"
                          : "stopped grouping it")
+        }
+        let turnedOff = new.hiddenColumns.subtracting(old.hiddenColumns), turnedOn = old.hiddenColumns.subtracting(new.hiddenColumns)
+        if !turnedOff.isEmpty {
+            parts.append("turned off the \(PullRequestTableColumn.words(turnedOff)) column\(turnedOff.count == 1 ? "" : "s")")
+        }
+        if !turnedOn.isEmpty {
+            parts.append("turned on the \(PullRequestTableColumn.words(turnedOn)) column\(turnedOn.count == 1 ? "" : "s")")
         }
         return parts.isEmpty ? ["changed nothing"] : parts
     }

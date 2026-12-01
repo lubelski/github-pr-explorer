@@ -18,8 +18,9 @@ public struct SavedFilter: Codable, Sendable, Hashable, Identifiable {
     /// One line about the list, shown quietly in its header. Nil when it has none. Everything,
     /// the Pull Requests row, has none.
     public var description: String?
-    /// How its pull requests are sorted and grouped. `sortLevels` and `grouping` in the file.
-    /// Everything's is `ListsFile.pullRequestsList`.
+    /// How its pull requests are sorted and grouped, and the table's columns it turns off.
+    /// `sortLevels`, `grouping` and `hiddenColumns` in the file. Everything's is
+    /// `ListsFile.pullRequestsList`.
     public var arrangement: ListArrangement
 
     public init(id: String, name: String, filter: PullRequestFilter, showsAsTab: Bool = true,
@@ -32,7 +33,7 @@ public struct SavedFilter: Codable, Sendable, Hashable, Identifiable {
         self.arrangement = arrangement
     }
 
-    enum CodingKeys: String, CodingKey { case id, name, filter, showsAsTab, description, sortLevels, grouping }
+    enum CodingKeys: String, CodingKey { case id, name, filter, showsAsTab, description, sortLevels, grouping, hiddenColumns }
 
     /// The keys a saved filter could hold when the list had a grouping and an order of its
     /// own: `groupBy`, `starredOnTop` and `groupOrder`. A file that still has them loads, and
@@ -40,9 +41,10 @@ public struct SavedFilter: Codable, Sendable, Hashable, Identifiable {
     public static let retiredKeys: Set<String> = ["groupBy", "starredOnTop", "groupOrder"]
 
     /// `showsAsTab` may be left out, and is then true, as the schema's default says. So may
-    /// `description`, `sortLevels` and `grouping`, which a file written before them never has.
-    /// A sort or grouping value this app does not have is left out, not refused
-    /// (`ListArrangement.read`), and `ListsFile.arrangementNotes` reports it.
+    /// `description`, `sortLevels`, `grouping` and `hiddenColumns`, which a file written before
+    /// them never has: such a list shows every column. A sort, grouping or column this app does
+    /// not have is left out, not refused (`ListArrangement.read`), and
+    /// `ListsFile.arrangementNotes` reports it.
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(String.self, forKey: .id)
@@ -50,7 +52,8 @@ public struct SavedFilter: Codable, Sendable, Hashable, Identifiable {
         filter = try container.decode(PullRequestFilter.self, forKey: .filter)
         showsAsTab = try container.decodeIfPresent(Bool.self, forKey: .showsAsTab) ?? true
         description = try container.decodeIfPresent(String.self, forKey: .description)
-        arrangement = try ListArrangement.read(container, sortLevels: .sortLevels, grouping: .grouping).arrangement
+        arrangement = try ListArrangement.read(container, sortLevels: .sortLevels, grouping: .grouping,
+                                               hiddenColumns: .hiddenColumns).arrangement
     }
 
     /// The keys a file written before descriptions, sorting and grouping had, in the same form;
@@ -62,7 +65,7 @@ public struct SavedFilter: Codable, Sendable, Hashable, Identifiable {
         try container.encode(filter, forKey: .filter)
         try container.encode(showsAsTab, forKey: .showsAsTab)
         if let description = Self.cleanDescription(description) { try container.encode(description, forKey: .description) }
-        try arrangement.encode(into: &container, sortLevels: .sortLevels, grouping: .grouping)
+        try arrangement.encode(into: &container, sortLevels: .sortLevels, grouping: .grouping, hiddenColumns: .hiddenColumns)
     }
 
     /// A description as it is kept: one line, trimmed, or nil when nothing is left.
@@ -93,7 +96,8 @@ public struct SavedFilter: Codable, Sendable, Hashable, Identifiable {
     public static let earlierPullRequestsID = "everything"
 
     /// Pull Requests: always first, every open pull request, and not among the file's lists. It
-    /// cannot be renamed, moved, changed or removed; only its sort and grouping can change.
+    /// cannot be renamed, moved, changed or removed; only its sort, grouping and columns can
+    /// change.
     public static let everything = SavedFilter(id: pullRequestsID, name: "Pull Requests", filter: .everything)
 
     /// "Needs my review", the same pull requests as the list's fixed view of that name.
@@ -164,9 +168,9 @@ public struct ListsFile: Codable, Sendable, Hashable {
 
     public var formatVersion: Int
     public var lists: [SavedFilter]
-    /// Pull Requests' own sort and grouping, `pullRequestsList` in the file. Pull Requests is
-    /// built in and not among the lists, so its arrangement is kept beside them, in the same
-    /// file, and travels with the folder. Left out when standard.
+    /// Pull Requests' own sort, grouping and columns, `pullRequestsList` in the file. Pull
+    /// Requests is built in and not among the lists, so its arrangement is kept beside them, in
+    /// the same file, and travels with the folder. Left out when standard.
     public var pullRequestsList: ListArrangement
 
     public init(formatVersion: Int = currentFormatVersion, lists: [SavedFilter],
@@ -319,17 +323,18 @@ public struct ListsFile: Codable, Sendable, Hashable {
             ? earlierListsKey + path.dropFirst("lists".count) : path
     }
 
-    /// The sort and grouping values in a file that reading left out or replaced, with where in
-    /// the file. Each is a problem with one list, not with the file: the file is used, the list
+    /// The sort, grouping and column values in a file that reading left out or replaced, with
+    /// where in the file. Each is a problem with one list, not with the file: the file is used, the list
     /// shows without what could not be read, and `config validate` and Settings name it. Call
     /// it on a file that `decode` read.
     public static func arrangementNotes(_ data: Data) -> [ListArrangement.Note] {
         struct Holder: Decodable {
             var notes: [ListArrangement.Note]
-            enum CodingKeys: String, CodingKey { case sortLevels, grouping }
+            enum CodingKeys: String, CodingKey { case sortLevels, grouping, hiddenColumns }
             init(from decoder: any Decoder) throws {
                 let container = try decoder.container(keyedBy: CodingKeys.self)
-                notes = try ListArrangement.read(container, sortLevels: .sortLevels, grouping: .grouping).notes
+                notes = try ListArrangement.read(container, sortLevels: .sortLevels, grouping: .grouping,
+                                                 hiddenColumns: .hiddenColumns).notes
             }
         }
         struct File: Decodable {

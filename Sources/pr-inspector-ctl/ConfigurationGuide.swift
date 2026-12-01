@@ -3,12 +3,12 @@ import PRInspectorCore
 
 /// `configuration-guide` and MCP's `configuration_guide`: everything an agent needs to configure
 /// the app with this tool alone. Where the folder is, each file, the filter language with every
-/// field, operator and value, the sort and grouping keys, the general settings, which command and
-/// tool changes each thing, and one worked example.
+/// field, operator and value, the sort and grouping keys, the columns a list can turn off, the
+/// general settings, which command and tool changes each thing, and one worked example.
 ///
 /// Every list of names and values in it is built from the types the app and the validator use
-/// (`FilterField`, `FilterValues`, `ListSortKey`, `ListGroupKey`, `ConfigurationStore.settingDescriptions`
-/// and the rest), so a new field or value shows here without anyone editing this file. The plain
+/// (`FilterField`, `FilterValues`, `ListSortKey`, `ListGroupKey`, `PullRequestTableColumn`,
+/// `ConfigurationStore.settingDescriptions` and the rest), so a new field or value shows here without anyone editing this file. The plain
 /// text is drawn from the same value `--json` prints.
 struct ConfigurationGuide: Codable, Equatable {
     struct File: Codable, Equatable {
@@ -85,6 +85,18 @@ struct ConfigurationGuide: Codable, Equatable {
         var startsOpenByDefault: Bool
     }
 
+    struct Column: Codable, Equatable {
+        var column: String
+        /// The column's title in the table's header.
+        var title: String
+        var canBeTurnedOff: Bool
+    }
+
+    struct Columns: Codable, Equatable {
+        var shape: String
+        var columns: [Column]
+    }
+
     struct ShorthandKind: Codable, Equatable {
         var kind: String
         var `for`: String
@@ -117,6 +129,7 @@ struct ConfigurationGuide: Codable, Equatable {
     var filterLanguage: FilterLanguage
     var sorting: Sorting
     var grouping: Grouping
+    var columns: Columns
     var settings: [ConfigurationStore.SettingDescription]
     var shorthandKinds: [ShorthandKind]
     /// The Size column's breakdowns and the kinds of file: how they work, in a few sentences.
@@ -172,7 +185,7 @@ struct ConfigurationGuide: Codable, Equatable {
                      holds: "The general settings, listed under General settings below.",
                      changedWith: ["config set <key> <value>"]),
                 File(name: ListsFile.fileName,
-                     holds: "The lists, under lists, in the order the navigation list shows them, after the built-in Pull Requests row. Also pullRequestsList, the sort and grouping of Pull Requests itself. A folder with no file uses two lists, \(ListsFile.defaults.lists.map { "\"\($0.name)\"" }.joined(separator: " and ")).",
+                     holds: "The lists, under lists, in the order the navigation list shows them, after the built-in Pull Requests row. Also pullRequestsList, the sort, grouping and columns of Pull Requests itself. A folder with no file uses two lists, \(ListsFile.defaults.lists.map { "\"\($0.name)\"" }.joined(separator: " and ")).",
                      changedWith: ["lists add", "lists change", "lists move", "lists remove"]),
                 File(name: ShorthandsFile.fileName,
                      holds: "Short names the app draws in place of repositories, people and organizations, such as Web for acme/web. Display only: nothing sent to GitHub changes. Missing means none.",
@@ -186,8 +199,8 @@ struct ConfigurationGuide: Codable, Equatable {
             ],
             lists: [
                 "A list is a row in the main window's navigation list, below Pull Requests. It shows the open pull requests its filter matches, in its sort and grouping.",
-                "Each list has an id (lowercase letters, digits and hyphens, such as conflicts-in-api), a name, a filter, and optionally a description (one line shown quietly in the list's header), sort levels and a grouping.",
-                "Pull Requests is built in, with the id \(SavedFilter.pullRequestsID). It is always first and matches every open pull request. Only its sort and grouping can change.",
+                "Each list has an id (lowercase letters, digits and hyphens, such as conflicts-in-api), a name, a filter, and optionally a description (one line shown quietly in the list's header), sort levels, a grouping and the columns of its table it turns off.",
+                "Pull Requests is built in, with the id \(SavedFilter.pullRequestsID). It is always first and matches every open pull request. Only its sort, grouping and columns can change.",
                 "A filter applies to the open pull requests in the index: the built-in placeholder pull requests, or the ones synced from GitHub, as the pullRequestSource setting says.",
                 "Try a filter with `lists evaluate --filter <json>` before saving it as a list. It prints how many match and which.",
             ],
@@ -216,6 +229,11 @@ struct ConfigurationGuide: Codable, Equatable {
                 shape: "grouping is {\"by\": key, \"order\": order, \"startsOpen\": true or false}. On the command line: --group-by, --group-order and --groups-start open|closed.",
                 keys: groupKeys, orders: groupOrders,
                 startsOpenByDefault: ListGrouping(by: .repository).startsOpen),
+            columns: Columns(
+                shape: "hiddenColumns is a list of the columns of the list's table to turn off, such as [\"size\", \"statusAndMerge\"]. The rest show, and others take the room. Left out or empty, every column shows, as on a list saved before columns could be turned off. The Pull Request column always shows. In the window, a right-click on the table's header turns a column on or off. On the command line: --hidden-columns size,statusAndMerge, and --hidden-columns none shows every column.",
+                columns: PullRequestTableColumn.allCases.map {
+                    Column(column: $0.rawValue, title: $0.title, canBeTurnedOff: $0.canBeTurnedOff)
+                }),
             settings: ConfigurationStore.settingDescriptions,
             shorthandKinds: PRInspectorCore.ShorthandKind.allCases.map { ShorthandKind(kind: $0.rawValue, for: $0.identityDescription) },
             sizeBreakdowns: [
@@ -240,9 +258,10 @@ struct ConfigurationGuide: Codable, Equatable {
         Task(what: "Show every list, with counts", command: "lists list [--json]", mcpTool: "lists_list"),
         Task(what: "Show one list", command: "lists show <id> [--json]", mcpTool: "list_show"),
         Task(what: "Try a filter before saving it as a list", command: "lists evaluate --filter <json>", mcpTool: "filter_evaluate"),
-        Task(what: "Add a list", command: "lists add <id> --name <name> --filter <json> [--description <text>] [--sort <levels>] [--group-by <key>] [--group-order <order>] [--groups-start open|closed] [--position N]", mcpTool: "list_add"),
-        Task(what: "Change a list's name, id, filter, description, sort or grouping", command: "lists change <id> [--name <name>] [--new-id <id>] [--filter <json>] [list options]", mcpTool: "list_change"),
-        Task(what: "Change how Pull Requests is sorted or grouped", command: "lists change \(SavedFilter.pullRequestsID) [--sort <levels>] [--group-by <key>] [--group-order <order>] [--groups-start open|closed]", mcpTool: "list_change"),
+        Task(what: "Add a list", command: "lists add <id> --name <name> --filter <json> [--description <text>] [--sort <levels>] [--group-by <key>] [--group-order <order>] [--groups-start open|closed] [--hidden-columns <columns>] [--position N]", mcpTool: "list_add"),
+        Task(what: "Change a list's name, id, filter, description, sort, grouping or columns", command: "lists change <id> [--name <name>] [--new-id <id>] [--filter <json>] [list options]", mcpTool: "list_change"),
+        Task(what: "Turn a list's columns off or on", command: "lists change <id> --hidden-columns <columns>|none", mcpTool: "list_change"),
+        Task(what: "Change how Pull Requests is sorted or grouped, or its columns", command: "lists change \(SavedFilter.pullRequestsID) [--sort <levels>] [--group-by <key>] [--group-order <order>] [--groups-start open|closed] [--hidden-columns <columns>|none]", mcpTool: "list_change"),
         Task(what: "Move a list (1 is first after Pull Requests)", command: "lists move <id> <position>", mcpTool: "list_move"),
         Task(what: "Remove a list", command: "lists remove <id>", mcpTool: "list_remove"),
         Task(what: "List the shorthands", command: "shorthands list [--json]", mcpTool: "shorthands_list"),
@@ -379,6 +398,13 @@ struct ConfigurationGuide: Codable, Equatable {
         for order in grouping.orders { item("\(order.order) (\(order.title)): \(order.meaning)") }
         lines.append("startsOpen is \(grouping.startsOpenByDefault) by default. A person can still open and close each group in the window.")
 
+        section("Columns")
+        lines.append(columns.shape)
+        lines.append("Columns, in the table's order:")
+        for column in columns.columns {
+            item("\(column.column) (\(column.title))" + (column.canBeTurnedOff ? "" : ": always shows."))
+        }
+
         section("General settings (\(ConfigurationSettings.fileName))")
         lines.append("Change one with `\(ctl) config set <key> <value>`. A key left out of the file takes its default.")
         for setting in settings {
@@ -431,9 +457,10 @@ extension ControlCommand {
 
         Start here. Prints what an agent or a person needs to configure PR Inspector with this
         tool alone: where the configuration folder is, each file and what it holds, every filter
-        field with its operators and values, the sort and grouping keys, the general settings
-        with their values, which command or MCP tool changes each thing, and a worked example of
-        adding a list. It reads nothing from the folder and changes nothing.
+        field with its operators and values, the sort and grouping keys, the columns a list can
+        turn off, the general settings with their values, which command or MCP tool changes each
+        thing, and a worked example of adding a list. It reads nothing from the folder and
+        changes nothing.
 
         Options:
           --json              Print the same as JSON.

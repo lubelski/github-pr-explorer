@@ -52,14 +52,70 @@ public enum PullRequestTableColumn: String, CaseIterable, Sendable, Identifiable
     public static func showing(_ key: ListSortKey) -> PullRequestTableColumn? {
         allCases.first { $0.sortKey == key }
     }
+
+    // MARK: Turning columns off
+
+    /// Whether a person can turn the column off. The Pull Request column always shows: it holds
+    /// what a row is, and it is the one that takes what the window gives or takes away.
+    public var canBeTurnedOff: Bool { self != .pullRequest }
+
+    /// The columns a list can turn off, in the table's order.
+    public static var canBeTurnedOff: [PullRequestTableColumn] { allCases.filter(\.canBeTurnedOff) }
+
+    /// The names of the columns a list can turn off, as the file, the command line and MCP
+    /// write them, for help text.
+    public static var turnedOffNames: String { canBeTurnedOff.map(\.rawValue).joined(separator: ", ") }
+
+    /// The columns in the table's order, in plain words: "Size", "Size and Opened", "Size,
+    /// Opened and Reviewers".
+    public static func words(_ columns: Set<PullRequestTableColumn>) -> String {
+        let titles = allCases.filter(columns.contains).map(\.title)
+        guard let last = titles.last else { return "" }
+        return titles.count == 1 ? last : titles.dropLast().joined(separator: ", ") + " and " + last
+    }
+
+    /// One item of the menu on the table's header, which lists every column with a check
+    /// (Figma row F.6, cell B). The Pull Request column is in it, checked and turned off, so
+    /// the menu shows what it cannot do.
+    public struct MenuItem: Sendable, Hashable, Identifiable {
+        public var column: PullRequestTableColumn
+        public var isShown: Bool
+        public var isEnabled: Bool
+
+        public var id: PullRequestTableColumn { column }
+        public var title: String { column.title }
+
+        /// The tooltip of the one item that is turned off.
+        public var help: String? { isEnabled ? nil : "The Pull Request column always shows" }
+    }
+
+    /// The header's menu for a list with `hidden` turned off: every column, in the table's order.
+    public static func menuItems(hidden: Set<PullRequestTableColumn>) -> [MenuItem] {
+        allCases.map { MenuItem(column: $0, isShown: !hidden.contains($0), isEnabled: $0.canBeTurnedOff) }
+    }
 }
 
 extension ListArrangement {
+    /// The arrangement with `column` turned on or off. The Pull Request column always shows, so
+    /// turning it off changes nothing. The columns are part of the list's arrangement, so on a
+    /// saved list a change to them is a trial until saved, as a sort from the header is.
+    public func showing(_ column: PullRequestTableColumn, _ isShown: Bool) -> ListArrangement {
+        guard column.canBeTurnedOff else { return self }
+        var next = self
+        if isShown { next.hiddenColumns.remove(column) } else { next.hiddenColumns.insert(column) }
+        return next
+    }
+
+    /// Whether the list shows `column`.
+    public func shows(_ column: PullRequestTableColumn) -> Bool {
+        !hiddenColumns.contains(column)
+    }
+
     /// The arrangement after a click on the header of the column that sorts by `key`, as a Mac
     /// table sorts: the key becomes the first sort level, in its usual direction, and the levels
     /// that were there follow it, without it. A click on the column already first turns its
-    /// direction around. The grouping stays. It is the list's one sort, the view editor's, so on
-    /// a saved list it is a trial until saved.
+    /// direction around. The grouping and the columns stay. It is the list's one sort, the view
+    /// editor's, so on a saved list it is a trial until saved.
     public func sortedFromHeader(by key: ListSortKey) -> ListArrangement {
         var next = self
         if let first = sortLevels.first, first.by == key {

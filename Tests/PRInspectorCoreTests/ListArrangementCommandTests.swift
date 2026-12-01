@@ -65,7 +65,7 @@ import Testing
         #expect(try config.read(ListsFile.fileName).contains("pullRequestsList"))
 
         result = run("lists", "show", "pull-requests")
-        #expect(result.output.contains("Only its sort and grouping can change."))
+        #expect(result.output.contains("Only its sort, grouping and columns can change."))
         #expect(result.output.contains("Sorted by Created, newest first. Grouped by Status, in the order of their values, starting open."))
 
         result = run("config", "show")
@@ -74,7 +74,7 @@ import Testing
         for refused in [["--name", "All"], ["--description", "All of them"], ["--filter", #"{"sets": []}"#]] {
             result = ControlCommand.run(["lists", "change", "pull-requests"] + refused + ["--config", config.folder.path])
             #expect(result.exitCode == 1)
-            #expect(result.errorOutput.contains("only its sort and grouping can change, not \(refused[0])"))
+            #expect(result.errorOutput.contains("only its sort, grouping and columns can change, not \(refused[0])"))
         }
         result = run("lists", "change", "pull-requests")
         #expect(result.exitCode == 2)
@@ -159,7 +159,7 @@ import Testing
         #expect(listed[0].grouping.by == .repository && listed[0].builtIn)
 
         answer = try call("list_change", ["id": "pull-requests", "name": "All"])
-        #expect(answer.isError && answer.text.contains("only its sortLevels, groupBy, groupOrder and groupsStartOpen can change"))
+        #expect(answer.isError && answer.text.contains("only its sortLevels, groupBy, groupOrder, groupsStartOpen and hiddenColumns can change"))
         answer = try call("list_change", ["id": "mine", "sortLevels": [["by": "priority"]]])
         #expect(answer.isError && answer.text.contains("Keys: updated, created, size, status, merge, review, checks."))
         answer = try call("list_change", ["id": "mine", "sortLevels": "status"])

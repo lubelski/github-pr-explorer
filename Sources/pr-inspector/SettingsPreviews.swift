@@ -229,7 +229,7 @@ enum SettingsPreviews {
                 _ = try? store.prepare(author: .app)
                 return window(model(store), .sizeBreakdowns)
             },
-            State(name: "settings-size-breakdowns-chosen", size: CGSize(width: 900, height: 1360)) {
+            State(name: "settings-size-breakdowns-chosen", size: CGSize(width: 900, height: 1480)) {
                 window(model(sizeBreakdownStore()), .sizeBreakdowns)
             },
             // Command Line Tool: in an installed copy, at a placeholder path, and run without a bundle.

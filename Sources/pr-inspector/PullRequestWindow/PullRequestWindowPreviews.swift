@@ -51,6 +51,8 @@ enum PullRequestWindowPreviews {
         add("pull-request-window-both-hidden", example, arrangement: first.hiding(.description))
         add("pull-request-window-files-docked-narrow", example, size: narrow, arrangement: first.docking(.files))
         add("pull-request-window-checks-lens-files-floating", example, arrangement: first.choosing(.checks).floating(.files))
+        add("pull-request-window-large-files-floating", manyFiles.map { large($0, in: pullRequests) },
+            arrangement: first.floating(.files).floating(.description))
         return states
     }
 

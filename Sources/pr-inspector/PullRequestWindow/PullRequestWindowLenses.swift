@@ -152,16 +152,20 @@ struct PullRequestWindowChecksLens: View {
                 } else if checks.isEmpty {
                     PullRequestWindowLensNote(text: "No check has run on the latest commit.")
                 }
+                // One view per state, so the lazy stack never sees two rows with the same identity:
+                // names can repeat, and positions repeat from one state to the next.
                 ForEach(PullRequestWindowChecks.order.filter { state in checks.contains { $0.state == state } }, id: \.self) { state in
                     let ofState = checks.filter { $0.state == state }
-                    Text("\(PullRequestWindowChecks.name(of: state).uppercased()) \u{00B7} \(ofState.count)")
-                        .font(.system(size: 9.5, weight: .semibold))
-                        .kerning(0.3)
-                        .foregroundStyle(.secondary)
-                        .padding(.top, 14)
-                        .padding(.bottom, 4)
-                    ForEach(Array(ofState.enumerated()), id: \.offset) { _, check in
-                        PullRequestWindowCheckRow(check: check, now: now, address: addresses.checks)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text("\(PullRequestWindowChecks.name(of: state).uppercased()) \u{00B7} \(ofState.count)")
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .kerning(0.3)
+                            .foregroundStyle(.secondary)
+                            .padding(.top, 14)
+                            .padding(.bottom, 4)
+                        ForEach(Array(ofState.enumerated()), id: \.offset) { _, check in
+                            PullRequestWindowCheckRow(check: check, now: now, address: addresses.checks)
+                        }
                     }
                 }
             }

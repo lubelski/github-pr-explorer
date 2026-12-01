@@ -71,7 +71,7 @@ public struct FileKindsFile: Codable, Sendable, Hashable {
     /// In the order they are tried: each file is the first kind whose paths match it.
     public var kinds: [FileKind]
     /// Kinds' ids in the order the pull request window shows them: its tabs, the tab a folder
-    /// opens on, and the line of totals under its title. Kinds it leaves out come after it, in the
+    /// opens on, and the totals in its Changes lens. Kinds it leaves out come after it, in the
     /// order of `kinds`. Nil, as in a file without it, is `shippedDisplayOrder`. It changes no
     /// file's kind: tests are tried before code, and code is shown first.
     public var displayOrder: [String]?

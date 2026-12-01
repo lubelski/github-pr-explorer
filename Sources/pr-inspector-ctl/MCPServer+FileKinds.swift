@@ -50,7 +50,7 @@ extension MCPServer {
                  description: "Remove a kind of file that no size breakdown lists. The configuration's history keeps it.",
                  inputSchema: ["type": "object", "required": ["id"], "properties": ["id": ["type": "string"]] as [String: Any]], readOnly: false),
             Tool(name: "file_kinds_display_order",
-                 description: "Set the order the pull request window shows the kinds of file in: its tabs, the tab a folder opens on, and the totals under its title. Kinds left out come after, in the order they are tried. Which kind a file is does not change. shipped goes back to \(FileKindsFile.shippedDisplayOrder.joined(separator: ", ")).",
+                 description: "Set the order the pull request window shows the kinds of file in: its tabs, the tab a folder opens on, and the totals in its Changes lens. Kinds left out come after, in the order they are tried. Which kind a file is does not change. shipped goes back to \(FileKindsFile.shippedDisplayOrder.joined(separator: ", ")).",
                  inputSchema: ["type": "object", "properties": [
                     "order": ["type": "array", "items": ["type": "string"], "description": "Kinds' ids, first shown first."],
                     "shipped": ["type": "boolean", "description": "true goes back to the shipped order. Give this or order."],

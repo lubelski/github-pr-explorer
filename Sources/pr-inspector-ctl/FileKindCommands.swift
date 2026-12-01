@@ -37,7 +37,7 @@ extension ControlCommand {
           file-kinds display-order <id,id,...> | --shipped
                                                 The order the pull request window shows the kinds
                                                 in: its tabs, the tab a folder opens on, and the
-                                                totals under its title. Kinds left out come after,
+                                                totals in its Changes lens. Kinds left out come after,
                                                 in the order they are tried. --shipped goes back to
                                                 \(FileKindsFile.shippedDisplayOrder.joined(separator: ",")). Which kind a file is does not change.
           file-kinds match <path>... [--breakdown <id>]

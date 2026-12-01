@@ -99,14 +99,15 @@ private struct PullRequestWindowTitleBar: NSViewRepresentable {
         }
 
         /// Centered in the bar, and never under the window buttons or the trailing buttons: a
-        /// long title is cut short at its end instead.
+        /// long title is cut short at its end instead, and with too little room to say anything
+        /// it is not drawn, since the window's header has the title in full.
         private func placeLabel(in bar: NSView, after zoom: NSButton?) {
             if let label, label.superview === bar {
                 if label.stringValue != title { label.stringValue = title }
                 return
             }
             bar.subviews.first { $0.identifier == Self.labelID }?.removeFromSuperview()
-            let label = NSTextField(labelWithString: title)
+            let label = TitleLabel(labelWithString: title)
             label.identifier = Self.labelID
             label.font = .titleBarFont(ofSize: NSFont.systemFontSize)
             label.textColor = .secondaryLabelColor
@@ -130,6 +131,18 @@ private struct PullRequestWindowTitleBar: NSViewRepresentable {
             NSLayoutConstraint.activate(constraints)
             self.label = label
         }
+    }
+}
+
+/// The title bar's title, which is not drawn when it is too narrow to show more than a word or
+/// two, as at the window's least width with the panel buttons beside it.
+private final class TitleLabel: NSTextField {
+    static let leastWidth: CGFloat = 140
+
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        let tooNarrow = newSize.width < Self.leastWidth && newSize.width < intrinsicContentSize.width
+        if isHidden != tooNarrow { isHidden = tooNarrow }
     }
 }
 

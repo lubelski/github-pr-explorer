@@ -11,7 +11,7 @@
 #   scripts/check-layout-workflows.sh --update                rewrite the known list with today's
 #                                                             failures, for the workflows played
 #   scripts/check-layout-workflows.sh --renders               also draw every open window after
-#                                                             every step, into build/workflow-renders
+#                                                             every step, into build/renders/workflows
 #
 # Exits 1 when a failure is not in the known list, 2 for a bad argument.
 set -euo pipefail
@@ -22,7 +22,7 @@ ARGS=(--known "$KNOWN")
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --update) ARGS+=(--write-known); shift ;;
-    --renders) rm -rf build/workflow-renders; ARGS+=(--renders build/workflow-renders); shift ;;
+    --renders) rm -rf build/renders/workflows; ARGS+=(--renders build/renders/workflows); shift ;;
     --list) ARGS+=(--list); shift ;;
     --*) echo "unknown option $1" >&2; exit 2 ;;
     *) ARGS+=("$1"); shift ;;

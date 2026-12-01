@@ -429,10 +429,18 @@ final class LayoutWorkflowPlayer {
         for hosted in windows {
             guard let content = hosted.window.contentView else { continue }
             let windowRect = content.convert(content.bounds, to: nil)
-            for (id, mark) in hosted.probe.marks.sorted(by: { $0.key < $1.key }) {
-                guard let view = mark.view, view.window === hosted.window else { continue }
+            for (mark, item) in hosted.probe.marks.sorted(by: { $0.key < $1.key }) {
+                guard let view = item.view, view.window === hosted.window else { continue }
                 let rect = view.convert(view.bounds, to: nil)
                 guard rect.width > 0, rect.height > 0 else { continue }
+                // A row is checked while it is in view: which rows the list has loaded out of view
+                // is the list's business. Its subject names the hard case it shows.
+                var id = mark
+                if let reference = mark.split(separator: ":", maxSplits: 1).last.flatMap({ PullRequestReference(parsing: String($0)) }),
+                   mark.hasPrefix(Self.rowMark) {
+                    guard !view.visibleRect.isEmpty else { continue }
+                    id = Self.rowMark + MockHardCase.name(of: reference)
+                }
                 let column = column(of: view).map { $0.convert($0.bounds, to: nil).intersection(windowRect) }
                 let bounds = column ?? windowRect
                 let past = max(bounds.minX - rect.minX, rect.maxX - bounds.maxX)
@@ -440,7 +448,7 @@ final class LayoutWorkflowPlayer {
                     let edge = column.map { "its column, \(Int($0.width.rounded())) points wide," } ?? "the window's edge"
                     fail("clipped", hosted, id, "runs \(Int(past.rounded())) points past \(edge) in a window of \(Int(windowRect.width.rounded()))")
                 }
-                if let lineHeight = mark.lineHeight, lineHeight > 0 {
+                if let lineHeight = item.lineHeight, lineHeight > 0 {
                     let lines = Int((rect.height / lineHeight).rounded())
                     if lines > LayoutWorkflowRunner.maximumTitleLines {
                         fail("title-lines", hosted, id, "\(lines) lines at \(Int(rect.width.rounded())) points wide, in a window of \(Int(windowRect.width.rounded()))")
@@ -456,6 +464,9 @@ final class LayoutWorkflowPlayer {
         }
         return found
     }
+
+    /// The start of a row's mark, then its pull request: `list.row:acme/web#2238`.
+    private static let rowMark = "list.row:"
 
     /// The split view column a view is in, if it is in one.
     private func column(of view: NSView) -> NSView? {

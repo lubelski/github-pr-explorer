@@ -43,17 +43,17 @@ public enum LayoutWorkflowStep: Hashable, Sendable {
     public var words: String {
         switch self {
         case .openMainWindow(let list, let selecting, let width):
-            "open the main window on \(list) at its \(width.rawValue) width" + (selecting.map { ", \(Self.name($0)) selected" } ?? "")
+            "open the main window on \(list) at its \(width.rawValue) width" + (selecting.map { ", \(MockHardCase.name(of: $0)) selected" } ?? "")
         case .resizeMainWindow(let width): "resize the main window to its \(width.rawValue) width"
         case .showNavigationList(let shown): shown ? "show the navigation list" : "hide the navigation list"
         case .chooseList(let list): "choose the list \(list)"
-        case .select(let reference): "select \(Self.name(reference))"
+        case .select(let reference): "select \(MockHardCase.name(of: reference))"
         case .selectLast: "select the last pull request"
         case .group(let key, let order, let startsOpen):
             "group by \(key.rawValue)" + (order.map { ", ordered by \($0.rawValue)" } ?? "") + (startsOpen ? "" : ", groups closed")
         case .openGroup(let title): "open the group \(title)"
         case .narrow(let filter): "narrow to \(filter.summary)"
-        case .openPullRequestWindow(let reference, let width): "open \(Self.name(reference))'s window at its \(width.rawValue) width"
+        case .openPullRequestWindow(let reference, let width): "open \(MockHardCase.name(of: reference))'s window at its \(width.rawValue) width"
         case .resizePullRequestWindow(let width): "resize the pull request window to its \(width.rawValue) width"
         case .setDiffMode(let mode): "show the diff \(mode.title.lowercased())"
         case .chooseFileKind(let kind): "choose \(kind.title) in every folder"
@@ -61,9 +61,13 @@ public enum LayoutWorkflowStep: Hashable, Sendable {
         }
     }
 
-    /// A hard case's name where the reference is one, or else the reference.
-    static func name(_ reference: PullRequestReference) -> String {
-        MockHardCase.allCases.first { $0.reference == reference }?.rawValue ?? reference.description
+}
+
+extension MockHardCase {
+    /// The name of the case a pull request shows, such as `many-reviewers`, or else its
+    /// reference, such as `globex/billing#88`.
+    public static func name(of reference: PullRequestReference) -> String {
+        allCases.first { $0.reference == reference }?.rawValue ?? reference.description
     }
 }
 

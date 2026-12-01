@@ -65,6 +65,26 @@ scripts/render-previews.sh 'hard-many-reviewers-*'     # one case, both windows,
 scripts/render-previews.sh --appearances light 'hard-*-window-least'
 ```
 
+### Layout workflows
+
+Beside the hard set are the layout workflows, `LayoutWorkflow.all`: named sequences of opening, selecting, grouping, narrowing, resizing and closing that have broken a layout or are likely to, such as the longest title as the main window narrows and loses its navigation list, Pull Requests grouped by repository with the last of 300 selected and then ungrouped, and every case's own window at its least width. `scripts/check-layout-workflows.sh` plays each one in windows that are never put on screen and checks after every step:
+
+- `clipped`: a marked view runs past the edge of its column, or of the window.
+- `title-lines`: a marked title takes more than three lines.
+- `selection-hidden`: the selected row of the list of pull requests is not wholly in view.
+
+A view is marked with `.layoutProbe("details.title")`, which puts a small AppKit view behind it so its frame can be read in the window. Only the workflow runner puts a probe in the environment; without one, in the app and in the renders, the modifier hands its view back untouched. The marks today are the list's header, the details pane's title and buttons, and the pull request window's title, states line, totals and diff bar. A piece that rebuilds a view moves its mark with it, or marks the new view.
+
+Today's views fail some checks. Each such failure is listed in `docs/layout-workflows/known-failures.txt`, and the check fails only on one that is not listed, so the list is what later work has to clear. When a change fixes one, the check says it no longer fails; `--update` rewrites the list for the workflows played, and the diff shows what changed.
+
+```sh
+scripts/check-layout-workflows.sh                         # every workflow, about a minute
+scripts/check-layout-workflows.sh crowded-repository-grouped
+scripts/check-layout-workflows.sh --renders stack-step-through   # also draw each step into build/renders/workflows
+scripts/check-layout-workflows.sh --update                # rewrite the known failures
+scripts/check-layout-workflows.sh --list
+```
+
 `scripts/check-default-window-renders.sh` keeps the default window from changing by accident. It redraws a few states of the window, with every experiment off and in light only, and compares each with its reference image in `docs/reference-renders/default-window` byte for byte. The renders come out the same on every run, so any difference is a real change. Run it before merging anything that touches `Sources/`. It exits 1 and names each state that differs, and leaves the new image in `build/reference-render-check` to open beside the reference.
 
 When the window is meant to change, run it with `--update` and commit the new references with the change, so the pull request shows them. The pinned states are the files in the folder: to pin another, add an empty file named after the state and run `--update`.
@@ -274,7 +294,8 @@ What a session new to the repository needs first:
 - A SwiftUI `Table` in a Settings section gives its last column the room left and runs it under the table's edge: a control at the end of the last column needs trailing padding, and a separate narrow last column was squeezed out of sight in the renders.
 - The pull request window's lens and where its panels are is `PullRequestWindowArrangement` in the core library, kept in `UserDefaults` beside `DiffMode`. A render passes one to `PullRequestWindowPreviews.window(..., arrangement:)`: `pull-request-window-<lens>-lens`, `-files-docked` and `-files-floating` draw them. What the header and each lens read is in `PullRequestWindowLensContent.swift`, testable without SwiftUI.
 - In a `LazyVStack`, two rows with the same identity draw once and the rest vanish: a `ForEach` by position inside another `ForEach` repeats its ids from one group to the next. Put a group's heading and rows in one view, as the Checks lens does.
-- Before a pull request that touches `Sources/`: `swift build`, `swift test`, `scripts/bundle.sh`, `scripts/check-default-window-renders.sh`.
+- Before a pull request that touches `Sources/`: `swift build`, `swift test`, `scripts/bundle.sh`, `scripts/check-default-window-renders.sh`, and for a change to a window, `scripts/check-layout-workflows.sh`.
+- The layout workflows are data in `Sources/PRInspectorCore/Mock/MockLayoutWorkflows.swift`; the runner and the probe are in `Sources/pr-inspector/LayoutWorkflows/`. To see what a failing step looks like, run the check with `--renders` and the workflow's name.
 
 ## Where things are
 
@@ -292,7 +313,7 @@ What a session new to the repository needs first:
 | [Sources/PRInspectorCore/Markdown/](Sources/PRInspectorCore/Markdown/) | The description's markdown, parsed without SwiftUI. |
 | [Sources/pr-inspector/](Sources/pr-inspector/) | The app: the main window in `ListAndDetailsWindow/`, with its navigation list, the list of pull requests as a table (`PullRequestTable`, `PullRequestTableCells`) and what it remembers is selected, the pull request window in `PullRequestWindow/`, the Settings window and its sections, and the offscreen renders. |
 | [Sources/pr-inspector-ctl/](Sources/pr-inspector-ctl/) | The command line tool. |
-| [scripts/](scripts/) | `bundle.sh`, `release.sh`, `render-previews.sh`, `check-default-window-renders.sh`, `render-icon.sh`, and `check-experiment-paths.sh`, with its test in `tests/`. |
+| [scripts/](scripts/) | `bundle.sh`, `release.sh`, `render-previews.sh`, `check-default-window-renders.sh`, `check-layout-workflows.sh`, `prepare-render-binary.sh`, which builds the app for the scripts that run it windowless, `render-icon.sh`, and `check-experiment-paths.sh`, with its test in `tests/`. |
 | [Tests/PRInspectorCoreTests/](Tests/PRInspectorCoreTests/) | Tests for both, with Swift Testing. |
 
 The designs are in Figma: https://www.figma.com/design/XslUM40a0h5IXEs7tXtAqZ

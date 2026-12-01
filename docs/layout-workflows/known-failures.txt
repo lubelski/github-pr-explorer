@@ -5,3 +5,36 @@
 # When a change fixes one, the check says "No longer fails"; take its line out, or run
 # scripts/check-layout-workflows.sh --update and review the diff. Never add a line to make a new
 # failure pass without saying why in the pull request.
+
+long-title-at-every-width 1 title-lines main:details.title   # 5 lines at 554 points wide, in a window of 1480
+long-title-at-every-width 2 title-lines main:details.title   # 12 lines at 256 points wide, in a window of 1042
+long-title-at-every-width 2 clipped main:list.row:dozens-of-failed-checks   # runs 22 points past its column, 320 points wide, in a window of 1042
+long-title-at-every-width 3 title-lines main:details.title   # 7 lines at 417 points wide, in a window of 1042
+long-title-at-every-width 3 clipped main:list.row:dozens-of-failed-checks   # runs 22 points past its column, 320 points wide, in a window of 1042
+long-title-at-every-width 4 title-lines main:details.title   # 12 lines at 256 points wide, in a window of 881
+long-title-at-every-width 4 clipped main:list.row:dozens-of-failed-checks   # runs 22 points past its column, 320 points wide, in a window of 881
+long-title-at-every-width 5 title-lines main:details.title   # 12 lines at 256 points wide, in a window of 1042
+long-title-at-every-width 5 clipped main:list.row:dozens-of-failed-checks   # runs 22 points past its column, 320 points wide, in a window of 1042
+long-title-at-every-width 6 clipped main:list.row:dozens-of-failed-checks   # runs 22 points past its column, 320 points wide, in a window of 2560
+
+every-case-in-the-main-window-at-least 1 clipped main:list.row:dozens-of-failed-checks   # runs 22 points past its column, 320 points wide, in a window of 1042
+every-case-in-the-main-window-at-least 2 clipped main:list.row:dozens-of-failed-checks   # runs 22 points past its column, 320 points wide, in a window of 1042
+every-case-in-the-main-window-at-least 10 title-lines main:details.title   # 12 lines at 256 points wide, in a window of 1042
+every-case-in-the-main-window-at-least 12 clipped main:list.row:dozens-of-failed-checks   # runs 22 points past its column, 320 points wide, in a window of 1042
+every-case-in-the-main-window-at-least 13 clipped main:list.row:dozens-of-failed-checks   # runs 22 points past its column, 320 points wide, in a window of 1042
+every-case-in-the-main-window-at-least 14 clipped main:list.row:dozens-of-failed-checks   # runs 22 points past its column, 320 points wide, in a window of 1042
+every-case-in-the-main-window-at-least 15 clipped main:list.row:dozens-of-failed-checks   # runs 22 points past its column, 320 points wide, in a window of 1042
+
+every-case-in-its-window-at-least 17 title-lines pull-request:window.title   # 9 lines at 294 points wide, in a window of 900
+
+crowded-repository-grouped 6 selection-hidden main:list   # row 319 of 319 is 616 points out of view
+
+narrowing-at-least 3 clipped main:list.row:dozens-of-failed-checks   # runs 22 points past its column, 320 points wide, in a window of 1042
+
+one-table-description 1 clipped main:list.row:dozens-of-failed-checks   # runs 22 points past its column, 320 points wide, in a window of 1042
+one-table-description 2 clipped main:list.row:dozens-of-failed-checks   # runs 22 points past its column, 320 points wide, in a window of 1042
+one-table-description 3 clipped main:list.row:dozens-of-failed-checks   # runs 22 points past its column, 320 points wide, in a window of 1042
+one-table-description 4 clipped main:list.row:dozens-of-failed-checks   # runs 22 points past its column, 320 points wide, in a window of 1042
+one-table-description 5 clipped main:list.row:dozens-of-failed-checks   # runs 22 points past its column, 320 points wide, in a window of 1042
+one-table-description 6 clipped main:list.row:dozens-of-failed-checks   # runs 22 points past its column, 320 points wide, in a window of 1042
+one-table-description 7 clipped main:list.row:dozens-of-failed-checks   # runs 22 points past its column, 320 points wide, in a window of 2560

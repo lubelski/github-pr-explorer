@@ -2,16 +2,18 @@ import PRInspectorCore
 import SwiftUI
 
 /// Render states for the main window, drawn offscreen from the mock
-/// world: a pull request selected, nothing selected, a laptop's width, the hard cases (a very
-/// long title, every kind of file, an empty description, a very long description with images,
-/// a selection far down a long list), a saved list selected in the navigation list, the window
-/// at its least size as it is first drawn, Settings over the window, and lists sorted, grouped
-/// and with a description.
+/// world: a pull request selected, with the window behind and in front, nothing selected, a
+/// laptop's width, a very long title, every kind of file, a selection far down a long list, a
+/// saved list selected in the navigation list, the window at its least size as it is first
+/// drawn, Settings over the window, and lists sorted, grouped and with a description. The hard
+/// set, `MockWorld.hardCases`, is drawn at three widths by `HardCasePreviews`.
 ///
-/// The hard cases the mock world lacks are put together here, for renders only, in an index of
-/// their own, so the mock world, which the other renders and the tests share, does not change.
+/// A case the mock world lacks is put together here, for renders only, in an index of its own,
+/// so the mock world, which the other renders and the tests share, does not change.
 ///
-/// The badge's hover readout, hovering, clicks, keys and scrolling cannot be drawn offscreen.
+/// The hover readouts, hovering, clicks, keys and scrolling cannot be drawn offscreen. The
+/// window is never in front offscreen, so the selection draws as it does behind, except in
+/// `list-and-details-selected-front`.
 @MainActor
 enum ListAndDetailsPreviews {
     static let size = ListAndDetailsWindowView.defaultSize
@@ -22,10 +24,9 @@ enum ListAndDetailsPreviews {
         let open = world.pullRequests.filter { $0.state == .open }
         let example = open.first { $0.reference == MockWorld.workedExample }
         let longTitle = open.first { $0.title.count >= 150 }
-        let emptyBody = open.first { $0.body.isEmpty }
         let withImages = open.first { $0.body.contains("![") }
         let everyKind = open.first { pullRequest in
-            Set(ListAndDetailsPillSegment.segments(pullRequest.files).map(\.kind)).count == PullRequestFileKind.allCases.count
+            Set(PullRequestKindTotal.totals(pullRequest.files).map(\.kind)).count == PullRequestFileKind.allCases.count
         } ?? withImages.map(Self.everyKind)
         let farDown = open.dropFirst(60).first
 
@@ -41,17 +42,21 @@ enum ListAndDetailsPreviews {
             })
         }
         add("list-and-details-selected", example)
+        // The same, with the window in front: the selection's tint and bar in the accent color.
+        if let example {
+            states.append(SettingsPreviews.State(name: "list-and-details-selected-front", size: size) {
+                AnyView(window(example, replacing: false, opener: true, navigation: nil)
+                    .environment(\.listSelectionLooksFocused, true))
+            })
+        }
         add("list-and-details-nothing-selected", nil)
         add("list-and-details-laptop", example, size: laptop)
         add("list-and-details-long-title", longTitle)
         add("list-and-details-long-title-laptop", longTitle, size: laptop)
         add("list-and-details-every-kind", everyKind, replacing: true)
-        add("list-and-details-empty-description", emptyBody)
-        add("list-and-details-long-description", example.map { long($0, in: world.pullRequests) }, replacing: true)
         add("list-and-details-long-list", farDown)
-        // The window as it first shows, with the least size the app gives it: the description
-        // must still take its whole column, as it did not before it was measured apart from
-        // what it draws.
+        // The window as it first shows, with the least size the app gives it: the list must
+        // still take the rest of the window.
         if let example {
             states.append(SettingsPreviews.State(name: "list-and-details-first-layout", size: size, measuresLeastSize: true) {
                 AnyView(window(example, replacing: false, opener: true, navigation: nil)
@@ -156,10 +161,10 @@ enum ListAndDetailsPreviews {
         return { model.index }
     }
 
-    /// A pull request given a file of every kind, so its pill and Code Change have all four.
+    /// A pull request given a file of every kind, as a size breakdown would show them.
     static func everyKind(_ pullRequest: PullRequest) -> PullRequest {
         var changed = pullRequest
-        let present = Set(ListAndDetailsPillSegment.segments(changed.files).map(\.kind))
+        let present = Set(PullRequestKindTotal.totals(changed.files).map(\.kind))
         let samples: [PullRequestFileKind: ChangedFile] = [
             .application: ChangedFile(path: "app/checkout/address/AddressForm.tsx", changeKind: .modified, additions: 210, deletions: 180, patch: nil),
             .tests: ChangedFile(path: "app/checkout/address/AddressForm.test.tsx", changeKind: .modified, additions: 40, deletions: 0, patch: nil),
@@ -169,21 +174,8 @@ enum ListAndDetailsPreviews {
         for kind in PullRequestFileKind.allCases where !present.contains(kind) {
             if let file = samples[kind] { changed.files.append(file) }
         }
+        changed.additions = changed.files.reduce(0) { $0 + $1.additions }
+        changed.deletions = changed.files.reduce(0) { $0 + $1.deletions }
         return changed
-    }
-
-    /// The worked example given a very long description: the mock world's longest bodies one
-    /// after another, with images.
-    static func long(_ pullRequest: PullRequest, in all: [PullRequest]) -> PullRequest {
-        var long = pullRequest
-        let longest = all.filter { $0.id != pullRequest.id }.sorted { $0.body.count > $1.body.count }.prefix(4)
-        let images = """
-        ![Before: the hand-built address inputs](https://assets.acme.example/checkout/before.png)
-        ![After: the shared field components](https://assets.acme.example/checkout/after.png)
-        ![Errors under each field](https://assets.acme.example/checkout/errors.png)
-        ![](https://assets.acme.example/checkout/mobile.png)
-        """
-        long.body = ([pullRequest.body, images] + longest.map(\.body)).joined(separator: "\n\n---\n\n")
-        return long
     }
 }

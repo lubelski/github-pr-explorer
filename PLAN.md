@@ -10,13 +10,13 @@ The owner's first real use produced a round of its own. [planning/inspector-roun
 
 In short: the main window loses its details pane and its list becomes a table of tall rows. One status badge becomes separate states, all shown. The pull request window becomes lenses with panels that hide, dock and float, and its diff gets four basic helpers. Opening on GitHub is possible from everywhere. Settings becomes a window.
 
-The section below describes the app as it stands until that work lands.
+The section below describes the app as it stands. Pieces 1 and 2 have landed: the four states and the list as a table.
 
 ## Where we are
 
 The app is two kinds of window (Figma row D.7), built on 2026-11-29 as two experiments and adopted the same day.
 
-- **The main window** is a navigation list, the list of pull requests, and a details pane. It is for going down a narrowed list and telling a routine pull request from one that needs a closer look. Every row has three lines: the title with a status badge that carries the time in that status, who and where, and lines changed by kind of file. Details shows the opening of the description beside a rail: Code Change, Status, the description's images, and Where it changes. It never shows a diff.
+- **The main window** is a navigation list and the list of pull requests, as a table of tall rows (the inspector round's piece 2, Figma rows F.7, F.11 and F.13). It is for going down a narrowed list and seeing who and where: who opened it, who reviews, the four states, the size as a total, the checks and the last push. The details pane went on 2026-11-30. It never shows a diff. Columns cannot be turned off yet (MAC-185), and the size has no breakdown yet (MAC-184).
   - Round E (Figma page E, `planning/decided.md`'s last entry) takes it back toward the Mac in three steps. Step A is done: the navigation list holds only lists, Pull Requests and then each saved list, and the window is the system's split view and lists, so clicks, keys, focus, column widths and reordering are the system's. Stars, Favorites, Repositories and People, and Settings' Saved Filters section are gone. Step B, the list header's Clear, Save List…, Edited, Revert and Save, is done. The view editor (row E.8) is built: the header's sliders button opens one large popover with a list's name, description, filter, sort levels and grouping, every change shows in the list at once as a trial, and Save, Revert, Save as New List… and Delete List… sit in its footer. It replaced the Filter popover and the popover that edited a list from its row. Step C clears out what earlier designs left: words such as "tab", controls that did nothing, and names from the stack of panes in the code.
 - **A pull request window** is an ordinary macOS window for reading one pull request: the diff on the left, grouped by folder with tabs for kind of file, and the whole description on the right. Each side scrolls by itself, and several can be open at once.
 

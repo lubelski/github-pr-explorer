@@ -171,17 +171,20 @@ import Testing
         #expect(arranged.groups?.first?.accessibilityLabel == "acme/api, 2 pull requests")
     }
 
-    @Test func aRowLeavesOutWhatItsHeadingSays() {
+    @Test func aRowLeavesOutTheRepositoryItsHeadingSays() {
         let states = Self.a.states(for: Self.viewer)
-        func line(_ grouping: ListGroupKey) -> String {
-            ListAndDetailsRow(pullRequest: Self.a, states: states, now: Self.base,
-                              omitting: ListArrangement(grouping: ListGrouping(by: grouping)).rowOmits).whoAndWhere
+        func row(_ grouping: ListGroupKey) -> PullRequestTableRow {
+            PullRequestTableRow(pullRequest: Self.a, states: states, now: Self.base,
+                                omitting: ListArrangement(grouping: ListGrouping(by: grouping)).rowOmits)
         }
-        #expect(line(.none) == "acme/api #1 \u{00B7} Ada Park")
-        #expect(line(.repository) == "#1 \u{00B7} Ada Park")
-        #expect(line(.author) == "acme/api #1")
-        #expect(line(.status) == "acme/api #1 \u{00B7} Ada Park")
-        #expect(line(.checks) == "acme/api #1 \u{00B7} Ada Park")
+        #expect(row(.none).repository?.text == "acme/api")
+        #expect(row(.repository).repository == nil)
+        #expect(row(.repository).number == "#1")
+        // Grouped by author, the Opened column stays whole.
+        #expect(row(.author).repository?.text == "acme/api")
+        #expect(row(.author).authorName.text == Self.a.author.login)
+        #expect(row(.status).repository?.text == "acme/api")
+        #expect(row(.checks).repository?.text == "acme/api")
     }
 
     // MARK: Which groups are open

@@ -3,7 +3,7 @@ import OSLog
 import PRInspectorCore
 import SwiftUI
 
-/// The app's main window, a navigation list, a list of pull requests and a details pane, with
+/// The app's main window, a navigation list and a list of pull requests as a table, with
 /// Settings as a sheet over it, and a window of its own for each pull request opened from it. Started
 /// from `main.swift`, which handles `--render-previews` first, so a render never opens the real
 /// configuration folder.
@@ -60,7 +60,7 @@ struct PRInspectorApp: App {
         _settingsPresenter = State(initialValue: settingsPresenter)
     }
 
-    /// The main window: the navigation list, the list and the details pane.
+    /// The main window: the navigation list and the list.
     private var mainWindow: some View {
         ListAndDetailsWindowView(model: model, windowSelection: windowSelection, settingsPresenter: settingsPresenter, updater: updater,
                                  settings: SettingsSheetContext(configuration: configuration, context: settingsContext))

@@ -33,7 +33,7 @@ enum GitHubQueries {
     static let listFields = """
         fragment ListFields on PullRequest {
           id number title isDraft state createdAt updatedAt mergedAt closedAt
-          baseRefName headRefName headRefOid additions deletions
+          baseRefName headRefName headRefOid additions deletions changedFiles totalCommentsCount
           repository { name owner { login } }
           author { \(actorFields) }
           labels(first: 20) { nodes { name color } }

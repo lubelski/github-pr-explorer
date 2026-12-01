@@ -26,8 +26,13 @@ final class MainWindowSelectionModel {
     static let windowStateKey = AppModel.WindowState.prefix + "navigation"
     /// Whether the navigation list shows, under `Window.showsNavigationList`.
     static let showsNavigationListKey = AppModel.WindowState.prefix + "showsNavigationList"
-    /// Where the system's split view keeps the columns' widths, in the same defaults.
-    static let columnWidthsName = AppModel.WindowState.prefix + "columns"
+    /// Where the system's split view keeps the navigation list's width, in the same defaults.
+    static let columnWidthsName = AppModel.WindowState.prefix + "navigationListWidth"
+    /// Window state that only the details pane used, dropped at launch. The split view kept
+    /// three columns' widths under `Window.columns`, the details pane's among them, until the
+    /// pane went on 2026-11-30. Read under the new name, two columns never see the three, and
+    /// the old entry is removed so it does not linger.
+    static let retiredKeys = ["NSSplitView Subview Frames " + AppModel.WindowState.prefix + "columns"]
 
     init(model: AppModel, windowState: UserDefaults? = nil) {
         self.model = model
@@ -40,6 +45,9 @@ final class MainWindowSelectionModel {
         // opens.
         if let windowState, let rewritten = MainWindowSelection.rewritten(stored) {
             windowState.set(rewritten, forKey: Self.windowStateKey)
+        }
+        for key in Self.retiredKeys where windowState?.object(forKey: key) != nil {
+            windowState?.removeObject(forKey: key)
         }
     }
 
@@ -121,8 +129,8 @@ final class MainWindowSelectionModel {
     // MARK: Keeping it valid
 
     /// A list deleted since gives way to Pull Requests (`MainWindowSelection.validated`). A pull
-    /// request missing from the index stays selected, and its details say so, because in GitHub
-    /// mode the window opens on the mock world before the saved index arrives.
+    /// request missing from the index stays selected, and shows selected again once it is back,
+    /// because in GitHub mode the window opens on the mock world before the saved index arrives.
     func validate() {
         let checked = selection.validated(listIDs: Set(model.savedFilters.map(\.id)))
         if checked != selection { commit(checked) } else { syncModel() }

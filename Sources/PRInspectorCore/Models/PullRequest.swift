@@ -95,6 +95,15 @@ public struct PullRequest: Codable, Sendable, Hashable, Identifiable {
     public var closedAt: Date?
     public var additions: Int
     public var deletions: Int
+    /// GitHub's count of changed files, from the list pass. It is right before the files
+    /// themselves are fetched, and past the most the sync fetches. Nil where it was not
+    /// fetched, as in the mock world, where `files` holds every file. Read it through
+    /// `fileCount`.
+    public var changedFileCount: Int?
+    /// GitHub's count of the comments the pull request has received, from the list pass. It
+    /// counts more than the index keeps of them. Nil where it was not fetched, as in the mock
+    /// world. Read it through `commentTotal`.
+    public var commentCount: Int?
     public var labels: [Label]
     public var milestone: Milestone?
     public var linkedIssues: [LinkedIssue]
@@ -144,6 +153,8 @@ public struct PullRequest: Codable, Sendable, Hashable, Identifiable {
         closedAt: Date? = nil,
         additions: Int = 0,
         deletions: Int = 0,
+        changedFileCount: Int? = nil,
+        commentCount: Int? = nil,
         labels: [Label] = [],
         milestone: Milestone? = nil,
         linkedIssues: [LinkedIssue] = [],
@@ -178,6 +189,8 @@ public struct PullRequest: Codable, Sendable, Hashable, Identifiable {
         self.closedAt = closedAt
         self.additions = additions
         self.deletions = deletions
+        self.changedFileCount = changedFileCount
+        self.commentCount = commentCount
         self.labels = labels
         self.milestone = milestone
         self.linkedIssues = linkedIssues

@@ -91,6 +91,39 @@ import Testing
         #expect(viewer55.checks.first?.state == .running)
     }
 
+    @Test func theListPassReadsGitHubsCountsOfFilesAndComments() async throws {
+        let sync = sync()
+        await sync.run(.full)
+        let index = await sync.index
+        let api = try #require(index.pullRequest(Self.api101))
+        // GitHub's own counts, which a row shows before the files and the detail arrive, and
+        // which count more than the index keeps.
+        #expect(api.changedFileCount == 3)
+        #expect(api.commentCount == 9)
+        #expect(api.fileCount == 3)
+        #expect(api.commentTotal == 9)
+        // GitHub may send no comment count; the total is then counted from what detail brought.
+        let web = try #require(index.pullRequest(Self.web55))
+        #expect(web.changedFileCount == 1)
+        #expect(web.commentCount == nil)
+        #expect(web.commentTotal != nil)
+        for search in github.sent.filter({ $0.kind == .search }) {
+            #expect(search.body.contains("changedFiles") && search.body.contains("totalCommentsCount"))
+        }
+    }
+
+    @Test func aListAnswerWithoutTheCountsStillReads() async throws {
+        // The watched repository's fixture has neither count.
+        let sync = sync()
+        await sync.configure(watchedRepositories: [Repository(fullName: "acme/docs")!], interval: 300)
+        let status = await sync.run(.full)
+        #expect(status.problem == nil)
+        let index = await sync.index
+        let docs = index.allPullRequests.filter { $0.repository.fullName == "acme/docs" }
+        #expect(!docs.isEmpty)
+        #expect(docs.allSatisfy { $0.changedFileCount == nil && $0.commentCount == nil })
+    }
+
     @Test func theRequestsComeInTiersAndInSmallBatches() async throws {
         let sync = sync()
         let status = await sync.run(.full)

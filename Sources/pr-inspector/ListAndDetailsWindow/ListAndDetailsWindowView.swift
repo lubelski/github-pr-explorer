@@ -1,16 +1,19 @@
 import PRInspectorCore
 import SwiftUI
 
-// The main window: a navigation list, a list of pull requests and a details pane, with no diff
-// (Figma rows D.7 and E.1 to E.5). The three columns are the system's split view
-// (`ColumnSplitView`), and the two lists are the system's list, so selecting, the arrow keys,
-// Tab between the lists, dragging the column edges and opening a pull request with a
-// double-click or Return all behave as they do in other Mac apps.
+// The main window: a navigation list and the list of pull requests, with no diff (Figma rows
+// D.7, E.1 to E.5 and F.7). The details pane that sat beside the list went on 2026-11-30, by the
+// owner's decision: "nix details pane altogether. just lean in on big PR rows in the main
+// list." The two columns are the system's split view (`ColumnSplitView`), the navigation list
+// is the system's list, and the list of pull requests is the system's table
+// (`PullRequestTable`), so selecting, the arrow keys, Tab between them, dragging the column
+// edges and opening a pull request with a double-click or Return all behave as they do in other
+// Mac apps.
 //
 // What is selected is `MainWindowSelectionModel`'s, so it is remembered. Settings opens over the
 // window as a sheet (`SettingsSheet`).
 
-/// The window: navigation list, list, details.
+/// The window: navigation list, then the list.
 struct ListAndDetailsWindowView: View {
     @Bindable var model: AppModel
     @Bindable var windowSelection: MainWindowSelectionModel
@@ -29,9 +32,10 @@ struct ListAndDetailsWindowView: View {
     static let minimumHeight: CGFloat = 560
 
     /// The window's least width, with or without the navigation list: each column at its least.
+    /// Narrower than the table's columns, which then scroll sideways.
     static func minimumWidth(showsNavigationList: Bool) -> CGFloat {
         typealias Widths = ColumnSplitView.Widths
-        return (showsNavigationList ? Widths.navigation.least + 1 : 0) + Widths.list.least + 1 + Widths.detailsLeast
+        return (showsNavigationList ? Widths.navigation.least + 1 : 0) + Widths.listLeast
     }
 
     @State private var windowWidth: CGFloat = 0
@@ -42,7 +46,6 @@ struct ListAndDetailsWindowView: View {
             autosaveName: windowSelection.columnWidthsAutosaveName,
             navigation: AnyView(NavigationList(model: model, windowSelection: windowSelection)),
             list: AnyView(ListAndDetailsList(model: model, windowSelection: windowSelection)),
-            details: AnyView(details.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)),
             navigationListCollapsed: { [windowSelection] collapsed in windowSelection.setNavigationListShown(!collapsed) })
         .background(Style.surface)
         .onGeometryChange(for: CGFloat.self, of: \.size.width) { windowWidth = $0 }
@@ -64,113 +67,81 @@ struct ListAndDetailsWindowView: View {
     private var openSettingsSection: OpenSettingsSectionAction {
         OpenSettingsSectionAction { [settingsPresenter] section in settingsPresenter.open(section) }
     }
-
-    // MARK: The details pane
-
-    @ViewBuilder
-    private var details: some View {
-        if let id = windowSelection.selection.pullRequestID {
-            if let pullRequest = model.index.pullRequest(id: id) {
-                PullRequestDetails(model: model, pullRequest: pullRequest)
-                    .id(id)
-            } else {
-                QuietEmptyState(text: "This pull request is not on this Mac right now.")
-            }
-        } else {
-            QuietEmptyState(text: "Choose a pull request to see its details.")
-        }
-    }
 }
 
 // MARK: - The list
 
 /// The list of pull requests: a header with the list's name, its count and the view editor's
-/// button, then rows of three lines each, on the system's list, in the list's sort and grouping
-/// as shown (`ListArrangement`), which may be a trial from the view editor.
+/// button, then the table of tall rows (`PullRequestTable`), in the list's sort and grouping as
+/// shown (`ListArrangement`), which may be a trial from the view editor.
 ///
-/// A click selects, Up and Down select as they move, and a double-click or Return opens the
-/// selected pull request in its own window. A click on empty space clears nothing: the system
-/// list would clear the selection, and the binding refuses that.
+/// A click selects, Up and Down select as they move, Shift and Command add to the selection,
+/// and a double-click or Return opens what is selected in windows of their own. A click on
+/// empty space clears nothing. A click on a column's header that sorts changes the list's one
+/// sort, as the view editor does, so a saved list says Edited until it is saved.
 ///
-/// A grouped list puts each group in a section of the system's list, with a heading of the
-/// group's name and count that opens and closes it. The arrow keys move through the pull
-/// requests and pass over the headings, as the system list does. Closing the group that holds
-/// the selection keeps the selection and its details; the row shows again when the group opens.
+/// A grouped list puts a heading before each group, with the group's name and count, that opens
+/// and closes it. The arrow keys pass over the headings. Closing the group that holds the
+/// selection keeps the selection; the row shows again when the group opens.
 struct ListAndDetailsList: View {
     @Bindable var model: AppModel
     let windowSelection: MainWindowSelectionModel
     /// The pull request window's opener, which the app always sets.
     @Environment(\.pullRequestWindowOpener) private var opener
+    /// Set in renders, whose window is never in front.
+    @Environment(\.listSelectionLooksFocused) private var selectionLooksFocused
 
     var body: some View {
         let arranged = model.arrangedPullRequests()
-        let pullRequests = arranged.pullRequests
-        let omits = model.lists.arrangement.rowOmits
-        let selected = windowSelection.selection.pullRequestID
         VStack(spacing: 0) {
             header(count: arranged.count)
-            Divider()
-            if pullRequests.isEmpty {
+            if arranged.pullRequests.isEmpty {
+                Divider()
                 QuietEmptyState(text: "No open pull requests here.")
                     .background(Style.surface)
             } else {
-                ScrollViewReader { proxy in
-                    List(selection: Binding(get: { selected },
-                                            set: { id in if let id { windowSelection.selectPullRequest(id) } })) {
-                        if let groups = arranged.groups {
-                            ForEach(groups) { group in
-                                Section(isExpanded: Binding(get: { windowSelection.isGroupOpen(group) },
-                                                            set: { windowSelection.setGroup(group, open: $0) })) {
-                                    ForEach(group.pullRequests) { pullRequest in
-                                        ListAndDetailsRowView(row: row(pullRequest, omitting: omits))
-                                            .tag(pullRequest.id)
-                                            .id(pullRequest.id)
-                                    }
-                                } header: {
-                                    ListAndDetailsGroupHeading(group: group, isOpen: windowSelection.isGroupOpen(group)) {
-                                        windowSelection.setGroup(group, open: !windowSelection.isGroupOpen(group))
-                                    }
-                                }
-                            }
-                        } else {
-                            ForEach(pullRequests) { pullRequest in
-                                ListAndDetailsRowView(row: row(pullRequest))
-                                    .tag(pullRequest.id)
-                                    .id(pullRequest.id)
-                            }
-                        }
-                    }
-                    .listStyle(.plain)
-                    .contextMenu(forSelectionType: PullRequest.ID.self) { ids in
-                        if let id = ids.first, ids.count == 1, let opener {
-                            Button("Open in Window") { opener.open(id) }
-                        }
-                    } primaryAction: { ids in
-                        if let id = ids.first, ids.count == 1 { opener?.open(id) }
-                    }
-                    .onAppear {
-                        windowSelection.revealSelection(in: arranged)
-                        if let selected { proxy.scrollTo(selected, anchor: .center) }
-                    }
-                    // Another list, or another sort or grouping: a selection in a group that
-                    // only starts closed is shown.
-                    .onChange(of: model.lists.chosen) { _, _ in
-                        windowSelection.revealSelection(in: model.arrangedPullRequests())
-                    }
+                PullRequestTable(
+                    items: items(arranged),
+                    selectedID: windowSelection.selection.pullRequestID,
+                    firstSortLevel: model.lists.arrangement.sortLevels.first,
+                    revealKey: windowSelection.selection.listID,
+                    selectionLooksFocused: selectionLooksFocused,
+                    actions: actions)
+                .onAppear { windowSelection.revealSelection(in: arranged) }
+                // Another list, or another sort or grouping: a selection in a group that only
+                // starts closed is shown.
+                .onChange(of: model.lists.chosen) { _, _ in
+                    windowSelection.revealSelection(in: model.arrangedPullRequests())
                 }
             }
         }
         .background(Style.surface)
     }
 
-    /// A row. In a list grouped by repository or by author, its second line leaves out what
-    /// the group's heading says.
-    private func row(_ pullRequest: PullRequest, omitting omitted: ListAndDetailsRow.Omitted = .nothing) -> ListAndDetailsRow {
+    /// The table's lines: headings and rows. In a list grouped by repository, a row leaves out
+    /// the repository its heading names.
+    private func items(_ arranged: ArrangedPullRequests) -> [PullRequestTableItem] {
+        let omits = model.lists.arrangement.rowOmits
         let shorthands = model.shorthands
-        let author = model.index.viewer.isViewer(pullRequest.author) ? "you" : shorthands.name(for: pullRequest.author).text
-        return ListAndDetailsRow(pullRequest: pullRequest, states: model.states(for: pullRequest), now: model.now,
-                                 repositoryName: shorthands.name(for: pullRequest.repository).text, authorName: author,
-                                 omitting: omitted)
+        let now = model.now
+        return PullRequestTableItem.items(arranged, isOpen: { windowSelection.isGroupOpen($0) }) { pullRequest in
+            PullRequestTableRow(pullRequest: pullRequest, states: model.states(for: pullRequest), now: now,
+                                shorthands: shorthands, omitting: omits)
+        }
+    }
+
+    private var actions: PullRequestTable.Actions {
+        let arranged = { [model] in model.arrangedPullRequests() }
+        return PullRequestTable.Actions(
+            select: { [windowSelection] id in windowSelection.selectPullRequest(id) },
+            open: { [opener] ids in ids.forEach { opener?.open($0) } },
+            toggleHeading: { [windowSelection] id in
+                guard let group = arranged().groups?.first(where: { $0.id == id }) else { return }
+                windowSelection.setGroup(group, open: !windowSelection.isGroupOpen(group))
+            },
+            sortByHeader: { [model] key in
+                model.setArrangement(model.lists.arrangement.sortedFromHeader(by: key))
+            })
     }
 
     /// The list's name as shown: on a saved list, the name tried in the view editor.
@@ -213,60 +184,6 @@ struct ListAndDetailsList: View {
     }
 }
 
-/// A group's heading in a grouped list: a disclosure triangle, the group's name and how many
-/// pull requests it holds. A click anywhere on it opens or closes the group.
-struct ListAndDetailsGroupHeading: View {
-    /// The system list's inset of a header cell from its row's edges: 8 points left, 9 right.
-    static let cellInset: CGFloat = 9
-    /// The system list's padding above and below a section header's content.
-    static let cellPadding: CGFloat = 4
-
-    let group: PullRequestGroup
-    let isOpen: Bool
-    let toggle: () -> Void
-
-    var body: some View {
-        HStack(spacing: 5) {
-            Image(systemName: "chevron.right")
-                .font(.system(size: 9, weight: .semibold))
-                .foregroundStyle(.secondary)
-                .rotationEffect(.degrees(isOpen ? 90 : 0))
-                .frame(width: 10)
-            Text(group.title)
-                .font(.system(size: 11.5, weight: .semibold))
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .truncationMode(.middle)
-            Text("\(group.pullRequests.count)")
-                .font(.system(size: 11).monospacedDigit())
-                .foregroundStyle(.tertiary)
-            Spacer(minLength: 0)
-        }
-        .padding(.leading, 3)
-        .padding(.trailing, 12)
-        .padding(.vertical, 5)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        // The system list pins the heading under the list's header while its group scrolls
-        // under it. It puts the heading in a cell 4 points taller above and below, inset 8
-        // points from the row's left edge and 9 from its right, and fills the rest of the
-        // pinned row with a system material. So the heading's own fill reaches the whole row,
-        // and no row shows above, below or beside a pinned heading.
-        .background {
-            Style.surface
-                .padding(.horizontal, -Self.cellInset)
-                .padding(.vertical, -Self.cellPadding)
-                .ignoresSafeArea()
-        }
-        .contentShape(Rectangle())
-        .onTapGesture(perform: toggle)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(group.accessibilityLabel)
-        .accessibilityValue(isOpen ? "Open" : "Closed")
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction(named: isOpen ? "Close" : "Open", toggle)
-    }
-}
-
 /// The buttons before the view editor's button while the list is changed and not saved: Clear
 /// and Save List… on Pull Requests, Revert and Save on a saved list
 /// (`ListFilterState.headerButtons`). They do what the view editor's footer does.
@@ -300,113 +217,5 @@ struct ListAndDetailsHeaderButtons: View {
             .disabled(!button.isEnabled)
             .help(button.help)
         }
-    }
-}
-
-// MARK: - A row
-
-/// One row: always three lines. The title cut at one line, who and where, and the lines changed
-/// by kind of file, drawn quietly as a footnote. The four states sit at the right, where the
-/// status badge was until 2026-11-30: status and merge beside the title, the review beside who
-/// and where, and the checks beside the lines changed. Each gives way to nothing: the text at
-/// the left is cut first. The list as a table of columns (Figma row F.7) comes later.
-struct ListAndDetailsRowView: View {
-    let row: ListAndDetailsRow
-
-    /// Every row is this tall, whatever it holds, so the list scans evenly. The system's list
-    /// adds a little above and below it.
-    static let height: CGFloat = 72
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(row.title)
-                    .font(.system(size: 13, weight: .semibold))
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                states {
-                    HStack(spacing: 8) {
-                        row.states.statusLabel
-                        row.states.mergeLabel
-                    }
-                }
-            }
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(row.whoAndWhere)
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                states { PullRequestStateLabel(text: row.states.reviewWords, tone: row.states.review.tone) }
-            }
-            HStack(alignment: .center, spacing: 8) {
-                ListAndDetailsLineCounts(segments: row.segments)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                states { PullRequestChecksLabel(checks: row.states.checks) }
-            }
-        }
-        .padding(.horizontal, 6)
-        .frame(maxWidth: .infinity, minHeight: Self.height, maxHeight: Self.height, alignment: .leading)
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
-    }
-
-    /// A state at the right of a line, with the states' hover readout.
-    private func states(@ViewBuilder _ content: () -> some View) -> some View {
-        content()
-            .layoutPriority(1)
-            .hoverReadout {
-                PullRequestStatesReadout(states: row.states, time: "For \(row.timeText), \(row.timeInStatus.basis)",
-                                         baseBranch: row.baseBranch)
-            }
-    }
-}
-
-/// Lines changed by kind of file: "App +128/−80   Tests +71/−4". It is the row's footnote, so
-/// it is drawn quietly: small regular text, the kinds in the secondary color, the numbers in a
-/// soft green and red joined by a faint slash, and no border. The plus and minus signs tell added from removed without
-/// the color. It takes the fullest form that fits the column (`ListAndDetailsPillSegment.Form`):
-/// numbers shortened to thousands, then labels shortened to their first letter. It is never
-/// clipped. Resting the pointer on it says how a file's kind is decided.
-struct ListAndDetailsLineCounts: View {
-    let segments: [ListAndDetailsPillSegment]
-
-    var body: some View {
-        if segments.isEmpty {
-            Text(ListAndDetailsRow.noLinesChanged)
-                .font(.system(size: 11))
-                .foregroundStyle(.tertiary)
-                .frame(height: 16)
-        } else {
-            ViewThatFits(in: .horizontal) {
-                ForEach(ListAndDetailsPillSegment.Form.allCases, id: \.self) { form in
-                    counts(form)
-                }
-            }
-            .help(PullRequestFileKind.explanation)
-        }
-    }
-
-    private func counts(_ form: ListAndDetailsPillSegment.Form) -> some View {
-        HStack(spacing: 10) {
-            ForEach(segments) { segment in
-                HStack(spacing: 3) {
-                    Text(segment.label(form)).foregroundStyle(.secondary)
-                    HStack(spacing: 0) {
-                        Text(segment.added(form)).foregroundStyle(Style.addedMuted)
-                        Text("/").foregroundStyle(.tertiary)
-                        Text(segment.removed(form)).foregroundStyle(Style.removedMuted)
-                    }
-                }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(segment.text(.full))
-            }
-        }
-        .font(.system(size: 10.5).monospacedDigit())
-        .lineLimit(1)
-        .fixedSize()
-        .frame(height: 16)
     }
 }

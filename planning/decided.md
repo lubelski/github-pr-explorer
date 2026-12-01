@@ -456,3 +456,19 @@ What is settled for github-pr-explorer. [PLAN.md](../PLAN.md) has what is being 
   - A first version of the guard chose by the executable's name. It was dropped before merging, because a tool linked onto the PATH under another name would have silently used an empty stand-in.
   - The one-time move of `saved-filters.json` runs at app launch or before a change made through the store. A command that only reads never moves or writes anything.
   - This is the session's decision, made while fixing the fault. The owner was told of the fault as it was found and has not been asked to approve the guard's design.
+- The inspector round: what the owner settled after using the app at work (owner, 2026-11-30)
+  - He used the app on real pull requests on his work computer and came back with notes, then asked for a discussion and a design round before any building. [inspector-round.md](inspector-round.md) is the plan and holds his words. The designs are page F of the Figma file, rows F.1 to F.18. This entry is the short record.
+  - What the app is: an inspector. "it's not 'the most relevant status' by some ad hoc measure of importance, it's an inspector. it should have all the deets". "help me think, don't think for me". The model is the browser's developer tools.
+  - The details pane goes. The main window is the navigation list and one list. This replaces the details pane in "The list and details window and the pull request window are the app".
+  - The list is plain columns with a header, as a baseline and not the final form, with tall rows. The repository is the first line, with the number beside it, very light. Under the title, the branch and its target.
+  - One status badge becomes separate states, all shown. This replaces the single badge that names the reason, and its order of precedence.
+  - Reviewers are a stack of faces, with everyone in a popover. Checks read running, failed, passed. A comment total replaces review threads on the row. The last push sits with the checks.
+  - Size is a total by default. A breakdown by kind of file is opted into, and adds up to a sum under a rule.
+  - The pull request window has no main thing. It has lenses, and panels that are hidden, docked or floating.
+  - The diff gets basic helpers this round: hiding whitespace, changed words marked inside one line, line numbers off behind a switch. Folding repeated edits waits for later work, by his word.
+  - Opening on GitHub matters as much as opening a window. The app had no way to do it.
+  - Settings is a window, not a sheet. This replaces "Settings should become a modal again" of 2026-11-29. Repositories is a table. Debugging has sections of its own, and History and the rate limits move into it.
+  - The selected row is a tint and a bar, not the system's solid fill. This is a place the app leaves the Mac's answer on purpose.
+  - The principles from the discussion are leans and not rules, by his repeated word. His note on them is quoted in the plan.
+  - What he left unanswered is listed in the plan under "What is proposed and not yet answered", and is built to the session's proposal until he says otherwise.
+  - `VISION.md` is not changed. The plan lists the three places it now differs from what he decided.

@@ -7,7 +7,7 @@ import SwiftUI
 /// says how many lines are folded, and a folder by the one on its bar (Figma row G.2;
 /// `PullRequestWindowFolds`). The
 /// Changes toolbar above it (`PullRequestWindowLensToolbar`) filters the files by kind and opens
-/// the diff's settings, and the Files panel jumps to a file (`jump`). What the filter hides says
+/// the diff's settings, and the list of files jumps to a file (`jump`). What the filter hides says
 /// so on a line above the folders, with a button that shows every kind again (lean 6).
 ///
 /// The diff is drawn as `settings` says (`DiffSettings`, from `settings.json`): whitespace hidden

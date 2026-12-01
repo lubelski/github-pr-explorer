@@ -95,28 +95,3 @@ private struct PullRequestWindowApproveControl: NSViewRepresentable {
         @objc func viewOnGitHub() { open() }
     }
 }
-
-/// A button that shows or hides a region of the window, drawn as the system's sidebar symbols:
-/// on while the region shows.
-struct PullRequestWindowRegionToggle: View {
-    let panel: PullRequestWindowPanel
-    let symbol: String
-    @Binding var arrangement: PullRequestWindowArrangement
-
-    var body: some View {
-        let isShown = Binding(get: { arrangement.draws(panel) },
-                              set: { _ in arrangement = arrangement.toggling(panel) })
-        Toggle(isOn: isShown) {
-            Image(systemName: symbol)
-        }
-        .toggleStyle(.button)
-        .disabled(!arrangement.canToggle(panel))
-        .help(help)
-        .accessibilityLabel(arrangement.draws(panel) ? "Hide \(panel.title)" : "Show \(panel.title)")
-    }
-
-    private var help: String {
-        guard arrangement.canToggle(panel) else { return "The Description lens shows the description" }
-        return arrangement.draws(panel) ? "Hide \(panel.title)" : "Show \(panel.title)"
-    }
-}

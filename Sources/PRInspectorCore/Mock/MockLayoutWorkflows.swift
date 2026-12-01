@@ -33,10 +33,14 @@ public enum LayoutWorkflowStep: Hashable, Sendable {
     case openPullRequestWindow(PullRequestReference, width: MockWindowWidth)
     case resizePullRequestWindow(MockWindowWidth)
     case setDiffMode(DiffMode)
-    /// Chooses a lens in the pull request window, as its lens bar does.
+    /// Chooses a lens's tab in the pull request window, wherever it lives, as Command-1 to 5 do.
     case chooseLens(PullRequestWindowLens)
-    /// Puts a panel of the pull request window in a place: hidden, docked or floating.
-    case placePanel(PullRequestWindowPanel, PullRequestWindowPanelPlace)
+    /// Moves a lens's tab to the end of an area's strip, as a drag does.
+    case moveTab(PullRequestWindowLens, to: PullRequestWindowArea)
+    /// Shows or hides the sidebar, as the header's sidebar toggle does.
+    case showSidebar(Bool)
+    /// Shows or hides the Changes tab's list of files, as the Files toggle does.
+    case showFiles(Bool)
     /// Shows one kind of file alone, by its id in the file kinds, such as `tests`, as the Changes
     /// toolbar's Show Only does.
     case chooseFileKind(String)
@@ -61,7 +65,9 @@ public enum LayoutWorkflowStep: Hashable, Sendable {
         case .resizePullRequestWindow(let width): "resize the pull request window to its \(width.rawValue) width"
         case .setDiffMode(let mode): "show the diff \(mode.title.lowercased())"
         case .chooseLens(let lens): "choose the \(lens.title) lens"
-        case .placePanel(let panel, let place): "make the \(panel.title) panel \(place.rawValue)"
+        case .moveTab(let lens, let area): "move the \(lens.title) tab to the \(area.title)"
+        case .showSidebar(let shown): shown ? "show the sidebar" : "hide the sidebar"
+        case .showFiles(let shown): shown ? "show the list of files" : "hide the list of files"
         case .chooseFileKind(let kind): "show only \(kind) in the Changes toolbar"
         case .closePullRequestWindow: "close the pull request window"
         }
@@ -144,15 +150,14 @@ public struct LayoutWorkflow: Sendable, Hashable, Identifiable {
                 ]),
             LayoutWorkflow(
                 name: "one-table-description",
-                summary: "The description that is one table, in the main window, then in its own window as a lens, a docked panel and a floating one, at every width and in both modes",
+                summary: "The description that is one table, in the main window, then in its own window in the sidebar and in the main area, at every width and in both modes",
                 steps: [
                     .openMainWindow(list: hardCases, selecting: MockHardCase.descriptionIsOneTable.reference, width: .least),
                     .openPullRequestWindow(MockHardCase.descriptionIsOneTable.reference, width: .least),
                     .chooseLens(.description),
-                    .placePanel(.description, .docked),
-                    .chooseLens(.changes),
                     .setDiffMode(.inline),
-                    .placePanel(.description, .floating),
+                    .moveTab(.changes, to: .sidebar),
+                    .moveTab(.description, to: .main),
                     .resizePullRequestWindow(.default),
                     .resizePullRequestWindow(.greatest),
                     .closePullRequestWindow,
@@ -160,15 +165,16 @@ public struct LayoutWorkflow: Sendable, Hashable, Identifiable {
                 ]),
             LayoutWorkflow(
                 name: "hundreds-of-files-window",
-                summary: "The 412-file pull request's Changes lens with the Files panel docked, narrowed, switched to inline, the panel floated, then widened",
+                summary: "The 412-file pull request's Changes tab with its list of files, narrowed, switched to inline, moved into the sidebar, widened, then the sidebar hidden",
                 steps: [
                     .openPullRequestWindow(MockHardCase.hundredsOfFiles.reference, width: .default),
                     .chooseLens(.changes),
-                    .placePanel(.files, .docked),
+                    .showFiles(true),
                     .resizePullRequestWindow(.least),
                     .setDiffMode(.inline),
-                    .placePanel(.files, .floating),
+                    .moveTab(.changes, to: .sidebar),
                     .resizePullRequestWindow(.greatest),
+                    .showSidebar(false),
                 ]),
             LayoutWorkflow(
                 name: "repeated-edits-by-kind",

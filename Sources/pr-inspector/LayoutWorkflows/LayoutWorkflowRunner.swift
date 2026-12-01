@@ -337,14 +337,18 @@ final class LayoutWorkflowPlayer {
             guard let last = pullRequestWindows.last else { return "no pull request window" }
             last.arrangement = last.arrangement.choosing(lens)
             showPullRequest(last)
-        case .placePanel(let panel, let place):
+        case .moveTab(let lens, let area):
             guard let last = pullRequestWindows.last else { return "no pull request window" }
-            last.arrangement = switch place {
-            case .hidden: last.arrangement.hiding(panel)
-            case .docked: last.arrangement.docking(panel)
-            case .floating: last.arrangement.floating(panel)
-            }
-            guard last.arrangement.place(of: panel) == place else { return "the \(panel.title) panel cannot be \(place.rawValue) here" }
+            guard let moved = last.arrangement.moving(lens, to: area) else { return "the \(lens.title) tab cannot leave the \(last.arrangement.area(of: lens).title)" }
+            last.arrangement = moved
+            showPullRequest(last)
+        case .showSidebar(let shown):
+            guard let last = pullRequestWindows.last else { return "no pull request window" }
+            last.arrangement = last.arrangement.showingSidebar(shown)
+            showPullRequest(last)
+        case .showFiles(let shown):
+            guard let last = pullRequestWindows.last else { return "no pull request window" }
+            last.arrangement = last.arrangement.showingFiles(shown)
             showPullRequest(last)
         case .chooseFileKind(let kind):
             guard let last = pullRequestWindows.last else { return "no pull request window" }
@@ -371,7 +375,7 @@ final class LayoutWorkflowPlayer {
         return CGSize(width: ListAndDetailsWindowView.minimumWidth(showsNavigationList: windowSelection.showsNavigationList), height: size.height)
     }
 
-    /// The pull request window built again, so a mode, a lens, a panel's place or a kind chosen
+    /// The pull request window built again, so a mode, a tab chosen or moved, the sidebar, the list of files or a kind chosen
     /// from outside takes.
     private func showPullRequest(_ opened: PullRequestHosted) {
         opened.revision += 1

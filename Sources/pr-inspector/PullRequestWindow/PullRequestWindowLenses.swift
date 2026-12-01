@@ -1,66 +1,8 @@
 import PRInspectorCore
 import SwiftUI
 
-// The pull request window's bar of lenses and the lenses other than Changes
+// The pull request window's lenses other than Changes
 // (`PullRequestWindowChangesLens`). Each lens shows what the index already holds.
-
-// MARK: - The bar
-
-/// The bar of lenses along the top of the window (Figma row F.14): each lens's name with its
-/// count drawn light, the chosen one marked under it, as the browser's developer tools draw their
-/// panels, the owner's model for the app. Command-1 to Command-5 choose them in order. At its end,
-/// the chosen lens's own controls.
-struct PullRequestWindowLensBar<Controls: View>: View {
-    let pullRequest: PullRequest
-    let lens: PullRequestWindowLens
-    let choose: (PullRequestWindowLens) -> Void
-    @ViewBuilder let controls: () -> Controls
-
-    static var height: CGFloat { 34 }
-
-    var body: some View {
-        HStack(spacing: 0) {
-            ForEach(Array(PullRequestWindowLens.allCases.enumerated()), id: \.element) { position, each in
-                tab(each, key: position + 1)
-            }
-            Spacer(minLength: 12)
-            controls()
-        }
-        .layoutProbe("window.lens-bar")
-        .padding(.leading, 8)
-        .padding(.trailing, 12)
-        .frame(height: Self.height)
-        .background(Style.surface)
-    }
-
-    private func tab(_ each: PullRequestWindowLens, key: Int) -> some View {
-        let isChosen = each == lens
-        return Button { choose(each) } label: {
-            HStack(spacing: 5) {
-                Text(each.title)
-                    .font(.system(size: 12.5, weight: isChosen ? .semibold : .regular))
-                    .foregroundStyle(isChosen ? .primary : .secondary)
-                if let count = each.count(for: pullRequest) {
-                    Text(verbatim: "\(count)")
-                        .font(.system(size: 11).monospacedDigit())
-                        .foregroundStyle(.tertiary)
-                }
-            }
-            .padding(.horizontal, 9)
-            .frame(maxHeight: .infinity)
-            .overlay(alignment: .bottom) {
-                if isChosen {
-                    Rectangle().fill(Color.primary.opacity(0.8)).frame(height: 2).padding(.horizontal, 6)
-                }
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .keyboardShortcut(KeyEquivalent(Character(String(key))), modifiers: .command)
-        .help("\(each.meaning) (\u{2318}\(key))")
-        .accessibilityAddTraits(isChosen ? [.isSelected] : [])
-    }
-}
 
 /// A lens's first line: what it holds, and where GitHub shows the same.
 struct PullRequestWindowLensHeading: View {

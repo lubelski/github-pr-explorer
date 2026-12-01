@@ -4,8 +4,10 @@ import SwiftUI
 /// Render states for the pull request window, drawn offscreen from the mock
 /// world: a small pull request, an ordinary one in both modes, a very large one (many files, a
 /// long description with images), its tests shown alone and some kinds of file hidden by the
-/// Changes toolbar, and the window at a narrow, laptop-like width. Then the worked example through each lens, and with its panels in each
-/// place: Files docked or floating, Description floating, and both hidden.
+/// Changes toolbar, and the window at a narrow, laptop-like width. Then the worked example at the
+/// window's least, default and greatest widths, through each tab, with the sidebar hidden, with
+/// Changes moved into the sidebar and Description into the main area, with the list of files
+/// shown, and with a tab being dragged into the sidebar (Figma row G.4).
 ///
 /// Clicks, keys, hovering and scrolling cannot be drawn offscreen.
 @MainActor
@@ -27,14 +29,14 @@ enum PullRequestWindowPreviews {
         func add(_ name: String, _ pullRequest: PullRequest?, size: CGSize = size, mode: DiffMode = .sideBySide,
                  kindsHidden: Set<String> = [], onlyTests: Bool = false, arrangement: PullRequestWindowArrangement = .firstChoice,
                  diff: DiffSettings = .standard, world: MockWorld = .standard, showsDiffOptions: Bool = false,
-                 folds: PullRequestWindowFolds = PullRequestWindowFolds()) {
+                 folds: PullRequestWindowFolds = PullRequestWindowFolds(), tabDrag: PullRequestWindowTabDrag? = nil) {
             guard let pullRequest else {
                 FileHandle.standardError.write(Data("No mock pull request for \(name)\n".utf8))
                 return
             }
             states.append(SettingsPreviews.State(name: name, size: size) {
                 window(pullRequest, mode: mode, kindsHidden: kindsHidden, onlyTests: onlyTests, world: world, arrangement: arrangement, diff: diff,
-                       showsDiffOptions: showsDiffOptions, folds: folds)
+                       showsDiffOptions: showsDiffOptions, folds: folds, tabDrag: tabDrag)
             })
         }
         add("pull-request-window-small", small)
@@ -48,23 +50,42 @@ enum PullRequestWindowPreviews {
         add("pull-request-window-narrow", example, size: narrow)
         add("pull-request-window-large-narrow", manyFiles.map { large($0, in: pullRequests) }, size: narrow, mode: .inline)
         let first = PullRequestWindowArrangement.firstChoice
-        for lens in PullRequestWindowLens.allCases where lens != .changes {
+        for lens in PullRequestWindowLens.allCases where lens != .changes && lens != .description {
             add("pull-request-window-\(lens.rawValue)-lens", example, arrangement: first.choosing(lens))
         }
-        add("pull-request-window-files-docked", example, arrangement: first.docking(.files))
-        add("pull-request-window-files-floating", example, arrangement: first.floating(.files))
-        add("pull-request-window-description-floating", example, arrangement: first.floating(.description))
-        add("pull-request-window-both-hidden", example, arrangement: first.hiding(.description))
-        add("pull-request-window-files-docked-narrow", example, size: narrow, arrangement: first.docking(.files))
-        add("pull-request-window-checks-lens-files-floating", example, arrangement: first.choosing(.checks).floating(.files))
-        add("pull-request-window-large-files-floating", manyFiles.map { large($0, in: pullRequests) },
-            arrangement: first.floating(.files).floating(.description))
+        // The main area and the sidebar (Figma row G.4): the first window at its three widths,
+        // the sidebar hidden, Changes moved into the sidebar with Description in the main area,
+        // the list of files shown, the sidebar dragged wider, and a tab being dragged.
+        for width in MockWindowWidth.allCases {
+            add("pull-request-window-areas-\(width.rawValue)", example, size: HardCasePreviews.pullRequestWindowSize(width))
+        }
+        add("pull-request-window-sidebar-hidden", example, arrangement: first.showingSidebar(false))
+        let swapped = first.moving(.changes, to: .sidebar)?.moving(.description, to: .main, at: 0)
+        add("pull-request-window-changes-in-sidebar", example, arrangement: swapped ?? first)
+        add("pull-request-window-changes-in-sidebar-least", example, size: HardCasePreviews.pullRequestWindowSize(.least),
+            arrangement: swapped ?? first)
+        add("pull-request-window-files-shown", example, arrangement: first.showingFiles(true))
+        add("pull-request-window-files-shown-least", example, size: HardCasePreviews.pullRequestWindowSize(.least),
+            arrangement: first.showingFiles(true))
+        add("pull-request-window-sidebar-wide", example, arrangement: first.withSidebarWidth(720))
+        add("pull-request-window-everything-in-sidebar", example,
+            arrangement: [PullRequestWindowLens.checks, .conversation, .commits].reduce(first) { $0.moving($1, to: .sidebar) ?? $0 })
+        // Checks being dragged into the sidebar, after Description, as G.4 draws it: the ghost
+        // under the pointer and a caret where it would land. Then the main area's last tab held
+        // over the sidebar, where it may not go: a faint ghost and no caret.
+        let sidebarX = size.width - PullRequestWindowAreaWidths.sidebarFirstWidth(for: size.width)
+        add("pull-request-window-tab-dragging", example,
+            tabDrag: PullRequestWindowTabDrag(lens: .checks, location: CGPoint(x: sidebarX + 150, y: 20),
+                                              target: .init(area: .sidebar, position: 1)))
+        let alone = [PullRequestWindowLens.checks, .conversation, .commits].reduce(first) { $0.moving($1, to: .sidebar) ?? $0 }
+        add("pull-request-window-tab-dragging-refused", example, arrangement: alone,
+            tabDrag: PullRequestWindowTabDrag(lens: .changes, location: CGPoint(x: sidebarX + 200, y: 20), target: nil))
 
         // The diff's basic helpers (Figma rows F.14, F.16 to F.18), on the hard set's list
         // wrapped in a function and on a pull request made for them, `diffHelpers`. Description
         // is hidden, so the diff has the room.
         let wrapped = MockWorld.hardCases.index.pullRequest(MockHardCase.listWrappedInFunction.reference)
-        let roomy = first.hiding(.description)
+        let roomy = first.showingSidebar(false)
         add("pull-request-window-whitespace-shown", wrapped, mode: .inline, arrangement: roomy, world: .hardCases)
         add("pull-request-window-whitespace-hidden", wrapped, mode: .inline, arrangement: roomy,
             diff: DiffSettings(hidesWhitespace: true), world: .hardCases)
@@ -261,7 +282,8 @@ enum PullRequestWindowPreviews {
     static func window(_ pullRequest: PullRequest, mode: DiffMode, kindsHidden: Set<String> = [], onlyTests: Bool = false,
                        world: MockWorld = .standard,
                        arrangement: PullRequestWindowArrangement = .firstChoice, diff: DiffSettings = .standard,
-                       showsDiffOptions: Bool = false, folds: PullRequestWindowFolds = PullRequestWindowFolds()) -> AnyView {
+                       showsDiffOptions: Bool = false, folds: PullRequestWindowFolds = PullRequestWindowFolds(),
+                       tabDrag: PullRequestWindowTabDrag? = nil) -> AnyView {
         let model = AppModel(index: world.index, now: world.now, build: .preview)
         model.diffSettings = diff
         let diffs = PullRequestWindowDiffs()
@@ -271,7 +293,7 @@ enum PullRequestWindowPreviews {
             filter = filter.showingOnly(tests, of: PullRequestKindTotal.totals(pullRequest.files, kinds: model.fileKinds))
         }
         let window = PullRequestWindowView(model: model, pullRequest: pullRequest, diffs: diffs, mode: mode,
-                                           arrangement: arrangement, kindFilter: filter, folds: folds)
+                                           arrangement: arrangement, kindFilter: filter, folds: folds, tabDrag: tabDrag)
         guard showsDiffOptions else { return AnyView(window) }
         // Aa's popover, drawn where it opens under its button at the Changes toolbar's end.
         return AnyView(ZStack(alignment: .topTrailing) {
@@ -284,7 +306,7 @@ enum PullRequestWindowPreviews {
 
     /// Where Aa's popover is drawn: its trailing edge from the window's, and its top.
     static let diffOptionsTrailing: CGFloat = 10
-    static let diffOptionsTop: CGFloat = 155
+    static let diffOptionsTop: CGFloat = 152
 
     /// The pull request with the most files, given a long description: the mock world's longest
     /// bodies one after another, images and all. The mock world has no one pull request with

@@ -1,22 +1,21 @@
 import PRInspectorCore
 import SwiftUI
 
-// The Changes toolbar (Figma row G.2): the Files toggle at its far left, a toggle for each kind of
-// file that filters the diff, and Aa at its end, which opens the diff's settings in one larger
-// popover. Then the note a file shows while whitespace is hidden. Each of the diff's settings
-// writes `settings.json` (`DiffSettings`), so the command line tool and MCP change the same
-// things. The layout, Two-up or Inline, and the filter are window state.
+// The Changes toolbar (Figma rows G.2 and G.4): the Files toggle at its far left, a toggle for
+// each kind of file that filters the diff, and Aa at its end, which opens the diff's settings in
+// one larger popover. Then the note a file shows while whitespace is hidden. Each of the diff's
+// settings writes `settings.json` (`DiffSettings`), so the command line tool and MCP change the
+// same things. The layout, Two-up or Inline, the filter and whether the list of files shows are
+// window state.
 
-/// The bar under the lens bar, the scope of the open lens (G.2: "each band down the window
-/// narrows the scope"). Every lens has it, so the panels and the lens's top stay where they are
-/// when the lens changes (axiom 3, minimize jumpiness). The Files toggle is at its far left in
-/// every lens, since the Files panel shows beside every lens. The kinds of file and Aa belong to
-/// the Changes lens and show only there.
-struct PullRequestWindowLensToolbar: View {
+/// The bar under the Changes tab, the scope of that tab (G.2: "each band down the window narrows
+/// the scope"). It belongs to the Changes tab, in whichever area that lives, and moves with it.
+/// The Files toggle at its far left shows the list of files as a column at the tab's leading
+/// side.
+struct PullRequestWindowChangesToolbar: View {
     let pullRequest: PullRequest
-    let lens: PullRequestWindowLens
     let kinds: FileKinds
-    @Binding var arrangement: PullRequestWindowArrangement
+    @Binding var showsFiles: Bool
     @Binding var filter: PullRequestKindFilter
     @Binding var mode: DiffMode
     let settings: DiffSettings
@@ -26,27 +25,18 @@ struct PullRequestWindowLensToolbar: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            filesToggle
-            if lens == .changes {
-                Divider().frame(height: 16)
-                PullRequestWindowKindFilters(totals: PullRequestKindTotal.totals(pullRequest.files, kinds: kinds), filter: $filter)
-                    .layoutPriority(1)
-                Spacer(minLength: 8)
-                PullRequestWindowDiffOptionsButton(mode: $mode, settings: settings, change: change)
-            } else {
-                Spacer(minLength: 0)
-            }
+            PullRequestWindowToggle(symbol: "sidebar.left", name: "the list of files", isOn: $showsFiles)
+            Divider().frame(height: 16)
+            PullRequestWindowKindFilters(totals: PullRequestKindTotal.totals(pullRequest.files, kinds: kinds), filter: $filter)
+                .layoutPriority(1)
+            Spacer(minLength: 8)
+            PullRequestWindowDiffOptionsButton(mode: $mode, settings: settings, change: change)
         }
         .controlSize(.small)
-        .layoutProbe("window.lens-toolbar")
+        .layoutProbe("window.changes-toolbar")
         .padding(.horizontal, 10)
         .frame(height: Self.height)
         .background(Style.surface)
-    }
-
-    /// The same toggle as the header's sidebar toggle for Description, at the other end.
-    private var filesToggle: some View {
-        PullRequestWindowRegionToggle(panel: .files, symbol: "sidebar.left", arrangement: $arrangement)
     }
 }
 

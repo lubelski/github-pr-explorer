@@ -2,82 +2,160 @@ import Foundation
 import Testing
 @testable import PRInspectorCore
 
-/// The pull request window as lenses (Figma rows F.8, F.14 and F.16): the lens chosen, and the
-/// Files and Description panels, each hidden, docked or floating, kept as window state.
+/// The pull request window as a main area and a sidebar (Figma row G.4): which tab is in which
+/// area and chosen there, whether the sidebar shows and how wide it is, kept as window state.
 @Suite struct PullRequestWindowArrangementTests {
+    typealias Arrangement = PullRequestWindowArrangement
+
     /// A suite of its own, never the app's defaults.
     private func isolatedDefaults() -> (UserDefaults, String) {
         let name = "pr-inspector-arrangement-test-\(UUID().uuidString)"
         return (UserDefaults(suiteName: name)!, name)
     }
 
-    @Test func aFirstWindowShowsTheChangesWithTheDescriptionDocked() {
-        let first = PullRequestWindowArrangement.firstChoice
-        #expect(first.lens == .changes)
-        #expect(first.place(of: .files) == .hidden)
-        #expect(first.place(of: .description) == .docked)
+    @Test func aFirstWindowHasDescriptionInTheSidebarAndTheRestInTheMainArea() {
+        let first = Arrangement.firstChoice
+        #expect(first.tabs(in: .main) == [.changes, .checks, .conversation, .commits])
+        #expect(first.tabs(in: .sidebar) == [.description])
+        #expect(first.chosen(in: .main) == .changes)
+        #expect(first.chosen(in: .sidebar) == .description)
+        #expect(first.showsSidebar)
+        #expect(!first.showsFiles)
+        #expect(first.sidebarWidth == nil)
+        #expect(first.isVisible(.changes) && first.isVisible(.description) && !first.isVisible(.checks))
     }
 
-    @Test func thePanelButtonsMoveAPanelBetweenItsThreePlaces() {
-        let first = PullRequestWindowArrangement.firstChoice
-        #expect(first.floating(.description).place(of: .description) == .floating, "detach floats it")
-        #expect(first.floating(.description).docking(.description).place(of: .description) == .docked, "the pin docks it")
-        #expect(first.hiding(.description).place(of: .description) == .hidden, "close hides it")
-        #expect(first.docking(.files).place(of: .files) == .docked)
-        #expect(first.floating(.files).place(of: .description) == .docked, "one panel's button leaves the other alone")
+    @Test func aTabDraggedToTheOtherStripLivesThereAndIsChosen() throws {
+        let moved = try #require(Arrangement.firstChoice.moving(.checks, to: .sidebar, at: 1))
+        #expect(moved.tabs(in: .sidebar) == [.description, .checks], "after Description, as G.4 draws it")
+        #expect(moved.tabs(in: .main) == [.changes, .conversation, .commits])
+        #expect(moved.chosen(in: .sidebar) == .checks)
+        #expect(moved.chosen(in: .main) == .changes, "the main area keeps its choice")
+        #expect(moved.area(of: .checks) == .sidebar)
+        let back = try #require(moved.moving(.checks, to: .main, at: 1))
+        #expect(back.tabs(in: .main) == [.changes, .checks, .conversation, .commits])
+        #expect(back.chosen(in: .main) == .checks)
+        #expect(back.chosen(in: .sidebar) == .description, "the sidebar chooses the tab before the one that left")
     }
 
-    @Test func aHiddenPanelComesBackWhereItWas() {
-        let floated = PullRequestWindowArrangement.firstChoice.floating(.files)
-        let closed = floated.hiding(.files)
-        #expect(closed.place(of: .files) == .hidden)
-        #expect(closed.toggling(.files).place(of: .files) == .floating, "the title bar's button brings it back floating")
-        #expect(closed.showing(.files).place(of: .files) == .floating)
-        #expect(PullRequestWindowArrangement.firstChoice.toggling(.files).place(of: .files) == .docked,
-                "a panel never shown comes docked")
-        #expect(floated.toggling(.files).place(of: .files) == .hidden, "the button hides a panel that shows")
+    @Test func theAreaATabLeftChoosesTheOneBeforeIt() throws {
+        let onCommits = Arrangement.firstChoice.choosing(.commits)
+        let moved = try #require(onCommits.moving(.commits, to: .sidebar))
+        #expect(moved.chosen(in: .main) == .conversation)
+        let onChanges = try #require(Arrangement.firstChoice.moving(.changes, to: .sidebar))
+        #expect(onChanges.chosen(in: .main) == .checks, "the first tab left, so the new first")
     }
 
-    @Test func theDescriptionPanelIsNotDrawnBesideTheDescriptionLens() {
-        let first = PullRequestWindowArrangement.firstChoice
-        #expect(first.draws(.description))
-        let onDescription = first.choosing(.description)
-        #expect(!onDescription.draws(.description), "the lens shows the description itself")
-        #expect(!onDescription.canToggle(.description))
-        #expect(onDescription.place(of: .description) == .docked, "it is still docked, for when another lens is chosen")
-        #expect(onDescription.choosing(.checks).draws(.description))
-        #expect(onDescription.docking(.files).draws(.files), "Files shows beside every lens")
+    @Test func theMainAreasLastTabCannotLeave() throws {
+        var arrangement = Arrangement.firstChoice
+        for lens in [PullRequestWindowLens.checks, .conversation, .commits] {
+            arrangement = try #require(arrangement.moving(lens, to: .sidebar))
+        }
+        #expect(arrangement.tabs(in: .main) == [.changes])
+        #expect(!arrangement.canMove(.changes, to: .sidebar))
+        #expect(arrangement.moving(.changes, to: .sidebar) == nil, "refused, so the main area is never empty")
+        #expect(arrangement.canMove(.changes, to: .main), "it can still move within its own strip")
+    }
+
+    @Test func theSidebarsLastTabMayLeaveAndTheSidebarHides() throws {
+        let emptied = try #require(Arrangement.firstChoice.moving(.description, to: .main, at: 0))
+        #expect(emptied.tabs(in: .sidebar).isEmpty)
+        #expect(!emptied.showsSidebar, "nothing in it to show")
+        #expect(emptied.chosen(in: .sidebar) == nil)
+        #expect(emptied.tabs(in: .main) == [.description, .changes, .checks, .conversation, .commits])
+        #expect(emptied.chosen(in: .main) == .description)
+        let shown = emptied.togglingSidebar()
+        #expect(shown.showsSidebar)
+        #expect(shown.tabs(in: .sidebar) == [.description], "the toggle brings it back holding Description")
+        #expect(shown.chosen(in: .main) == .changes)
+    }
+
+    @Test func aTabDroppedBesideItselfStaysAndOtherwiseReorders() throws {
+        let first = Arrangement.firstChoice
+        #expect(first.moving(.checks, to: .main, at: 1)?.tabs(in: .main) == first.tabs(in: .main), "just before itself")
+        #expect(first.moving(.checks, to: .main, at: 2)?.tabs(in: .main) == first.tabs(in: .main), "just after itself")
+        #expect(first.moving(.checks, to: .main, at: 4)?.tabs(in: .main) == [.changes, .conversation, .commits, .checks])
+        #expect(first.moving(.commits, to: .main, at: 0)?.tabs(in: .main) == [.commits, .changes, .checks, .conversation])
+    }
+
+    @Test func choosingATabInAHiddenSidebarShowsIt() {
+        let hidden = Arrangement.firstChoice.togglingSidebar()
+        #expect(!hidden.showsSidebar)
+        #expect(!hidden.isVisible(.description))
+        let chosen = hidden.choosing(.description)
+        #expect(chosen.showsSidebar, "Command-1 reaches Description wherever it lives")
+        #expect(chosen.isVisible(.description))
+        #expect(hidden.choosing(.checks).showsSidebar == false, "a main area tab leaves the sidebar as it was")
+        #expect(PullRequestWindowLens.allCases.map(\.commandNumber) == [1, 2, 3, 4, 5])
+    }
+
+    @Test func theDropPositionIsBeforeTheFirstTabWhoseMiddleIsPast() {
+        let middles: [Double] = [50, 140, 240]
+        #expect(PullRequestWindowTabDrop.position(atX: 10, middles: middles) == 0)
+        #expect(PullRequestWindowTabDrop.position(atX: 100, middles: middles) == 1)
+        #expect(PullRequestWindowTabDrop.position(atX: 300, middles: middles) == 3)
+        #expect(PullRequestWindowTabDrop.position(atX: 10, middles: []) == 0)
+    }
+
+    @Test func theSidebarKeepsItsWidthWhereItFitsAndGivesWayToTheMainArea() {
+        typealias Widths = PullRequestWindowAreaWidths
+        #expect(Widths.sidebar(wanted: nil, in: 1440, handle: 9) == Widths.sidebarFirstWidth(for: 1440))
+        #expect(Widths.sidebar(wanted: nil, in: 900, handle: 9) == 340, "it fits at the window's least width")
+        #expect(Widths.sidebar(wanted: 700, in: 1440, handle: 9) == 700)
+        #expect(Widths.sidebar(wanted: 700, in: 900, handle: 9) == 900 - 9 - Widths.mainLeast, "the main area keeps its least")
+        #expect(Widths.sidebar(wanted: 100, in: 1440, handle: 9) == Widths.sidebarLeast)
     }
 
     @Test func theLastArrangementLeftIsTheNextWindows() throws {
         let (defaults, name) = isolatedDefaults()
         defer { defaults.removePersistentDomain(forName: name) }
-        #expect(PullRequestWindowArrangement.remembered(in: defaults) == .firstChoice, "nothing left yet")
-        let left = PullRequestWindowArrangement.firstChoice.choosing(.conversation).floating(.files).hiding(.description)
+        #expect(Arrangement.remembered(in: defaults) == .firstChoice, "nothing left yet")
+        let left = try #require(Arrangement.firstChoice.moving(.changes, to: .sidebar))
+            .choosing(.conversation).withSidebarWidth(480).showingFiles(true)
         left.remember(in: defaults)
-        #expect(PullRequestWindowArrangement.remembered(in: defaults) == left)
-        let data = try #require(defaults.data(forKey: PullRequestWindowArrangement.rememberedKey))
+        #expect(Arrangement.remembered(in: defaults) == left)
+        let data = try #require(defaults.data(forKey: Arrangement.rememberedKey))
         #expect(String(decoding: data, as: UTF8.self)
-                == #"{"description":{"floats":false,"isShown":false},"files":{"floats":true,"isShown":true},"lens":"conversation"}"#)
+                == #"{"main":["checks","conversation","commits"],"mainChoice":"conversation","showsFiles":true,"showsSidebar":true,"#
+                + #""sidebar":["description","changes"],"sidebarChoice":"changes","sidebarWidth":480}"#)
+    }
+
+    @Test func aWindowLeftWithThePanelsOpensAsAFirstWindow() {
+        let (defaults, name) = isolatedDefaults()
+        defer { defaults.removePersistentDomain(forName: name) }
+        defaults.set(Data(#"{"description":{"floats":false,"isShown":false},"files":{"floats":true,"isShown":true},"lens":"conversation"}"#.utf8),
+                     forKey: Arrangement.rememberedKey)
+        #expect(Arrangement.remembered(in: defaults) == .firstChoice)
     }
 
     @Test func somethingUnreadableOpensAsAFirstWindow() {
         let (defaults, name) = isolatedDefaults()
         defer { defaults.removePersistentDomain(forName: name) }
-        defaults.set(Data(#"{"lens":"timeline","files":{"isShown":true,"floats":false},"description":{"isShown":true,"floats":false}}"#.utf8),
-                     forKey: PullRequestWindowArrangement.rememberedKey)
-        #expect(PullRequestWindowArrangement.remembered(in: defaults) == .firstChoice, "a lens that no longer exists")
-        defaults.set("changes", forKey: PullRequestWindowArrangement.rememberedKey)
-        #expect(PullRequestWindowArrangement.remembered(in: defaults) == .firstChoice, "not the arrangement at all")
+        func reads(_ json: String) -> Arrangement {
+            defaults.set(Data(json.utf8), forKey: Arrangement.rememberedKey)
+            return Arrangement.remembered(in: defaults)
+        }
+        #expect(reads(#"{"main":["changes","checks","conversation","timeline"],"mainChoice":"changes","showsSidebar":true,"sidebar":["description"],"sidebarChoice":"description"}"#)
+                == .firstChoice, "a lens that no longer exists")
+        #expect(reads(#"{"main":["changes","checks","conversation"],"mainChoice":"changes","showsSidebar":true,"sidebar":["description"],"sidebarChoice":"description"}"#)
+                == .firstChoice, "a lens missing")
+        #expect(reads(#"{"main":["changes","checks","conversation","commits","changes"],"mainChoice":"changes","showsSidebar":true,"sidebar":["description"],"sidebarChoice":"description"}"#)
+                == .firstChoice, "a lens twice")
+        #expect(reads(#"{"main":[],"mainChoice":"changes","showsSidebar":true,"sidebar":["description","changes","checks","conversation","commits"],"sidebarChoice":"description"}"#)
+                == .firstChoice, "an empty main area")
+        #expect(reads(#"{"main":["changes","checks","conversation","commits"],"mainChoice":"description","showsSidebar":true,"sidebar":["description"],"sidebarChoice":"description"}"#)
+                == .firstChoice, "a choice that is not in its area")
+        defaults.set("changes", forKey: Arrangement.rememberedKey)
+        #expect(Arrangement.remembered(in: defaults) == .firstChoice, "not the arrangement at all")
     }
 
     @Test func theDiffModeAndTheArrangementAreKeptApart() {
         let (defaults, name) = isolatedDefaults()
         defer { defaults.removePersistentDomain(forName: name) }
         DiffMode.inline.remember(in: defaults)
-        PullRequestWindowArrangement.firstChoice.choosing(.checks).remember(in: defaults)
+        Arrangement.firstChoice.choosing(.checks).remember(in: defaults)
         #expect(DiffMode.remembered(in: defaults) == .inline)
-        #expect(PullRequestWindowArrangement.remembered(in: defaults).lens == .checks)
+        #expect(Arrangement.remembered(in: defaults).chosen(in: .main) == .checks)
     }
 }
 

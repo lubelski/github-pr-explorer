@@ -33,7 +33,7 @@ public struct PullRequestWindowFolds: Sendable, Hashable {
         if folders.contains(path) { folders.remove(path) } else { folders.insert(path) }
     }
 
-    /// Unfolds a file and the folder it is in, so a jump to it from the Files panel lands on its
+    /// Unfolds a file and the folder it is in, so a jump to it from the list of files lands on its
     /// lines.
     public mutating func reveal(file path: String) {
         files.remove(path)

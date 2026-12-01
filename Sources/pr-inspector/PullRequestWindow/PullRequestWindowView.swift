@@ -2,20 +2,21 @@ import PRInspectorCore
 import Observation
 import SwiftUI
 
-/// The pull request window: one pull request as a set of lenses (Figma rows F.8, F.14, F.16,
-/// G.2 and G.4). The title bar names the pull request, centered. The header says where and who in
-/// the list row's words, with what acts on the whole pull request at its right end: Approve with a
-/// menu that holds View on GitHub and Comment, then the sidebar toggle. Under it a bar of
-/// lenses, Description, Changes, Checks, Conversation and Commits, and the chosen one gets the
-/// room. There is no main one. Under the lens bar, a toolbar for the open lens: the Files toggle
-/// at its far left, and for Changes the kinds of file as filters and Aa (G.2). Two panels, Files
-/// and Description, are each hidden, docked beside the lens, or floating over it: a docked panel
-/// has buttons to detach and to close it, a floating one to pin it and to close it. The header's
-/// sidebar toggle brings Description back, and the toolbar's Files toggle brings Files back.
+/// The pull request window: one pull request as a set of lenses, each a tab (Figma rows F.8,
+/// F.14, F.16, G.2 and G.4). The title bar names the pull request, centered. The header says where
+/// and who in the list row's words, with what acts on the whole pull request at its right end:
+/// Approve with a menu that holds View on GitHub and Comment, then the sidebar toggle. Under it the
+/// body is a main area and a sidebar, side by side, with a handle between them that sets the
+/// sidebar's width. Each has its own strip of tabs: by default Changes, Checks, Conversation and
+/// Commits in the main area and Description in the sidebar. A tab dragged from one strip to the
+/// other lives there. The sidebar toggle shows and hides the sidebar, and the main area takes the
+/// room. There is no main lens. The Changes tab has a toolbar of its own (G.2): the Files toggle
+/// at its far left, which shows the list of files as a column at the tab's leading side, the kinds
+/// of file as filters, and Aa.
 ///
-/// The arrangement, the lens and where the panels are, is window state
-/// (`PullRequestWindowArrangement`), kept as the diff mode is: each window keeps its own, and a
-/// new window opens as the last one was left.
+/// The arrangement, which tab is where and chosen, the sidebar's width and whether it and the
+/// list of files show, is window state (`PullRequestWindowArrangement`), kept as the diff mode
+/// is: each window keeps its own, and a new window opens as the last one was left.
 ///
 /// View on GitHub is in Approve's menu, and File, Open on GitHub (Command-Return) opens the same.
 /// What the window names on GitHub opens with a plain click, as F.12 proposes.
@@ -28,22 +29,31 @@ struct PullRequestWindowView: View {
     /// the window is open: every window opens with every kind on (`PullRequestKindFilter`).
     @State private var kindFilter: PullRequestKindFilter
     @State private var arrangement: PullRequestWindowArrangement
-    /// The file last chosen in the Files panel, by path, which the panel marks.
+    /// The file last chosen in the list of files, by path, which the list marks.
     @State private var chosenFile: String?
-    /// The file the Changes lens is to scroll to, set by the Files panel and cleared once there.
+    /// The file the Changes lens is to scroll to, set by the list of files and cleared once there.
     @State private var jump: String?
     /// The files and folders folded in the Changes lens. Window state, like the kind filter: it
     /// lasts while the window is open, and each window opens with everything unfolded.
     @State private var folds: PullRequestWindowFolds
+    /// The tab being dragged, if one is.
+    @State private var tabDrag: PullRequestWindowTabDrag?
+    /// Where each tab is drawn, for a drag to say where it would land.
+    @State private var tabFrames: [PullRequestWindowLens: CGRect] = [:]
+    /// The sidebar's width while its handle is dragged, and the width it had when the drag
+    /// began. The arrangement takes the width when the drag ends, so it is not written to
+    /// `UserDefaults` on every move.
+    @State private var sidebarDrag: (start: CGFloat, width: CGFloat)?
     /// Where the diff mode and the arrangement last chosen are kept for the next window. Nil in
     /// renders, which remember nothing.
     private let windowState: UserDefaults?
 
     /// `mode` and `arrangement` are what a render draws. Without them, the window opens as the
-    /// last pull request window was left.
+    /// last pull request window was left. `tabDrag` draws a drag in progress, for renders.
     init(model: AppModel, pullRequest: PullRequest, diffs: PullRequestWindowDiffs = PullRequestWindowDiffs(),
          mode: DiffMode? = nil, arrangement: PullRequestWindowArrangement? = nil, windowState: UserDefaults? = nil,
-         kindFilter: PullRequestKindFilter = .everything, folds: PullRequestWindowFolds = PullRequestWindowFolds()) {
+         kindFilter: PullRequestKindFilter = .everything, folds: PullRequestWindowFolds = PullRequestWindowFolds(),
+         tabDrag: PullRequestWindowTabDrag? = nil) {
         self.model = model
         self.pullRequest = pullRequest
         self.windowState = windowState
@@ -53,76 +63,53 @@ struct PullRequestWindowView: View {
                              ?? PullRequestWindowArrangement.firstChoice)
         _kindFilter = State(initialValue: kindFilter)
         _folds = State(initialValue: folds)
+        _tabDrag = State(initialValue: tabDrag)
     }
 
     static let minimumSize = CGSize(width: 900, height: 520)
     /// The size a pull request's window first opens at.
     static let defaultSize = CGSize(width: 1360, height: 880)
 
-    /// The docked description's width: about a third of the window, never so narrow that its
-    /// lines are short, nor so wide that they are long.
-    static func descriptionWidth(for width: CGFloat) -> CGFloat {
-        min(max(width * 0.36, 340), 560)
+    /// The list of files' width at the Changes tab's leading side: 250 points, or less in a
+    /// narrow area, so the diff keeps most of it.
+    static func filesWidth(for areaWidth: CGFloat) -> CGFloat {
+        min(250, max(areaWidth * 0.4, 160))
     }
-
-    /// The docked Files panel's width.
-    static let filesWidth: CGFloat = 250
 
     var body: some View {
         let row = PullRequestTableRow(pullRequest: pullRequest, states: model.states(for: pullRequest), now: model.now,
                                       shorthands: model.shorthands)
         let folders = PullRequestFileFolder.group(pullRequest.files, kinds: model.fileKinds)
         let hidden = kindFilter.hiddenSummary(PullRequestKindTotal.totals(pullRequest.files, kinds: model.fileKinds))
-        GeometryReader { proxy in
-            VStack(spacing: 0) {
-                PullRequestWindowHeader(row: row) { headerActions }
-                Divider()
-                PullRequestWindowLensBar(pullRequest: pullRequest, lens: arrangement.lens,
-                                         choose: { arrangement = arrangement.choosing($0) }) { EmptyView() }
-                Divider()
-                PullRequestWindowLensToolbar(pullRequest: pullRequest, lens: arrangement.lens, kinds: model.fileKinds,
-                                             arrangement: $arrangement, filter: $kindFilter, mode: $mode,
-                                             settings: model.diffSettings) { model.changeDiffSettings($0) }
-                Divider()
+        VStack(spacing: 0) {
+            PullRequestWindowHeader(row: row) { headerActions }
+            Divider()
+            GeometryReader { proxy in
+                let widths = areaWidths(proxy.size.width)
                 HStack(spacing: 0) {
-                    if arrangement.draws(.files), arrangement.place(of: .files) == .docked {
-                        filesPanel(folders)
-                            .frame(width: Self.filesWidth)
-                            .background(Style.surface)
-                        Divider()
-                    }
-                    lenses(folders, hidden: hidden)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .overlay(alignment: .topLeading) {
-                            if arrangement.draws(.files), arrangement.place(of: .files) == .floating {
-                                GeometryReader { space in
-                                    filesPanel(folders)
-                                        .frame(width: Self.filesWidth,
-                                               height: min(PullRequestWindowFilesPanel.height(folders), space.size.height - 28))
-                                        .pullRequestWindowFloatingCard()
-                                        .padding(14)
-                                }
-                            }
-                        }
-                        .overlay(alignment: .topTrailing) {
-                            if arrangement.draws(.description), arrangement.place(of: .description) == .floating {
-                                descriptionPanel(scrollsOnlyWhenNeeded: true)
-                                    .frame(width: 360)
-                                    .pullRequestWindowFloatingCard()
-                                    .padding(14)
-                            }
-                        }
-                        .clipped()
-                    if arrangement.draws(.description), arrangement.place(of: .description) == .docked {
-                        Divider()
-                        descriptionPanel(scrollsOnlyWhenNeeded: false)
-                            .frame(width: Self.descriptionWidth(for: proxy.size.width))
-                            .frame(maxHeight: .infinity)
-                            .background(Style.surface)
+                    area(.main, width: widths.main, mainWidth: widths.main, folders: folders, hidden: hidden)
+                        .frame(width: widths.main)
+                    if arrangement.showsSidebar {
+                        PullRequestWindowResizeHandle(drag: { dragSidebar(by: $0, from: widths.sidebar, in: proxy.size.width) },
+                                                      end: endSidebarDrag)
+                        area(.sidebar, width: widths.sidebar, mainWidth: widths.main, folders: folders, hidden: hidden)
+                            .frame(width: widths.sidebar)
                     }
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                .overlay {
+                    if let tabDrag {
+                        PullRequestWindowTabGhost(lens: tabDrag.lens, count: tabDrag.lens.count(for: pullRequest),
+                                                  lands: tabDrag.target != nil)
+                            .fixedSize()
+                            .position(tabDrag.location)
+                    }
+                }
+                .coordinateSpace(.named(PullRequestWindowBodySpace.name))
+                .onPreferenceChange(PullRequestWindowTabFrames.self) { tabFrames = $0 }
             }
         }
+        .background { PullRequestWindowTabKeys { arrangement = arrangement.choosing($0) } }
         .frame(minWidth: Self.minimumSize.width, minHeight: Self.minimumSize.height)
         .background(Style.surface)
         .environment(\.shorthands, model.shorthands)
@@ -136,71 +123,150 @@ struct PullRequestWindowView: View {
         .onChange(of: arrangement) { _, arranged in if let windowState { arranged.remember(in: windowState) } }
     }
 
-    // MARK: The lenses
+    // MARK: The areas
 
-    /// The chosen lens. The Changes lens stays under the others while they show, so going back
-    /// to it finds the diff where it was left.
-    @ViewBuilder
-    private func lenses(_ folders: [PullRequestFileFolder], hidden: PullRequestKindFilter.Hidden?) -> some View {
-        let lens = arrangement.lens
-        ZStack {
-            PullRequestWindowChangesLens(pullRequest: pullRequest, folders: folders, diffs: diffs, mode: mode,
-                                         settings: model.diffSettings, filter: $kindFilter, hidden: hidden, jump: $jump,
-                                         folds: $folds)
-                .opacity(lens == .changes ? 1 : 0)
-                .allowsHitTesting(lens == .changes)
-                .accessibilityHidden(lens != .changes)
-            if lens != .changes {
-                Group {
-                    switch lens {
-                    case .description:
-                        PullRequestWindowDescriptionLens(model: model, pullRequest: pullRequest)
-                    case .checks:
-                        PullRequestWindowChecksLens(pullRequest: pullRequest, now: model.now)
-                    case .conversation:
-                        PullRequestWindowConversationLens(model: model, pullRequest: pullRequest)
-                    case .commits:
-                        PullRequestWindowCommitsLens(model: model, pullRequest: pullRequest)
-                    case .changes:
-                        EmptyView()
-                    }
+    /// The main area's and the sidebar's widths in a body this wide, the sidebar's as it is being
+    /// dragged, as the person left it, or its first width. The main area takes the rest.
+    private func areaWidths(_ width: CGFloat) -> (main: CGFloat, sidebar: CGFloat) {
+        guard arrangement.showsSidebar else { return (width, 0) }
+        let wanted = sidebarDrag.map { Double($0.width) } ?? arrangement.sidebarWidth
+        let sidebar = CGFloat(PullRequestWindowAreaWidths.sidebar(wanted: wanted, in: Double(width),
+                                                                  handle: Double(PullRequestWindowResizeHandle.width)))
+        return (max(width - sidebar - PullRequestWindowResizeHandle.width, 0), sidebar)
+    }
+
+    private func dragSidebar(by distance: CGFloat, from shown: CGFloat, in width: CGFloat) {
+        let start = sidebarDrag?.start ?? shown
+        let wanted = Double(start - distance)
+        let fitted = PullRequestWindowAreaWidths.sidebar(wanted: wanted, in: Double(width),
+                                                         handle: Double(PullRequestWindowResizeHandle.width))
+        sidebarDrag = (start, CGFloat(fitted))
+    }
+
+    private func endSidebarDrag() {
+        guard let sidebarDrag else { return }
+        arrangement = arrangement.withSidebarWidth(Double(sidebarDrag.width))
+        self.sidebarDrag = nil
+    }
+
+    /// An area: its strip of tabs, then the chosen tab's lens. The Changes lens stays under the
+    /// others in its area while they show, so going back to it finds the diff where it was left.
+    private func area(_ area: PullRequestWindowArea, width: CGFloat, mainWidth: CGFloat, folders: [PullRequestFileFolder],
+                      hidden: PullRequestKindFilter.Hidden?) -> some View {
+        let chosen = arrangement.chosen(in: area)
+        return VStack(spacing: 0) {
+            PullRequestWindowTabStrip(
+                area: area, pullRequest: pullRequest, arrangement: arrangement, dragged: tabDrag?.lens,
+                dropPosition: tabDrag?.target?.area == area ? tabDrag?.target?.position : nil,
+                choose: { arrangement = arrangement.choosing($0) },
+                move: { lens, to in if let moved = arrangement.moving(lens, to: to) { arrangement = moved } },
+                drag: { dragTab($0, to: $1, mainWidth: mainWidth) }, drop: { dropTab($0, at: $1, mainWidth: mainWidth) })
+            ZStack {
+                if arrangement.area(of: .changes) == area {
+                    changesTab(width: width, folders: folders, hidden: hidden)
+                        .opacity(chosen == .changes ? 1 : 0)
+                        .allowsHitTesting(chosen == .changes)
+                        .accessibilityHidden(chosen != .changes)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Style.surface)
+                if let chosen, chosen != .changes {
+                    lens(chosen)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(Style.surface)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .clipped()
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(area == .main ? "Main area" : "Sidebar")
+    }
+
+    @ViewBuilder
+    private func lens(_ lens: PullRequestWindowLens) -> some View {
+        switch lens {
+        case .description:
+            PullRequestWindowDescriptionLens(model: model, pullRequest: pullRequest)
+        case .checks:
+            PullRequestWindowChecksLens(pullRequest: pullRequest, now: model.now)
+        case .conversation:
+            PullRequestWindowConversationLens(model: model, pullRequest: pullRequest)
+        case .commits:
+            PullRequestWindowCommitsLens(model: model, pullRequest: pullRequest)
+        case .changes:
+            EmptyView()
+        }
+    }
+
+    /// The Changes tab: its toolbar, then the list of files when the Files toggle shows it, and
+    /// the diff.
+    private func changesTab(width: CGFloat, folders: [PullRequestFileFolder], hidden: PullRequestKindFilter.Hidden?) -> some View {
+        let showsFiles = Binding(get: { arrangement.showsFiles }, set: { arrangement = arrangement.showingFiles($0) })
+        return VStack(spacing: 0) {
+            PullRequestWindowChangesToolbar(pullRequest: pullRequest, kinds: model.fileKinds, showsFiles: showsFiles,
+                                            filter: $kindFilter, mode: $mode, settings: model.diffSettings) {
+                model.changeDiffSettings($0)
+            }
+            Divider()
+            HStack(spacing: 0) {
+                if arrangement.showsFiles {
+                    filesColumn(folders)
+                        .frame(width: Self.filesWidth(for: width))
+                        .background(Style.surface)
+                    Divider()
+                }
+                PullRequestWindowChangesLens(pullRequest: pullRequest, folders: folders, diffs: diffs, mode: mode,
+                                             settings: model.diffSettings, filter: $kindFilter, hidden: hidden, jump: $jump,
+                                             folds: $folds)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
     }
 
-    // MARK: The panels
-
-    private func filesPanel(_ folders: [PullRequestFileFolder]) -> some View {
-        PullRequestWindowPanelFrame(panel: .files, count: pullRequest.fileCount, arrangement: $arrangement) {
-            PullRequestWindowFilesPanel(folders: folders, chosen: chosenFile) { file in
-                // A file of a kind the toolbar hides turns its kind back on, so it can be shown.
-                kindFilter = kindFilter.showing(model.fileKinds.kind(of: file.path))
-                chosenFile = file.path
-                // A folded file, or a file in a folded folder, unfolds, so the jump lands on its lines.
-                folds.reveal(file: file.path)
-                arrangement = arrangement.choosing(.changes)
-                jump = file.path
-            }
+    private func filesColumn(_ folders: [PullRequestFileFolder]) -> some View {
+        PullRequestWindowFilesColumn(folders: folders, chosen: chosenFile) { file in
+            // A file of a kind the toolbar hides turns its kind back on, so it can be shown.
+            kindFilter = kindFilter.showing(model.fileKinds.kind(of: file.path))
+            chosenFile = file.path
+            // A folded file, or a file in a folded folder, unfolds, so the jump lands on its lines.
+            folds.reveal(file: file.path)
+            jump = file.path
         }
     }
 
-    private func descriptionPanel(scrollsOnlyWhenNeeded: Bool) -> some View {
-        PullRequestWindowPanelFrame(panel: .description, count: nil, arrangement: $arrangement) {
-            PullRequestWindowDescriptionPanel(model: model, pullRequest: pullRequest, scrollsOnlyWhenNeeded: scrollsOnlyWhenNeeded)
+    // MARK: Dragging a tab
+
+    private func dragTab(_ lens: PullRequestWindowLens, to location: CGPoint, mainWidth: CGFloat) {
+        tabDrag = PullRequestWindowTabDrag(lens: lens, location: location, target: target(for: lens, at: location, mainWidth: mainWidth))
+    }
+
+    private func dropTab(_ lens: PullRequestWindowLens, at location: CGPoint, mainWidth: CGFloat) {
+        if let target = target(for: lens, at: location, mainWidth: mainWidth), let moved = arrangement.moving(lens, to: target.area, at: target.position) {
+            arrangement = moved
         }
+        tabDrag = nil
+    }
+
+    /// Where a tab dragged to this point would land: the area under the pointer, and the position
+    /// among its tabs by their middles. Nil above the body, or where it may not go.
+    private func target(for lens: PullRequestWindowLens, at point: CGPoint, mainWidth: CGFloat) -> PullRequestWindowTabDrag.Target? {
+        guard point.y >= 0 else { return nil }
+        let area: PullRequestWindowArea = arrangement.showsSidebar && point.x >= mainWidth ? .sidebar : .main
+        guard arrangement.canMove(lens, to: area) else { return nil }
+        let tabs = arrangement.tabs(in: area)
+        let middles = tabs.compactMap { tabFrames[$0].map { Double($0.midX) } }
+        guard middles.count == tabs.count else { return .init(area: area, position: tabs.count) }
+        return .init(area: area, position: PullRequestWindowTabDrop.position(atX: Double(point.x), middles: middles))
     }
 
     // MARK: The header's actions
 
-    /// Approve with its menu, then the sidebar toggle, which shows and hides the Description
-    /// panel until the sidebar holds more (Figma row G.4).
+    /// Approve with its menu, then the sidebar toggle (Figma row G.4).
     private var headerActions: some View {
         Group {
             PullRequestWindowApproveButton(address: GitHubAddress.pullRequest(pullRequest.reference))
-            PullRequestWindowRegionToggle(panel: .description, symbol: "sidebar.right", arrangement: $arrangement)
+            PullRequestWindowToggle(symbol: "sidebar.right", name: "the sidebar",
+                                    isOn: Binding(get: { arrangement.showsSidebar },
+                                                  set: { arrangement = arrangement.showingSidebar($0) }))
         }
     }
 }

@@ -10,16 +10,16 @@ import SwiftUI
 // edges and opening a pull request with a double-click or Return all behave as they do in other
 // Mac apps.
 //
-// What is selected is `MainWindowSelectionModel`'s, so it is remembered. Settings opens over the
-// window as a sheet (`SettingsSheet`).
+// What is selected is `MainWindowSelectionModel`'s, so it is remembered. Settings is a window of
+// its own (`SettingsWindow`), which the cog in the title bar opens.
 
 /// The window: navigation list, then the list.
 struct ListAndDetailsWindowView: View {
     @Bindable var model: AppModel
     @Bindable var windowSelection: MainWindowSelectionModel
-    @Bindable var settingsPresenter: SettingsPresenter
+    /// Which section the Settings window shows, so the cog can open it.
+    let settingsNavigation: SettingsNavigation
     var updater: AppUpdater
-    let settings: SettingsSheetContext
 
     /// Below this window width the title bar's update indicator shows only its symbol, so the
     /// status at the right end does not run into the centered name.
@@ -39,6 +39,7 @@ struct ListAndDetailsWindowView: View {
     }
 
     @State private var windowWidth: CGFloat = 0
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         ColumnSplitView(
@@ -51,10 +52,7 @@ struct ListAndDetailsWindowView: View {
         .onGeometryChange(for: CGFloat.self, of: \.size.width) { windowWidth = $0 }
         .standardTitleBar(leading: AnyView(NavigationListButton(windowSelection: windowSelection))) {
             TitleBarStatus(model: model, updater: updater, compact: windowWidth < Self.compactTitleBarWidth,
-                           openSettings: { [settingsPresenter] in settingsPresenter.open() })
-        }
-        .sheet(isPresented: $settingsPresenter.isPresented) {
-            SettingsSheet(presenter: settingsPresenter, settings: settings)
+                           openSettings: { [settingsOpener] in settingsOpener.open() })
         }
         .environment(\.openSettingsSection, openSettingsSection)
         .environment(\.shorthands, model.shorthands)
@@ -64,8 +62,12 @@ struct ListAndDetailsWindowView: View {
         .onChange(of: model.selectedFilterID) { _, id in windowSelection.followChosenFilter(id) }
     }
 
+    private var settingsOpener: SettingsOpener {
+        SettingsOpener(navigation: settingsNavigation, openWindow: openWindow)
+    }
+
     private var openSettingsSection: OpenSettingsSectionAction {
-        OpenSettingsSectionAction { [settingsPresenter] section in settingsPresenter.open(section) }
+        OpenSettingsSectionAction { [settingsOpener] section in settingsOpener.open(section) }
     }
 }
 

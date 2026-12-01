@@ -13,7 +13,7 @@ struct TitleBarStatus: View {
     var updater: AppUpdater
     /// A narrow window: the update indicator shows its symbol only.
     var compact = false
-    /// Opens Settings over the window. The title bar sits outside the window's SwiftUI tree,
+    /// Opens the Settings window. The title bar sits outside the window's SwiftUI tree,
     /// so it cannot read the window's environment and the window passes it in.
     var openSettings: () -> Void = {}
 

@@ -3,8 +3,8 @@ import OSLog
 import PRInspectorCore
 import SwiftUI
 
-/// The app's main window, a navigation list and a list of pull requests as a table, with
-/// Settings as a sheet over it, and a window of its own for each pull request opened from it. Started
+/// The app's main window, a navigation list and a list of pull requests as a table, a window of
+/// its own for each pull request opened from it, and Settings, a window of its own too. Started
 /// from `main.swift`, which handles `--render-previews` first, so a render never opens the real
 /// configuration folder.
 ///
@@ -19,8 +19,8 @@ struct PRInspectorApp: App {
     @State private var sync: SyncModel
     /// What the window has selected, and whether the navigation list shows.
     @State private var windowSelection: MainWindowSelectionModel
-    /// Whether Settings is open over the window, and on which section.
-    @State private var settingsPresenter: SettingsPresenter
+    /// Which section the Settings window shows.
+    @State private var settingsNavigation: SettingsNavigation
 
     init() {
         // First, before anything reads or makes the configuration folder or the index: move the
@@ -35,7 +35,7 @@ struct PRInspectorApp: App {
         let updater = AppUpdater()
         let sync = SyncModel(app: model)
         let windowSelection = MainWindowSelectionModel(model: model, windowState: .standard)
-        let settingsPresenter = SettingsPresenter(windowState: .standard)
+        let settingsNavigation = SettingsNavigation(windowState: .standard)
         // Opening a pull request asks the sync to fetch it sooner. It is never a fetch.
         model.onSelect = { [weak sync] id in sync?.requestSooner(id) }
         model.onSyncNow = { [weak sync] in sync?.syncNow() }
@@ -57,16 +57,15 @@ struct PRInspectorApp: App {
         _updater = State(initialValue: updater)
         _sync = State(initialValue: sync)
         _windowSelection = State(initialValue: windowSelection)
-        _settingsPresenter = State(initialValue: settingsPresenter)
+        _settingsNavigation = State(initialValue: settingsNavigation)
     }
 
     /// The main window: the navigation list and the list.
     private var mainWindow: some View {
-        ListAndDetailsWindowView(model: model, windowSelection: windowSelection, settingsPresenter: settingsPresenter, updater: updater,
-                                 settings: SettingsSheetContext(configuration: configuration, context: settingsContext))
+        ListAndDetailsWindowView(model: model, windowSelection: windowSelection, settingsNavigation: settingsNavigation, updater: updater)
     }
 
-    /// What Settings needs besides the configuration, in its sheet.
+    /// What Settings needs besides the configuration.
     private var settingsContext: SettingsContext {
         SettingsContext(build: .current, world: .standard, updater: updater, sync: sync,
                         index: { [model] in model.index },
@@ -97,9 +96,9 @@ struct PRInspectorApp: App {
                         .disabled(!updater.canCheck)
                 }
             }
-            // Settings… and Command-comma open Settings over the main window.
+            // Settings… and Command-comma open the Settings window, or bring it forward.
             CommandGroup(replacing: .appSettings) {
-                SettingsMenuItem(presenter: settingsPresenter)
+                SettingsMenuItem(navigation: settingsNavigation)
             }
             CommandGroup(after: .sidebar) {
                 Button(NavigationListButton.title(showing: windowSelection.showsNavigationList)) {
@@ -112,6 +111,9 @@ struct PRInspectorApp: App {
         }
         // A window of its own for each pull request opened.
         PullRequestWindows(model: model)
+        // Settings, a window of its own, opened by Settings… and never at launch.
+        SettingsWindow(navigation: settingsNavigation,
+                       settings: SettingsWindowContext(configuration: configuration, context: settingsContext))
     }
 }
 

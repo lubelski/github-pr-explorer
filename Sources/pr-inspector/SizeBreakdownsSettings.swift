@@ -5,8 +5,10 @@ import SwiftUI
 /// every repository and for a repository of its own, then the breakdowns and the kinds of file
 /// they are made of, read only. The choice is `sizeBreakdown` and `sizeBreakdownByRepository` in
 /// `settings.json`; the kinds and breakdowns are `file-kinds.json`, which a person or an agent
-/// edits, or `ctl file-kinds` and `ctl size-breakdowns` change. Settings becomes a window with a
-/// page for each repository later (MAC-187); this is the simplest form that fits the sheet.
+/// edits, or `ctl file-kinds` and `ctl size-breakdowns` change. A repository in Settings,
+/// Repositories also sets its own on its page; the list here holds every repository with one,
+/// whether Repositories lists it or not, so none is out of sight. The breakdowns and kinds are
+/// shown, not edited, as F.15 B proposes for this round.
 struct SizeBreakdownsSettingsView: View {
     let configuration: ConfigurationModel
     /// Repositories the index knows, offered when one is given a breakdown of its own.
@@ -73,6 +75,10 @@ struct SizeBreakdownsSettingsView: View {
                     kinds: kinds, configuration: configuration)
             } header: {
                 Text("Repositories with their own")
+            } footer: {
+                FileFootnote(text: "A repository in Repositories sets this on its own page too.")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.top, 4)
             }
             Section {
                 ForEach(kinds.breakdowns) { breakdown in

@@ -5,7 +5,8 @@ import SwiftUI
 /// world: a pull request selected, with the window behind and in front, nothing selected, a
 /// laptop's width, a very long title, every kind of file, a selection far down a long list, a
 /// saved list selected in the navigation list, the window at its least size as it is first
-/// drawn, Settings over the window, and lists sorted, grouped and with a description. The hard
+/// drawn, and lists sorted, grouped and with a description. Settings, a window of its own, is
+/// drawn by `SettingsPreviews`. The hard
 /// set, `MockWorld.hardCases`, is drawn at three widths by `HardCasePreviews`.
 ///
 /// A case the mock world lacks is put together here, for renders only, in an index of its own,
@@ -106,12 +107,6 @@ enum ListAndDetailsPreviews {
                 window(example, replacing: false, opener: true, navigation: nil, sizeBreakdowns: Self.codeTestsDocs)
             })
         }
-        // Settings open over the window, on General, with a pull request selected behind it.
-        states.append(SettingsPreviews.State(name: "list-and-details-settings-modal", size: size) {
-            let settings = settingsContext(for: nil)
-            return SettingsPreviews.withSheet(window(example, replacing: false, opener: true, navigation: nil, settings: settings),
-                                              section: .general, settings: settings)
-        })
         return states
     }
 
@@ -121,7 +116,7 @@ enum ListAndDetailsPreviews {
     /// such as to close a group. `world` is the standard mock world unless another is given,
     /// such as the hard set.
     static func window(_ pullRequest: PullRequest?, replacing: Bool, opener: Bool,
-                       navigation: ((AppModel) -> MainWindowSelection)?, settings: SettingsSheetContext? = nil,
+                       navigation: ((AppModel) -> MainWindowSelection)?,
                        lists: [SavedFilter]? = nil, world: MockWorld = .standard,
                        sizeBreakdowns: SizeBreakdownChoice = .standard,
                        prepare: ((MainWindowSelectionModel) -> Void)? = nil) -> AnyView {
@@ -136,38 +131,21 @@ enum ListAndDetailsPreviews {
         let windowSelection = MainWindowSelectionModel(model: model)
         windowSelection.show(navigation?(model) ?? MainWindowSelection(pullRequestID: pullRequest?.id))
         prepare?(windowSelection)
-        let settings = settings ?? settingsContext(for: model)
-        return AnyView(ListAndDetailsWindowView(model: model, windowSelection: windowSelection, settingsPresenter: SettingsPresenter(),
-                                                updater: .unavailable(), settings: settings)
+        return AnyView(ListAndDetailsWindowView(model: model, windowSelection: windowSelection, settingsNavigation: SettingsNavigation(),
+                                                updater: .unavailable())
             .environment(\.pullRequestWindowOpener, opener ? PullRequestWindowOpener { _ in } : nil)
             .environment(\.historyNow, MockWorld.now))
     }
 
     /// The window over a model already made, such as one writing to a temporary configuration
     /// folder, showing `selection`, or else the model's saved filter and selected pull request.
-    static func window(_ model: AppModel, selection: MainWindowSelection? = nil,
-                       configuration: ConfigurationModel? = nil) -> AnyView {
+    static func window(_ model: AppModel, selection: MainWindowSelection? = nil) -> AnyView {
         let windowSelection = MainWindowSelectionModel(model: model)
         windowSelection.show(selection ?? MainWindowSelection(listID: model.selectedFilterID, pullRequestID: model.selection))
-        let settings = settingsContext(for: model, configuration: configuration)
-        return AnyView(ListAndDetailsWindowView(model: model, windowSelection: windowSelection, settingsPresenter: SettingsPresenter(),
-                                                updater: .unavailable(), settings: settings)
+        return AnyView(ListAndDetailsWindowView(model: model, windowSelection: windowSelection, settingsNavigation: SettingsNavigation(),
+                                                updater: .unavailable())
             .environment(\.pullRequestWindowOpener, PullRequestWindowOpener { _ in })
             .environment(\.historyNow, MockWorld.now))
-    }
-
-    /// What Settings is given in a render: a temporary configuration folder of its own, and the
-    /// window's index and clock, or the mock world's when there is no window model.
-    static func settingsContext(for model: AppModel?, configuration: ConfigurationModel? = nil) -> SettingsSheetContext {
-        SettingsSheetContext(
-            configuration: configuration ?? SettingsPreviews.model(SettingsPreviews.store()),
-            context: SettingsContext(build: .preview, world: .standard, updater: .unavailable(), sync: SettingsPreviews.previewSync(),
-                                     index: index(of: model)))
-    }
-
-    private static func index(of model: AppModel?) -> (@MainActor () -> any PullRequestIndex)? {
-        guard let model else { return nil }
-        return { model.index }
     }
 
     /// The shipped kinds, with "Code, tests, docs" on for every repository.

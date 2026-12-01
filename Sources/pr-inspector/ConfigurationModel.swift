@@ -154,9 +154,20 @@ final class ConfigurationModel {
         change { try store.set(key: "syncIntervalSeconds", value: String(seconds), author: .settingsWindow) }
     }
 
-    func setWatchedRepositories(_ names: [String]) {
-        guard names != snapshot.settings.watchedRepositories else { return }
-        change { try store.set(key: "watchedRepositories", value: names.joined(separator: ","), author: .settingsWindow) }
+    /// Watches a repository in full, or keeps it in Repositories with watching off, adding it
+    /// when it is not there.
+    @discardableResult
+    func setRepositoryWatched(_ name: String, _ watched: Bool) -> Bool {
+        if let entry = snapshot.settings.repositoryEntry(named: name), entry.isWatched == watched { return true }
+        return change { try store.setRepositoryWatched(name, watched, author: .settingsWindow) }
+    }
+
+    /// Takes repositories out of Repositories, one version each. Their shorthands and their own
+    /// size breakdowns stay.
+    func removeRepositories(_ names: [String]) {
+        for name in names where snapshot.settings.repositoryEntry(named: name) != nil {
+            change { try store.removeRepository(name, author: .settingsWindow) }
+        }
     }
 
     func setExperiment(_ experiment: Experiment, on: Bool) {

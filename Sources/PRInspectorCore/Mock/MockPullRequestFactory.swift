@@ -71,6 +71,14 @@ struct MockPullRequestFactory {
             }
         }
         if lastPush < created { created = lastPush }
+        if let given = spec.lastPushedAt {
+            lastPush = given
+            if created > given { created = given }
+            if created < given && pushCount < 2 {
+                commitCount = max(commitCount, 2)
+                pushCount = 2
+            }
+        }
 
         let pushTimes = makePushTimes(created: created, lastPush: lastPush, count: pushCount, rng: &rng)
         let commits = makeCommits(spec: spec, count: commitCount, pushTimes: pushTimes, rng: &rng)
@@ -78,7 +86,8 @@ struct MockPullRequestFactory {
 
         // Checks
         let checkDefinitions = spec.checks ?? profile.checks
-        let checks = makeChecks(definitions: checkDefinitions, scenario: scenario, files: files, lastPush: lastPush, end: end, rng: &rng)
+        let checks = makeChecks(definitions: checkDefinitions, scenario: scenario, files: files, lastPush: lastPush, end: end,
+                                failing: spec.failedCheckCount, rng: &rng)
 
         // Reviews
         let reviewWindowStart = created.addingTimeInterval(Double(15 * Self.minute))
@@ -182,7 +191,9 @@ struct MockPullRequestFactory {
         if !assignees.isEmpty {
             builder.add(.assigned, author, created.addingTimeInterval(90), "\(author.displayName) self-assigned this")
         }
-        let everyoneAsked = plan.pendingTeams.map(\.handle) + (plan.pendingPeople + plan.approvedBy + plan.changesRequestedBy).map(\.displayName)
+        let askedCommenters = plan.commentersWereAsked ? plan.commentedBy : []
+        let everyoneAsked = plan.pendingTeams.map(\.handle)
+            + (plan.pendingPeople + plan.approvedBy + plan.changesRequestedBy + askedCommenters).map(\.displayName)
         if !everyoneAsked.isEmpty {
             builder.add(.reviewRequested, author, requestTime, "\(author.displayName) requested review from \(Self.list(everyoneAsked))")
         }
@@ -253,9 +264,19 @@ struct MockPullRequestFactory {
             }
         }
         let talkers = (MockCast.corePeople + [MockCast.robinQuill]).filter { $0.login != author.login }
-        for _ in 0..<rng.int(0...2) where end.timeIntervalSince(created) > 3600 {
-            let time = created.addingTimeInterval(Double(rng.int(600...Int(end.timeIntervalSince(created)) - 60)))
-            comment(rng.pick(talkers + [author]), time, rng.pick(MockVocabulary.conversationComments))
+        if let total = spec.conversationCommentCount {
+            // A long conversation: the regulars and some occasional reviewers, spread over its life.
+            let crowd = talkers + [author] + MockCast.occasionalPeople.prefix(8)
+            let span = max(660, Int(end.timeIntervalSince(created)))
+            while comments.count < total {
+                let time = created.addingTimeInterval(Double(rng.int(600...(span - 60))))
+                comment(rng.pick(crowd), time, rng.pick(MockVocabulary.conversationComments))
+            }
+        } else {
+            for _ in 0..<rng.int(0...2) where end.timeIntervalSince(created) > 3600 {
+                let time = created.addingTimeInterval(Double(rng.int(600...Int(end.timeIntervalSince(created)) - 60)))
+                comment(rng.pick(talkers + [author]), time, rng.pick(MockVocabulary.conversationComments))
+            }
         }
         if case .mergeQueue = scenario {
             let latestReview = reviews.map(\.submittedAt).max() ?? lastPush
@@ -376,7 +397,7 @@ struct MockPullRequestFactory {
     }
 
     private func makeChecks(definitions: [MockCheckDefinition], scenario: MockScenario, files: [ChangedFile],
-                            lastPush: Date, end: Date, rng: inout SeededGenerator) -> [Check] {
+                            lastPush: Date, end: Date, failing: Int?, rng: inout SeededGenerator) -> [Check] {
         guard !definitions.isEmpty else { return [] }
         var checks: [Check] = definitions.map { definition in
             var start = lastPush.addingTimeInterval(Double(rng.int(5...60)))
@@ -437,6 +458,21 @@ struct MockPullRequestFactory {
             if rng.chance(0.3) { fail(rng.int(0...(checks.count - 1))) }
         default:
             break
+        }
+        if let failing {
+            // Finished checks are failed first, in their order, so their times stay as they are.
+            // One still running or queued is given a finish before the end.
+            let finishedFirst = checks.indices.filter { checks[$0].state.isFinished } + checks.indices.filter { !checks[$0].state.isFinished }
+            var failed = checks.count { $0.state == .failed }
+            for index in finishedFirst where failed < failing && checks[index].state != .failed {
+                if checks[index].finishedAt == nil {
+                    let start = checks[index].startedAt ?? lastPush.addingTimeInterval(5)
+                    checks[index].startedAt = start
+                    checks[index].finishedAt = min(start.addingTimeInterval(60), end.addingTimeInterval(-5))
+                }
+                fail(index)
+                failed += 1
+            }
         }
         let touchesDatabase = files.contains { $0.path.hasPrefix("db/") }
         for index in checks.indices where checks[index].name == "migrations-check" && !touchesDatabase && checks[index].state == .passed {

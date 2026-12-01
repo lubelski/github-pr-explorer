@@ -32,6 +32,8 @@ struct PullRequestWindowView: View {
     }
 
     static let minimumSize = CGSize(width: 900, height: 520)
+    /// The size a pull request's window first opens at.
+    static let defaultSize = CGSize(width: 1360, height: 880)
 
     /// The description's width: about a third of the window, never so narrow that its lines are
     /// short, nor so wide that they are long.

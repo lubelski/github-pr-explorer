@@ -9,7 +9,8 @@ import SwiftUI
 ///
 /// Each state is the real window, built the way the app builds it, with the mock world's index
 /// and a model set to that state. Every state is drawn in light and in dark. The states are in
-/// `ListAndDetailsPreviews`, `PullRequestWindowPreviews`, and the Settings previews.
+/// `ListAndDetailsPreviews`, `PullRequestWindowPreviews`, the Settings previews, and
+/// `HardCasePreviews`, which draws both windows against the hard set.
 @MainActor
 enum PreviewRenderer {
     static let argument = SupportFolder.renderPreviewsArgument
@@ -31,10 +32,10 @@ enum PreviewRenderer {
             appearances = appearances.filter { wanted.contains($0.0) }
         }
         let named = Set(arguments.dropFirst(index + 2).filter { !$0.hasPrefix("--") && !$0.contains(",") && $0 != "light" && $0 != "dark" })
-        let chosen = drawables().filter { named.isEmpty || named.contains($0.name) }
+        let chosen = drawables().filter { state in named.isEmpty || named.contains { Self.name(state.name, matches: $0) } }
         // The Settings states fill temporary configuration folders, removed when done.
         defer { SettingsPreviews.removeFolders() }
-        let unknown = named.subtracting(chosen.map(\.name))
+        let unknown = named.filter { wanted in !chosen.contains { Self.name($0.name, matches: wanted) } }
         if !unknown.isEmpty {
             FileHandle.standardError.write(Data("Unknown states: \(unknown.sorted().joined(separator: ", ")). --list lists them.\n".utf8))
             return 2
@@ -69,6 +70,13 @@ enum PreviewRenderer {
             }
         }
         return failed ? 1 : 0
+    }
+
+    /// True when `wanted` is the state's name, or a pattern that matches it, where `*` stands
+    /// for any run of characters, such as `hard-*-main-least`.
+    static func name(_ name: String, matches wanted: String) -> Bool {
+        guard wanted.contains("*") else { return name == wanted }
+        return fnmatch(wanted, name, 0) == 0
     }
 
     /// Draws a view in a titled window that is never ordered in, title bar included.
@@ -110,10 +118,10 @@ enum PreviewRenderer {
         return rep
     }
 
-    /// Every state the renderer can draw: the main window's, the pull request window's, then
-    /// Settings'.
+    /// Every state the renderer can draw: the main window's, the pull request window's,
+    /// Settings', then the hard set's.
     static func drawables() -> [SettingsPreviews.State] {
         ListAndDetailsPreviews.states() + PullRequestWindowPreviews.states()
-            + SettingsPreviews.states() + SavedFilterPreviews.states()
+            + SettingsPreviews.states() + SavedFilterPreviews.states() + HardCasePreviews.states()
     }
 }

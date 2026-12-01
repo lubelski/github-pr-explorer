@@ -78,7 +78,7 @@ struct PRInspectorApp: App {
             mainWindow
                 // No narrower than the columns shown need.
                 .frame(minWidth: ListAndDetailsWindowView.minimumWidth(showsNavigationList: windowSelection.showsNavigationList),
-                       minHeight: 560)
+                       minHeight: ListAndDetailsWindowView.minimumHeight)
                 // NSApp does not exist yet when the app is made, so the appearance is applied
                 // again once the window is up.
                 .onAppear { AppAppearance.apply(configuration.snapshot.settings.appearance) }
@@ -87,7 +87,7 @@ struct PRInspectorApp: App {
                 // What File, Open in New Window opens while this window is in front.
                 .focusedSceneValue(\.mainWindowSelectedPullRequest, model.selection)
         }
-        .defaultSize(width: 1480, height: 900)
+        .defaultSize(ListAndDetailsWindowView.defaultSize)
         .windowResizability(.contentMinSize)
         .commands {
             CommandGroup(after: .appInfo) {

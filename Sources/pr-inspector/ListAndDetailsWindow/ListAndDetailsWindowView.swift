@@ -22,6 +22,12 @@ struct ListAndDetailsWindowView: View {
     /// status at the right end does not run into the centered name.
     static let compactTitleBarWidth: CGFloat = 1200
 
+    /// The size the window first opens at.
+    static let defaultSize = CGSize(width: 1480, height: 900)
+
+    /// The window's least height.
+    static let minimumHeight: CGFloat = 560
+
     /// The window's least width, with or without the navigation list: each column at its least.
     static func minimumWidth(showsNavigationList: Bool) -> CGFloat {
         typealias Widths = ColumnSplitView.Widths

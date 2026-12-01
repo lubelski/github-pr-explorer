@@ -63,6 +63,9 @@ struct MockReviewPlan {
     var commentedBy: [Person] = []
     var pendingPeople: [Person] = []
     var pendingTeams: [Team] = []
+    /// The people in `commentedBy` were asked to review before they commented, so the
+    /// timeline's request names them too. GitHub drops a request once the person reviews.
+    var commentersWereAsked = false
 
     var reviewers: [Person] { approvedBy + changesRequestedBy + commentedBy }
 }
@@ -112,4 +115,13 @@ struct MockPullRequestSpec {
     /// Conflicts with its base whatever the scenario, such as a draft left long enough for
     /// the base to move under it. Nil leaves it to the scenario.
     var hasMergeConflicts: Bool? = nil
+    /// When the branch was last pushed, for one whose last push is long before the rest of its
+    /// activity. Its checks ran after that push. Nil leaves it to the scenario.
+    var lastPushedAt: Date? = nil
+    /// How many checks end failed, at least. Checks are failed in their order until there are
+    /// this many, besides what the scenario fails. Nil leaves it to the scenario.
+    var failedCheckCount: Int? = nil
+    /// How many conversation comments it ends with, the bots' included. People's comments are
+    /// added until there are this many. Nil gives the usual few.
+    var conversationCommentCount: Int? = nil
 }

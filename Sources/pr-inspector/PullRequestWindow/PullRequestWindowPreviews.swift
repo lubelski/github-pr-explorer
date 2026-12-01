@@ -43,9 +43,9 @@ enum PullRequestWindowPreviews {
         return states
     }
 
-    /// The window for a render, with every diff built before it is drawn.
-    static func window(_ pullRequest: PullRequest, mode: DiffMode, chooseTests: Bool) -> AnyView {
-        let world = MockWorld.standard
+    /// The window for a render, with every diff built before it is drawn, over the standard mock
+    /// world unless another is given.
+    static func window(_ pullRequest: PullRequest, mode: DiffMode, chooseTests: Bool, world: MockWorld = .standard) -> AnyView {
         let model = AppModel(index: world.index, now: world.now, build: .preview)
         let diffs = PullRequestWindowDiffs()
         diffs.buildNow(pullRequest)

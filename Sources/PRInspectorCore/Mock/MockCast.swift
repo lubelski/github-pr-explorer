@@ -109,6 +109,11 @@ public enum MockCast {
         "dependencies": "0366d6", "needs-qa": "f9d0c4", "backport": "bfdadc", "billing": "1d76db",
         "webhooks": "006b75", "infra": "5a4fcf", "ui": "e99695", "accessibility": "7057ff",
         "coverage-dropped": "e4e669", "agent": "c2e0c6", "generated": "cccccc",
+        // The hard set's labels (`MockHardCase.manyLabels`).
+        "area/networking": "1d76db", "area/load-balancing": "1d76db", "area/observability": "1d76db",
+        "kind/cleanup": "c7def8", "priority/important-soon": "eb6420", "size/XL": "ee9900",
+        "team/platform-reliability": "5319e7", "do-not-merge/hold": "e11d21", "release-note-required": "f9d0c4",
+        "triage/accepted": "8fc951",
     ]
 
     static func label(_ name: String) -> Label {

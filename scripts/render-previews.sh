@@ -5,6 +5,8 @@
 #
 #   scripts/render-previews.sh                              every state, light and dark
 #   scripts/render-previews.sh list-and-details-selected     only the states named
+#   scripts/render-previews.sh 'hard-*-main-least'          the states a pattern matches, where *
+#                                                           stands for any run of characters (quote it)
 #   scripts/render-previews.sh --list                       lists the states
 #   scripts/render-previews.sh --pr 3 list-and-details-selected
 #                                                           renders, then attaches the PNGs to
@@ -17,7 +19,9 @@
 #   --title "<text>"        the comment's first line, "Renders" by default
 #
 # It uses a debug build, copied to build/render, stamped with the SDK as bundle.sh does (or it
-# draws in the old look), and signed ad hoc. The data is the built-in mock world.
+# draws in the old look), and signed ad hoc. The data is the built-in mock world. The `hard-`
+# states draw both windows against the hard set, `MockWorld.hardCases`, at each window's least,
+# default and greatest widths (`HardCasePreviews`).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -58,10 +62,11 @@ if [[ -n "$LIST" ]]; then
   exit 0
 fi
 
-# A render quits on its own. The timeout only guards against a state that never draws.
+# A render quits on its own. The timeout only guards against a state that never draws. Every
+# state, light and dark, takes about five minutes.
 LOG="$(mktemp)"
 trap 'rm -f "$LOG"' EXIT
-timeout 300 "$BIN" --render-previews "$OUT" --appearances "$APPEARANCES" ${STATES[@]+"${STATES[@]}"} | tee "$LOG"
+timeout 1200 "$BIN" --render-previews "$OUT" --appearances "$APPEARANCES" ${STATES[@]+"${STATES[@]}"} | tee "$LOG"
 FILES=()
 while read -r _ file _; do FILES+=("$file"); done < <(grep '^rendered ' "$LOG")
 

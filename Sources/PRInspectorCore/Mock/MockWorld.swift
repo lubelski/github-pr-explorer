@@ -14,6 +14,12 @@ public struct MockWorld: Codable, Sendable {
     /// `acme/api #4826`, the worked example the designs show.
     public static let standard = MockWorld.build()
 
+    /// The hard set: a world of its own, holding the shapes of pull request that break layouts,
+    /// each named by a `MockHardCase`, and a repository of 300 open pull requests beside one
+    /// with a single one. Chosen by name, so the standard world, the tests built on it and the
+    /// default window's reference renders stay as they are. See `MockHardCases`.
+    public static let hardCases = MockHardCases.build()
+
     /// The worked example's reference, `acme/api#4826`.
     public static let workedExample = MockWorkedExample.reference
 

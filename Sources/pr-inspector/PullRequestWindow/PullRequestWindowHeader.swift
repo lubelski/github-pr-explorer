@@ -24,6 +24,7 @@ struct PullRequestWindowHeader: View {
                     PullRequestWindowFactView(fact: fact) { value(of: fact) }
                 }
             }
+            .layoutProbe("window.facts")
         }
         .padding(.horizontal, 16)
         .padding(.top, 10)
@@ -54,6 +55,7 @@ struct PullRequestWindowHeader: View {
                 .truncationMode(.tail)
                 .textSelection(.enabled)
                 .help(row.title)
+                .layoutProbe("window.title", text: .init(size: PullRequestWindowHeaderLayout.titleSize, weight: .semibold))
             // The arrow always shows, and the branch and the target give way evenly around it.
             HStack(spacing: 4) {
                 GitHubLink(address: row.addresses.headBranch) { Text(row.headBranch).truncationMode(.middle) }

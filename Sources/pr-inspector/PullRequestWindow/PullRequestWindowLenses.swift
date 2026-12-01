@@ -26,6 +26,7 @@ struct PullRequestWindowLensBar<Controls: View>: View {
             Spacer(minLength: 12)
             controls()
         }
+        .layoutProbe("window.lens-bar")
         .padding(.leading, 8)
         .padding(.trailing, 12)
         .frame(height: Self.height)

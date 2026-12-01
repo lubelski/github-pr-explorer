@@ -39,8 +39,11 @@ import Testing
             case .openPullRequestWindow(let reference, _):
                 #expect(world.index.pullRequest(reference) != nil, "\(at): no \(reference)")
                 pullRequestWindows += 1
-            case .resizePullRequestWindow, .setDiffMode, .chooseFileKind:
+            case .resizePullRequestWindow, .setDiffMode, .chooseLens, .placePanel:
                 #expect(pullRequestWindows > 0, "\(at) needs a pull request window")
+            case .chooseFileKind(let kind):
+                #expect(pullRequestWindows > 0, "\(at) needs a pull request window")
+                #expect(FileKinds.standard.kind(id: kind) != nil, "\(at): no kind of file \(kind)")
             case .closePullRequestWindow:
                 #expect(pullRequestWindows > 0, "\(at) needs a pull request window")
                 pullRequestWindows -= 1

@@ -33,8 +33,13 @@ public enum LayoutWorkflowStep: Hashable, Sendable {
     case openPullRequestWindow(PullRequestReference, width: MockWindowWidth)
     case resizePullRequestWindow(MockWindowWidth)
     case setDiffMode(DiffMode)
-    /// Chooses a kind of file in every folder of the pull request window that has it.
-    case chooseFileKind(PullRequestFileKind)
+    /// Chooses a lens in the pull request window, as its lens bar does.
+    case chooseLens(PullRequestWindowLens)
+    /// Puts a panel of the pull request window in a place: hidden, docked or floating.
+    case placePanel(PullRequestWindowPanel, PullRequestWindowPanelPlace)
+    /// Chooses a kind of file, by its id in the file kinds, such as `tests`, in every folder of
+    /// the pull request window that has it.
+    case chooseFileKind(String)
     /// Closes the pull request window opened last.
     case closePullRequestWindow
 
@@ -55,7 +60,9 @@ public enum LayoutWorkflowStep: Hashable, Sendable {
         case .openPullRequestWindow(let reference, let width): "open \(MockHardCase.name(of: reference))'s window at its \(width.rawValue) width"
         case .resizePullRequestWindow(let width): "resize the pull request window to its \(width.rawValue) width"
         case .setDiffMode(let mode): "show the diff \(mode.title.lowercased())"
-        case .chooseFileKind(let kind): "choose \(kind.title) in every folder"
+        case .chooseLens(let lens): "choose the \(lens.title) lens"
+        case .placePanel(let panel, let place): "make the \(panel.title) panel \(place.rawValue)"
+        case .chooseFileKind(let kind): "choose \(kind) in every folder"
         case .closePullRequestWindow: "close the pull request window"
         }
     }
@@ -137,11 +144,15 @@ public struct LayoutWorkflow: Sendable, Hashable, Identifiable {
                 ]),
             LayoutWorkflow(
                 name: "one-table-description",
-                summary: "The description that is one table, in the main window and then in its own window at every width and in both modes",
+                summary: "The description that is one table, in the main window, then in its own window as a lens, a docked panel and a floating one, at every width and in both modes",
                 steps: [
                     .openMainWindow(list: hardCases, selecting: MockHardCase.descriptionIsOneTable.reference, width: .least),
                     .openPullRequestWindow(MockHardCase.descriptionIsOneTable.reference, width: .least),
+                    .chooseLens(.description),
+                    .placePanel(.description, .docked),
+                    .chooseLens(.changes),
                     .setDiffMode(.inline),
+                    .placePanel(.description, .floating),
                     .resizePullRequestWindow(.default),
                     .resizePullRequestWindow(.greatest),
                     .closePullRequestWindow,
@@ -149,11 +160,14 @@ public struct LayoutWorkflow: Sendable, Hashable, Identifiable {
                 ]),
             LayoutWorkflow(
                 name: "hundreds-of-files-window",
-                summary: "The 412-file pull request's window narrowed, switched to inline, then widened",
+                summary: "The 412-file pull request's Changes lens with the Files panel docked, narrowed, switched to inline, the panel floated, then widened",
                 steps: [
                     .openPullRequestWindow(MockHardCase.hundredsOfFiles.reference, width: .default),
+                    .chooseLens(.changes),
+                    .placePanel(.files, .docked),
                     .resizePullRequestWindow(.least),
                     .setDiffMode(.inline),
+                    .placePanel(.files, .floating),
                     .resizePullRequestWindow(.greatest),
                 ]),
             LayoutWorkflow(
@@ -161,10 +175,19 @@ public struct LayoutWorkflow: Sendable, Hashable, Identifiable {
                 summary: "The 97 files of repeated edits at the window's least width, its tests and then its docs chosen in every folder",
                 steps: [
                     .openPullRequestWindow(MockHardCase.repeatedEditsInTestsAndDocs.reference, width: .least),
-                    .chooseFileKind(.tests),
-                    .chooseFileKind(.docs),
+                    .chooseLens(.changes),
+                    .chooseFileKind("tests"),
+                    .chooseFileKind("docs"),
                     .setDiffMode(.inline),
                 ]),
+            LayoutWorkflow(
+                name: "every-lens-at-least",
+                summary: "Every lens of the pull requests with the most checks, comments and commits, at the window's least width",
+                steps: [MockHardCase.dozensOfFailedChecks, .openTenMonths, .manyReviewers].flatMap { hardCase -> [LayoutWorkflowStep] in
+                    [.openPullRequestWindow(hardCase.reference, width: .least)]
+                        + PullRequestWindowLens.allCases.map { .chooseLens($0) }
+                        + [.closePullRequestWindow]
+                }),
             LayoutWorkflow(
                 name: "stack-step-through",
                 summary: "Each part of the stack selected from the bottom, then the main window narrowed",

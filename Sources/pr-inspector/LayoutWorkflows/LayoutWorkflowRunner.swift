@@ -62,7 +62,8 @@ enum LayoutWorkflowRunner {
         }
 
         NSApplication.shared.setActivationPolicy(.prohibited)
-        // The Settings context fills temporary configuration folders, removed when done.
+        // A temporary configuration folder a view makes, as the Settings previews do, is removed
+        // when done.
         defer { SettingsPreviews.removeFolders() }
 
         var failures: [LayoutFailure] = []
@@ -225,7 +226,9 @@ final class LayoutWorkflowPlayer {
         let pullRequest: PullRequest
         let diffs = PullRequestWindowDiffs()
         var mode = DiffMode.firstChoice
-        var kinds: [String: PullRequestFileKind] = [:]
+        var arrangement = PullRequestWindowArrangement.firstChoice
+        /// The kind of file chosen in each folder, by the folder's path: a kind's id.
+        var kinds: [String: String] = [:]
         var revision = 0
 
         init(pullRequest: PullRequest, size: CGSize) {
@@ -282,8 +285,7 @@ final class LayoutWorkflowPlayer {
             model.chooseFilter(list)
             windowSelection.show(MainWindowSelection(listID: list, pullRequestID: id))
             let hosted = Hosted(name: "main", size: mainSize(width))
-            hosted.show(MainWindowRoot(model: model, windowSelection: windowSelection,
-                                       settings: ListAndDetailsPreviews.settingsContext(for: model)))
+            hosted.show(MainWindowRoot(model: model, windowSelection: windowSelection))
             main = hosted
         case .resizeMainWindow(let width):
             guard let main else { return "no main window" }
@@ -331,9 +333,24 @@ final class LayoutWorkflowPlayer {
             guard let last = pullRequestWindows.last else { return "no pull request window" }
             last.mode = mode
             showPullRequest(last)
+        case .chooseLens(let lens):
+            guard let last = pullRequestWindows.last else { return "no pull request window" }
+            last.arrangement = last.arrangement.choosing(lens)
+            showPullRequest(last)
+        case .placePanel(let panel, let place):
+            guard let last = pullRequestWindows.last else { return "no pull request window" }
+            last.arrangement = switch place {
+            case .hidden: last.arrangement.hiding(panel)
+            case .docked: last.arrangement.docking(panel)
+            case .floating: last.arrangement.floating(panel)
+            }
+            guard last.arrangement.place(of: panel) == place else { return "the \(panel.title) panel cannot be \(place.rawValue) here" }
+            showPullRequest(last)
         case .chooseFileKind(let kind):
             guard let last = pullRequestWindows.last else { return "no pull request window" }
-            for folder in PullRequestFileFolder.group(last.pullRequest.files) where folder.kinds.contains(kind) {
+            guard model.fileKinds.kind(id: kind) != nil else { return "no kind of file \(kind)" }
+            for folder in PullRequestFileFolder.group(last.pullRequest.files, kinds: model.fileKinds)
+            where folder.kinds.contains(where: { $0.id == kind }) {
                 last.kinds[folder.path] = kind
             }
             showPullRequest(last)
@@ -357,11 +374,12 @@ final class LayoutWorkflowPlayer {
         return CGSize(width: ListAndDetailsWindowView.minimumWidth(showsNavigationList: windowSelection.showsNavigationList), height: size.height)
     }
 
-    /// The pull request window built again, so a mode or a kind chosen from outside takes.
+    /// The pull request window built again, so a mode, a lens, a panel's place or a kind chosen
+    /// from outside takes.
     private func showPullRequest(_ opened: PullRequestHosted) {
         opened.revision += 1
         opened.hosted.show(PullRequestWindowView(model: model, pullRequest: opened.pullRequest, diffs: opened.diffs,
-                                                 mode: opened.mode, chosenKinds: opened.kinds)
+                                                 mode: opened.mode, arrangement: opened.arrangement, chosenKinds: opened.kinds)
             .id(opened.revision))
     }
 
@@ -494,11 +512,10 @@ final class LayoutWorkflowPlayer {
 private struct MainWindowRoot: View {
     let model: AppModel
     let windowSelection: MainWindowSelectionModel
-    let settings: SettingsSheetContext
 
     var body: some View {
-        ListAndDetailsWindowView(model: model, windowSelection: windowSelection, settingsPresenter: SettingsPresenter(),
-                                 updater: .unavailable(), settings: settings)
+        ListAndDetailsWindowView(model: model, windowSelection: windowSelection, settingsNavigation: SettingsNavigation(),
+                                 updater: .unavailable())
             .frame(minWidth: ListAndDetailsWindowView.minimumWidth(showsNavigationList: windowSelection.showsNavigationList),
                    minHeight: ListAndDetailsWindowView.minimumHeight)
             .environment(\.pullRequestWindowOpener, PullRequestWindowOpener { _ in })

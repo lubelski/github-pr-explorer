@@ -194,6 +194,7 @@ struct ListAndDetailsList: View {
             ListAndDetailsHeaderButtons(model: model)
             ViewEditorButton(model: model)
         }
+        .layoutProbe("list.header")
         .padding(.horizontal, 16)
         .padding(.top, 14)
         .padding(.bottom, 10)

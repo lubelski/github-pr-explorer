@@ -18,8 +18,8 @@
 #   --pr <number>           attach the PNGs to that pull request with `gh pr comment --attach`
 #   --title "<text>"        the comment's first line, "Renders" by default
 #
-# It uses a debug build, copied to build/render, stamped with the SDK as bundle.sh does (or it
-# draws in the old look), and signed ad hoc. The data is the built-in mock world. The `hard-`
+# It uses the debug build `scripts/prepare-render-binary.sh` leaves in build/render. The data is
+# the built-in mock world. The `hard-`
 # states draw both windows against the hard set, `MockWorld.hardCases`, at each window's least,
 # default and greatest widths (`HardCasePreviews`).
 set -euo pipefail
@@ -43,19 +43,9 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-if [[ -z "${DEVELOPER_DIR:-}" && -d /Applications/Xcode.app ]]; then
-  export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
-fi
-swift build --product pr-inspector >/dev/null
-SOURCE="$(swift build --show-bin-path)/pr-inspector"
+scripts/prepare-render-binary.sh
 BIN="build/render/pr-inspector"
-mkdir -p build/render "$OUT"
-cp "$SOURCE" "$BIN"
-# The copy finds Sparkle, which the binary looks for beside itself (@loader_path). Renders never start it.
-ln -sfn "$(dirname "$SOURCE")/Sparkle.framework" build/render/Sparkle.framework
-SDK_VERSION="$(xcrun --sdk macosx --show-sdk-version)"
-xcrun vtool -set-build-version macos 27.0 "$SDK_VERSION" -replace -output "$BIN" "$BIN" 2>/dev/null
-codesign --force --sign - "$BIN" 2>/dev/null
+mkdir -p "$OUT"
 
 if [[ -n "$LIST" ]]; then
   "$BIN" --render-previews "$OUT" --list

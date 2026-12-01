@@ -19,11 +19,7 @@ import SwiftUI
 /// `scripts/render-previews.sh 'hard-*-main-least'`.
 @MainActor
 enum HardCasePreviews {
-    enum Width: String, CaseIterable {
-        case least
-        case `default`
-        case greatest
-    }
+    typealias Width = MockWindowWidth
 
     /// Neither window has a greatest width of its own, so the greatest drawn is the width of a
     /// window filling a 27-inch 5K display at its default scale, 2,560 points.

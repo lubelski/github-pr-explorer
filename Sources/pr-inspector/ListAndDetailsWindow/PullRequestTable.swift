@@ -359,13 +359,18 @@ struct PullRequestTable: NSViewRepresentable {
         // MARK: The columns
 
         /// Hides the columns the list turns off and shows the rest, then fits them to the
-        /// table's width, so the columns left take the room.
+        /// table's width, so the columns left take the room. A row is as tall as the cells it
+        /// shows, so every row's height is worked out again.
         private func showColumns(hiding hidden: Set<PullRequestTableColumn>) {
             guard let tableView = table, hidden != hiddenColumns else { return }
             hiddenColumns = hidden
             for tableColumn in tableView.tableColumns {
                 guard let column = PullRequestTableColumn(rawValue: tableColumn.identifier.rawValue) else { continue }
                 tableColumn.isHidden = hidden.contains(column) && column.canBeTurnedOff
+            }
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0
+                tableView.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<items.count))
             }
             (tableView.enclosingScrollView as? PullRequestTableScrollView)?.fitAgain()
         }
@@ -471,7 +476,7 @@ struct PullRequestTable: NSViewRepresentable {
             switch items[row] {
             case .heading: return PullRequestTableMetrics.headingHeight
             case .row(let pullRequest):
-                return PullRequestTableMetrics.rowHeight(pullRequest, titleLines: layout(pullRequest).titleLines)
+                return PullRequestTableMetrics.rowHeight(pullRequest, titleLines: layout(pullRequest).titleLines, hiding: hiddenColumns)
             }
         }
 

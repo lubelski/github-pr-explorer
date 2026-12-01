@@ -562,18 +562,22 @@ public enum PullRequestTableMetrics {
         return lines * stateLine + (lines - 1) * lineGap + (hasLastPush ? underGap + smallLine : 0)
     }
 
-    /// The whole row: the tallest cell and the padding around it. `titleLines` is how many lines
-    /// the title takes at the column's width, which only the window can measure.
-    public static func rowHeight(_ row: PullRequestTableRow, titleLines: Int) -> CGFloat {
-        let cells = [
-            pullRequestCell(titleLines: titleLines, hasLabels: !row.labels.isEmpty),
-            sizeCell(lines: row.sizeLines.count),
-            faceCell,
-            row.reviewers.isEmpty ? smallLine : faceCell,
-            statusCell(hasMerge: row.states.merge != nil),
-            reviewCell(hasComments: row.comments != nil),
-            checksCell(countLines: row.states.checks.counts.count, hasLastPush: row.lastPush != nil),
-        ]
+    /// The whole row: the tallest cell shown and the padding around it. `titleLines` is how
+    /// many lines the title takes at the column's width, which only the window can measure. A
+    /// column the list turns off adds nothing, so a row is no taller than what it shows.
+    public static func rowHeight(_ row: PullRequestTableRow, titleLines: Int,
+                                 hiding hidden: Set<PullRequestTableColumn> = []) -> CGFloat {
+        let cells = PullRequestTableColumn.allCases.filter { !hidden.contains($0) || !$0.canBeTurnedOff }.map { column in
+            switch column {
+            case .pullRequest: pullRequestCell(titleLines: titleLines, hasLabels: !row.labels.isEmpty)
+            case .size: sizeCell(lines: row.sizeLines.count)
+            case .opened: faceCell
+            case .reviewers: row.reviewers.isEmpty ? smallLine : faceCell
+            case .statusAndMerge: statusCell(hasMerge: row.states.merge != nil)
+            case .reviewAndComments: reviewCell(hasComments: row.comments != nil)
+            case .checksAndLastPush: checksCell(countLines: row.states.checks.counts.count, hasLastPush: row.lastPush != nil)
+            }
+        }
         return (cells.max() ?? 0) + rowPadding * 2
     }
 }

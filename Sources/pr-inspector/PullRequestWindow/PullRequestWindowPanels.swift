@@ -102,7 +102,8 @@ extension View {
 // MARK: - Files
 
 /// Every changed file by folder, each with its lines added and removed. Choosing one shows the
-/// Changes lens at it, with its folder's tab for its kind. The file last chosen is marked.
+/// Changes lens at it, turning its kind back on if the toolbar hid it. The file last chosen is
+/// marked.
 struct PullRequestWindowFilesPanel: View {
     let folders: [PullRequestFileFolder]
     let chosen: String?

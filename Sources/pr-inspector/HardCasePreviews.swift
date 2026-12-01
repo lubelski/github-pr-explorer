@@ -88,7 +88,7 @@ enum HardCasePreviews {
         guard let pullRequest = world.index.pullRequest(hardCase.reference) else {
             return AnyView(Text("No pull request for \(hardCase.rawValue)"))
         }
-        return PullRequestWindowPreviews.window(pullRequest, mode: .firstChoice, chooseTests: false, world: world)
+        return PullRequestWindowPreviews.window(pullRequest, mode: .firstChoice, world: world)
     }
 
     /// Pull Requests grouped by repository, most pull requests first, every group closed.

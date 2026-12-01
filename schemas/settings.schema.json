@@ -79,7 +79,7 @@
       "default": {}
     },
     "diffHidesWhitespace": {
-      "description": "In the pull request window's diffs, lines that changed only in spaces and tabs show as unchanged, and each file says how many changed lines that leaves, with a button that shows its whitespace again. It is worked out from the patch already in the index, by comparing each run of changed lines with spaces and tabs set aside. A file whose patch GitHub left out or cut short says so. The Changes lens's Hide Whitespace button sets it. Default: false, as on GitHub, since indentation can be meaning.",
+      "description": "In the pull request window's diffs, lines that changed only in spaces and tabs show as unchanged, and each file says how many changed lines that leaves, with a button that shows its whitespace again. It is worked out from the patch already in the index, by comparing each run of changed lines with spaces and tabs set aside. A file whose patch GitHub left out or cut short says so. Hide whitespace in the Changes toolbar's Aa popover sets it. Default: false, as on GitHub, since indentation can be meaning.",
       "type": "boolean",
       "default": false
     },
@@ -94,19 +94,19 @@
       "default": true
     },
     "diffShowsLineNumbers": {
-      "description": "Each line of a diff shows its old and new line numbers at its left. The Changes lens's Line Numbers button sets it. Default: false.",
+      "description": "Each line of a diff shows its old and new line numbers at its left. Line numbers in the Changes toolbar's Aa popover sets it. Default: false.",
       "type": "boolean",
       "default": false
     },
     "diffCodeSize": {
-      "description": "The size of the code in a diff, in points, from 9 to 16. The Changes lens's Aa button sets it. Default: 11.",
+      "description": "The size of the code in a diff, in points, from 9 to 16. The Size slider in the Changes toolbar's Aa popover sets it. Default: 11.",
       "type": "integer",
       "minimum": 9,
       "maximum": 16,
       "default": 11
     },
     "diffLineSpacing": {
-      "description": "The room between lines of code in a diff: compact, standard or roomy, a line 1.4, 1.7 or 2 times the code's size. The Changes lens's Aa button sets it. Default: standard.",
+      "description": "The room between lines of code in a diff: compact, standard or roomy, a line 1.4, 1.7 or 2 times the code's size. The Line spacing slider in the Changes toolbar's Aa popover sets it. Default: standard.",
       "type": "string",
       "enum": ["compact", "standard", "roomy"],
       "default": "standard"

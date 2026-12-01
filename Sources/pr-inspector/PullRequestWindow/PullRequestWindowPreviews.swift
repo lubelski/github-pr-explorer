@@ -3,8 +3,8 @@ import SwiftUI
 
 /// Render states for the pull request window, drawn offscreen from the mock
 /// world: a small pull request, an ordinary one in both modes, a very large one (many files, a
-/// long description with images), a folder showing its tests tab, and the window at a narrow,
-/// laptop-like width. Then the worked example through each lens, and with its panels in each
+/// long description with images), its tests shown alone and some kinds of file hidden by the
+/// Changes toolbar, and the window at a narrow, laptop-like width. Then the worked example through each lens, and with its panels in each
 /// place: Files docked or floating, Description floating, and both hidden.
 ///
 /// Clicks, keys, hovering and scrolling cannot be drawn offscreen.
@@ -25,14 +25,14 @@ enum PullRequestWindowPreviews {
 
         var states: [SettingsPreviews.State] = []
         func add(_ name: String, _ pullRequest: PullRequest?, size: CGSize = size, mode: DiffMode = .sideBySide,
-                 chooseTests: Bool = false, arrangement: PullRequestWindowArrangement = .firstChoice,
+                 kindsHidden: Set<String> = [], onlyTests: Bool = false, arrangement: PullRequestWindowArrangement = .firstChoice,
                  diff: DiffSettings = .standard, world: MockWorld = .standard, showsDiffOptions: Bool = false) {
             guard let pullRequest else {
                 FileHandle.standardError.write(Data("No mock pull request for \(name)\n".utf8))
                 return
             }
             states.append(SettingsPreviews.State(name: name, size: size) {
-                window(pullRequest, mode: mode, chooseTests: chooseTests, world: world, arrangement: arrangement, diff: diff,
+                window(pullRequest, mode: mode, kindsHidden: kindsHidden, onlyTests: onlyTests, world: world, arrangement: arrangement, diff: diff,
                        showsDiffOptions: showsDiffOptions)
             })
         }
@@ -40,7 +40,10 @@ enum PullRequestWindowPreviews {
         add("pull-request-window-ordinary", example)
         add("pull-request-window-ordinary-inline", example, mode: .inline)
         add("pull-request-window-large", manyFiles.map { large($0, in: pullRequests) })
-        add("pull-request-window-tests-tab", withTests, chooseTests: true)
+        add("pull-request-window-tests-only", withTests, onlyTests: true)
+        // The Changes toolbar with Tests and Docs off: the toggles go light, a line above the
+        // folders says what they hide, and each folder says how many of its files are hidden.
+        add("pull-request-window-kinds-hidden", example, kindsHidden: ["tests", "docs"])
         add("pull-request-window-narrow", example, size: narrow)
         add("pull-request-window-large-narrow", manyFiles.map { large($0, in: pullRequests) }, size: narrow, mode: .inline)
         let first = PullRequestWindowArrangement.firstChoice
@@ -186,26 +189,25 @@ enum PullRequestWindowPreviews {
 
     /// The window for a render, with every diff built before it is drawn, over the standard mock
     /// world unless another is given.
-    static func window(_ pullRequest: PullRequest, mode: DiffMode, chooseTests: Bool, world: MockWorld = .standard,
+    static func window(_ pullRequest: PullRequest, mode: DiffMode, kindsHidden: Set<String> = [], onlyTests: Bool = false,
+                       world: MockWorld = .standard,
                        arrangement: PullRequestWindowArrangement = .firstChoice, diff: DiffSettings = .standard,
                        showsDiffOptions: Bool = false) -> AnyView {
         let model = AppModel(index: world.index, now: world.now, build: .preview)
         model.diffSettings = diff
         let diffs = PullRequestWindowDiffs()
         diffs.buildNow(pullRequest)
-        var kinds: [String: String] = [:]
-        if chooseTests {
-            for folder in PullRequestFileFolder.group(pullRequest.files) where folder.kinds.contains(where: { $0.id == "tests" }) {
-                kinds[folder.path] = "tests"
-            }
+        var filter = PullRequestKindFilter(hiding: kindsHidden)
+        if onlyTests, let tests = model.fileKinds.kind(id: "tests") {
+            filter = filter.showingOnly(tests, of: PullRequestKindTotal.totals(pullRequest.files, kinds: model.fileKinds))
         }
         let window = PullRequestWindowView(model: model, pullRequest: pullRequest, diffs: diffs, mode: mode,
-                                           arrangement: arrangement, chosenKinds: kinds)
+                                           arrangement: arrangement, kindFilter: filter)
         guard showsDiffOptions else { return AnyView(window) }
-        // Aa's popover, drawn where it opens under its button near the lens bar's end.
+        // Aa's popover, drawn where it opens under its button at the Changes toolbar's end.
         return AnyView(ZStack(alignment: .topTrailing) {
             window
-            PullRequestWindowDiffOptions(settings: diff) { _ in }
+            PullRequestWindowDiffOptions(mode: .constant(mode), settings: diff) { _ in }
                 .modifier(PopoverChrome())
                 .offset(x: -diffOptionsTrailing, y: diffOptionsTop)
         })
@@ -213,7 +215,7 @@ enum PullRequestWindowPreviews {
 
     /// Where Aa's popover is drawn: its trailing edge from the window's, and its top.
     static let diffOptionsTrailing: CGFloat = 10
-    static let diffOptionsTop: CGFloat = 146
+    static let diffOptionsTop: CGFloat = 177
 
     /// The pull request with the most files, given a long description: the mock world's longest
     /// bodies one after another, images and all. The mock world has no one pull request with

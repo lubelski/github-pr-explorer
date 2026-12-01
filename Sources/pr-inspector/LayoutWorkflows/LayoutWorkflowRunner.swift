@@ -227,8 +227,8 @@ final class LayoutWorkflowPlayer {
         let diffs = PullRequestWindowDiffs()
         var mode = DiffMode.firstChoice
         var arrangement = PullRequestWindowArrangement.firstChoice
-        /// The kind of file chosen in each folder, by the folder's path: a kind's id.
-        var kinds: [String: String] = [:]
+        /// The kinds of file the Changes toolbar shows.
+        var filter = PullRequestKindFilter.everything
         var revision = 0
 
         init(pullRequest: PullRequest, size: CGSize) {
@@ -348,11 +348,8 @@ final class LayoutWorkflowPlayer {
             showPullRequest(last)
         case .chooseFileKind(let kind):
             guard let last = pullRequestWindows.last else { return "no pull request window" }
-            guard model.fileKinds.kind(id: kind) != nil else { return "no kind of file \(kind)" }
-            for folder in PullRequestFileFolder.group(last.pullRequest.files, kinds: model.fileKinds)
-            where folder.kinds.contains(where: { $0.id == kind }) {
-                last.kinds[folder.path] = kind
-            }
+            guard let chosen = model.fileKinds.kind(id: kind) else { return "no kind of file \(kind)" }
+            last.filter = last.filter.showingOnly(chosen, of: PullRequestKindTotal.totals(last.pullRequest.files, kinds: model.fileKinds))
             showPullRequest(last)
         case .closePullRequestWindow:
             guard let last = pullRequestWindows.popLast() else { return "no pull request window" }
@@ -379,7 +376,7 @@ final class LayoutWorkflowPlayer {
     private func showPullRequest(_ opened: PullRequestHosted) {
         opened.revision += 1
         opened.hosted.show(PullRequestWindowView(model: model, pullRequest: opened.pullRequest, diffs: opened.diffs,
-                                                 mode: opened.mode, arrangement: opened.arrangement, chosenKinds: opened.kinds)
+                                                 mode: opened.mode, arrangement: opened.arrangement, kindFilter: opened.filter)
             .id(opened.revision))
     }
 

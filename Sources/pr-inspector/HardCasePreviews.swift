@@ -10,6 +10,8 @@ import SwiftUI
 /// - `hard-<case>-window-<width>`: the case's pull request window.
 /// - `hard-repositories-main-<width>`: the main window's Pull Requests grouped by repository,
 ///   each group closed, so a repository of 300 shows beside one of a single pull request.
+/// - `hard-<case>-main-breakdown`: the main window at its default width with the size breakdown
+///   "Code, tests, docs" on for every repository, so the Size column has a line per kind of file.
 ///
 /// `<case>` is a `MockHardCase` raw value, such as `many-reviewers`, and `<width>` is `least`,
 /// `default` or `greatest`. The height is the window's default at every width, so only the
@@ -58,6 +60,9 @@ enum HardCasePreviews {
                     mainWindow(hardCase)
                 })
             }
+            states.append(SettingsPreviews.State(name: "hard-\(hardCase.rawValue)-main-breakdown", size: mainWindowSize(.default)) {
+                mainWindow(hardCase, sizeBreakdowns: ListAndDetailsPreviews.codeTestsDocs)
+            })
             for width in Width.allCases {
                 states.append(SettingsPreviews.State(name: "hard-\(hardCase.rawValue)-window-\(width.rawValue)",
                                                      size: pullRequestWindowSize(width)) {
@@ -69,7 +74,7 @@ enum HardCasePreviews {
     }
 
     /// The main window on "Hard cases", with the case selected.
-    static func mainWindow(_ hardCase: MockHardCase) -> AnyView {
+    static func mainWindow(_ hardCase: MockHardCase, sizeBreakdowns: SizeBreakdownChoice = .standard) -> AnyView {
         let world = MockWorld.hardCases
         let selected = world.index.pullRequest(hardCase.reference)
         return ListAndDetailsPreviews.window(
@@ -78,7 +83,7 @@ enum HardCasePreviews {
                 model.chooseFilter(MockHardCases.list.id)
                 return MainWindowSelection(listID: MockHardCases.list.id, pullRequestID: selected?.id)
             },
-            lists: [.everything, MockHardCases.list] + ListsFile.defaults.lists, world: world)
+            lists: [.everything, MockHardCases.list] + ListsFile.defaults.lists, world: world, sizeBreakdowns: sizeBreakdowns)
     }
 
     /// The case's own window, in the diff mode a first window opens in.

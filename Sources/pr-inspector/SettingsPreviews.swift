@@ -222,6 +222,16 @@ enum SettingsPreviews {
             State(name: "settings-shorthands-clash", size: CGSize(width: 900, height: 900)) {
                 window(model(shorthandStore([(.repository, "acme/docs", "Web")])), .shorthands)
             },
+            // Size Breakdowns (MAC-184): as shipped, and with a breakdown chosen for every
+            // repository, one of a repository's own, and a breakdown made in the file.
+            State(name: "settings-size-breakdowns", size: CGSize(width: 900, height: 1220)) {
+                let store = store()
+                _ = try? store.prepare(author: .app)
+                return window(model(store), .sizeBreakdowns)
+            },
+            State(name: "settings-size-breakdowns-chosen", size: CGSize(width: 900, height: 1480)) {
+                window(model(sizeBreakdownStore()), .sizeBreakdowns)
+            },
             // Command Line Tool: in an installed copy, at a placeholder path, and run without a bundle.
             State(name: "settings-command-line-tool") {
                 let store = store()
@@ -251,6 +261,25 @@ enum SettingsPreviews {
                 return window(model, .debugging)
             },
         ]
+    }
+
+    /// "Code, tests, docs" for every repository, "Total only" for acme/docs, and a breakdown of
+    /// a team's own, "Web, API, generated", with its kinds, for acme/web: what a person or an
+    /// agent adds with `ctl file-kinds set` and `ctl size-breakdowns set`.
+    static func sizeBreakdownStore() -> ConfigurationStore {
+        let store = store()
+        _ = try? store.prepare(author: .app)
+        _ = try? store.defineFileKind(FileKind(id: "generated", name: "Generated", icon: "gearshape.2",
+                                               description: "Written by a tool, not by hand",
+                                               paths: ["**/__generated__/**", "*.generated.*"]), position: 1, author: .commandLine)
+        _ = try? store.defineFileKind(FileKind(id: "web", name: "Web", icon: "globe", paths: ["web/**", "app/**"]), position: 2, author: .commandLine)
+        _ = try? store.defineFileKind(FileKind(id: "api", name: "API", icon: "server.rack", paths: ["api/**", "internal/**"]), position: 3, author: .commandLine)
+        _ = try? store.defineSizeBreakdown(SizeBreakdown(id: "web-api-generated", name: "Web, API, generated",
+                                                         kinds: ["web", "api", "generated", "other"]), author: .commandLine)
+        _ = try? store.chooseSizeBreakdown(FileKindsFile.codeTestsDocsID, author: .settingsWindow)
+        _ = try? store.chooseSizeBreakdown("web-api-generated", for: "acme/web", author: .settingsWindow)
+        _ = try? store.chooseSizeBreakdown(FileKindsFile.totalOnlyID, for: "acme/docs", author: .settingsWindow)
+        return store
     }
 
     /// The tool as an installed copy in /Applications has it. A placeholder, never this Mac's.

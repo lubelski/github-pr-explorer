@@ -241,7 +241,8 @@ public struct PullRequestReviewer: Sendable, Hashable, Identifiable {
 // MARK: - Size
 
 /// The size of a change as one total: files, lines added and lines removed (Figma row F.13,
-/// "Proposed A"). A breakdown by kind of file is opted into, and is not here.
+/// "Proposed A"). A breakdown by kind of file is opted into (`PullRequestSizeLine`); with one on,
+/// this is the sum under its lines.
 public struct PullRequestSizeTotal: Sendable, Hashable {
     /// Nil when the index does not know it yet.
     public var files: Int?
@@ -346,6 +347,12 @@ public struct PullRequestTableRow: Sendable, Hashable, Identifiable {
 
     // Size
     public var size: PullRequestSizeTotal
+    /// With a size breakdown on, a line for each kind of file that has files, in the breakdown's
+    /// order. Empty when the size shows as one total: with no breakdown on, or before the index
+    /// holds every changed file (`sizeNote` says which).
+    public var sizeLines: [PullRequestSizeLine]
+    /// Why a breakdown that is on shows the total alone, for the cell's tooltip. Nil otherwise.
+    public var sizeNote: String?
 
     // Opened: the author's face and login, and how long ago.
     public var author: Person
@@ -385,8 +392,10 @@ public struct PullRequestTableRow: Sendable, Hashable, Identifiable {
         case repository
     }
 
+    /// `breakdown` is the size breakdown for the pull request's repository, with the kinds of
+    /// file it reads. By default the size is one total.
     public init(pullRequest pr: PullRequest, states: PullRequestStates, now: Date, shorthands: Shorthands = .none,
-                omitting omitted: Omitted = .nothing) {
+                omitting omitted: Omitted = .nothing, breakdown: SizeBreakdown = .totalOnly, kinds: FileKinds = .standard) {
         id = pr.id
         reference = pr.reference
         addresses = PullRequestAddresses(pr)
@@ -397,6 +406,7 @@ public struct PullRequestTableRow: Sendable, Hashable, Identifiable {
         baseBranch = pr.baseBranch
         labels = pr.labels.map(\.name)
         size = PullRequestSizeTotal(pr)
+        (sizeLines, sizeNote) = Self.sizeLines(pr, breakdown: breakdown, kinds: kinds)
         author = pr.author
         authorName = shorthands.name(forLogin: pr.author.login)
         authorFace = PullRequestFace(person: pr.author)
@@ -411,6 +421,24 @@ public struct PullRequestTableRow: Sendable, Hashable, Identifiable {
         comments = pr.commentTotal.map { $0 == 0 ? "No comments" : $0 == 1 ? "1 comment" : "\($0) comments" }
         lastPushAt = pr.lastPushAt
         lastPush = pr.lastPushAt.map { "pushed " + PullRequestAge.ago($0, now: now) }
+    }
+
+    /// The breakdown's lines, once the index holds every changed file and they add up to the
+    /// pull request's own counts, so the sum under them is its total. Before then, none, and a
+    /// note saying why.
+    static func sizeLines(_ pr: PullRequest, breakdown: SizeBreakdown, kinds: FileKinds) -> ([PullRequestSizeLine], String?) {
+        guard !breakdown.isTotalOnly else { return ([], nil) }
+        guard pr.provenance.files.isFetched else {
+            return ([], "\(breakdown.name) shows once the changed files are fetched.")
+        }
+        let files = pr.files
+        if let count = pr.changedFileCount, count != files.count {
+            return ([], "\(breakdown.name) shows once every changed file is fetched: the index holds \(files.count) of \(count).")
+        }
+        guard files.reduce(0, { $0 + $1.additions }) == pr.additions, files.reduce(0, { $0 + $1.deletions }) == pr.deletions else {
+            return ([], "\(breakdown.name) shows once the changed files are fetched again: those the index holds are from an earlier push.")
+        }
+        return (PullRequestSizeLine.lines(files, breakdown: breakdown, kinds: kinds), nil)
     }
 }
 
@@ -461,6 +489,17 @@ public enum PullRequestTableMetrics {
         stateLine + (hasComments ? underGap + smallLine : 0)
     }
 
+    /// The Size column: the total alone, or a line per kind of file, a rule, and the sum. One
+    /// kind's line is the sum, so it stands alone too.
+    public static func sizeCell(lines: Int) -> CGFloat {
+        guard lines > 1 else { return stateLine }
+        let count = CGFloat(lines)
+        return count * stateLine + (count - 1) * lineGap + lineGap + sizeRule + lineGap + stateLine
+    }
+
+    /// The rule above a breakdown's sum.
+    public static let sizeRule: CGFloat = 1
+
     /// One line per count of the checks, or "No checks", then the last push.
     public static func checksCell(countLines: Int, hasLastPush: Bool) -> CGFloat {
         let lines = CGFloat(max(countLines, 1))
@@ -472,7 +511,7 @@ public enum PullRequestTableMetrics {
     public static func rowHeight(_ row: PullRequestTableRow, titleLines: Int) -> CGFloat {
         let cells = [
             pullRequestCell(titleLines: titleLines, hasLabels: !row.labels.isEmpty),
-            stateLine,
+            sizeCell(lines: row.sizeLines.count),
             faceCell,
             row.reviewers.isEmpty ? smallLine : faceCell,
             statusCell(hasMerge: row.states.merge != nil),

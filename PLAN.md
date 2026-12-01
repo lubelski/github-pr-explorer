@@ -35,10 +35,9 @@ Experiments now have rules, in `AGENTS.md` under "Experiments" and [planning/exp
 
 ## Next
 
-The inspector round comes first, in the order its plan gives. Two items below are taken into it: hard cases (MAC-145) and kinds of file as configuration (MAC-150). The rest are not ordered by the owner yet. Each is a ticket.
+The inspector round comes first, in the order its plan gives. Two items were taken into it: hard cases (MAC-145), below, and kinds of file as configuration (MAC-150), now built with the round's size breakdowns: the kinds are `file-kinds.json`. The rest are not ordered by the owner yet. Each is a ticket.
 
 - **Hard cases.** A set of awkward pull requests and workflows to draw both windows against, from real ones where possible (MAC-145).
-- **Kinds of file as configuration.** Which paths count as application code, tests or docs is fixed in code today. It should be a file a person or their agent can change (MAC-150).
 - **What a team needs per pull request.** The owner's team needs a check's status read in a particular way, and sometimes a bot's comment. He wants custom code that runs on each pull request and defines parts of the screen, set up by an agent through the command line (MAC-39, MAC-40). His principle: settings and the window are a read surface first, and an agent is the write surface.
 - **Full cards.** The second design exercise the owner named: the card metaphor without a container (MAC-144).
 - **The vision.** `VISION.md` is written around a page drawn from a layout. It is the owner's file and has not been revised since layouts were removed.

@@ -58,6 +58,19 @@
       "type": "array",
       "items": { "type": "string", "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$" },
       "default": []
+    },
+    "sizeBreakdown": {
+      "description": "What the list's Size column shows for every repository: the id of a size breakdown in file-kinds.json. total shows the total alone: the files, the lines added and the lines removed. code-tests-docs adds a line for each kind of file, then the sum under a rule. An id file-kinds.json does not have shows the total alone, and is shown as a problem. Default: total.",
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*$",
+      "default": "total"
+    },
+    "sizeBreakdownByRepository": {
+      "description": "Repositories, each written owner/name, that show a size breakdown of their own instead of sizeBreakdown, each with the breakdown's id in file-kinds.json. A repository is matched without regard to case, and two keys that differ only in case make the file invalid. Default: none.",
+      "type": "object",
+      "propertyNames": { "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$" },
+      "additionalProperties": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" },
+      "default": {}
     }
   }
 }

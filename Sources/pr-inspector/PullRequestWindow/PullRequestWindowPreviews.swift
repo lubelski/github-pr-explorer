@@ -19,7 +19,7 @@ enum PullRequestWindowPreviews {
         let small = pullRequests.first { $0.state == .open && $0.files.count == 1 && !$0.body.isEmpty && $0.files[0].patch != nil }
         let manyFiles = pullRequests.first { $0.files.count >= 100 }
         let withTests = pullRequests.first { pullRequest in
-            PullRequestFileFolder.group(pullRequest.files).contains { $0.kinds.count >= 2 && $0.kinds.contains(.tests) }
+            PullRequestFileFolder.group(pullRequest.files).contains { $0.kinds.count >= 2 && $0.kinds.contains { $0.id == "tests" } }
         }
 
         var states: [SettingsPreviews.State] = []
@@ -49,10 +49,10 @@ enum PullRequestWindowPreviews {
         let model = AppModel(index: world.index, now: world.now, build: .preview)
         let diffs = PullRequestWindowDiffs()
         diffs.buildNow(pullRequest)
-        var kinds: [String: PullRequestFileKind] = [:]
+        var kinds: [String: String] = [:]
         if chooseTests {
-            for folder in PullRequestFileFolder.group(pullRequest.files) where folder.kinds.contains(.tests) {
-                kinds[folder.path] = .tests
+            for folder in PullRequestFileFolder.group(pullRequest.files) where folder.kinds.contains(where: { $0.id == "tests" }) {
+                kinds[folder.path] = "tests"
             }
         }
         return AnyView(PullRequestWindowView(model: model, pullRequest: pullRequest, diffs: diffs, mode: mode, chosenKinds: kinds))

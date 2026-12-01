@@ -8,7 +8,7 @@ extension MCPServer {
     static var configurationTools: [Tool] {
         let version = ["type": "string", "minLength": 1,
                        "description": "A version's id, or the start of it, as configuration_versions_list gives it, such as 1a2b3c4."] as [String: Any]
-        let files = [ConfigurationSettings.fileName, ShorthandsFile.fileName, ListsFile.fileName]
+        let files = [ConfigurationSettings.fileName, ShorthandsFile.fileName, ListsFile.fileName, FileKindsFile.fileName]
         let settingKeys = ConfigurationStore.settableKeys
         return [
             Tool(name: "configuration_guide",
@@ -23,7 +23,7 @@ extension MCPServer {
                  description: "Change one general setting in \(ConfigurationSettings.fileName), as `config set` does. Answers with what changed in a sentence. configuration_guide lists each setting's values and default.",
                  inputSchema: ["type": "object", "required": ["key", "value"], "properties": [
                     "key": ["type": "string", "enum": settingKeys],
-                    "value": ["description": "The new value: a string, true or false, a number, or for watchedRepositories a list of owner/name or one string with them separated by commas. An empty list or string watches none.",
+                    "value": ["description": "The new value: a string, true or false, a number, or for watchedRepositories a list of owner/name or one string with them separated by commas (an empty list or string watches none), and for sizeBreakdownByRepository a list of owner/name=breakdown or one string with them separated by commas.",
                               "anyOf": [["type": "string"], ["type": "boolean"], ["type": "integer"],
                                         ["type": "array", "items": ["type": "string"]]]] as [String: Any],
                  ] as [String: Any]], readOnly: false),

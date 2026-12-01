@@ -171,6 +171,22 @@ final class ConfigurationModel {
         change { try store.removeShorthand(kind, for: target, author: author) }
     }
 
+    /// Chooses the size breakdown for every repository, or for one.
+    func chooseSizeBreakdown(_ id: String, for repository: String? = nil) {
+        if let repository {
+            let current = snapshot.settings.sizeBreakdownByRepository.first { $0.key.lowercased() == repository.lowercased() }?.value
+            guard current != id else { return }
+        } else {
+            guard id != snapshot.settings.sizeBreakdown else { return }
+        }
+        change { try store.chooseSizeBreakdown(id, for: repository, author: .settingsWindow) }
+    }
+
+    /// Takes away a repository's own size breakdown.
+    func clearSizeBreakdown(for repository: String) {
+        change { try store.clearSizeBreakdown(for: repository, author: .settingsWindow) }
+    }
+
     func restore(_ version: ConfigurationVersion, file: String? = nil) {
         change {
             try store.restore(version.id, file: file, author: .settingsWindow)

@@ -306,3 +306,54 @@ struct MiniSchemaValidator {
         return problems
     }
 }
+
+extension SchemaTests {
+    /// `file-kinds.json`'s schema allows exactly what the key check allows, describes every
+    /// property, passes the shipped file, and refuses what the app refuses where a schema can.
+    @Test func fileKindsSchemaMatchesTheTypes() throws {
+        let schema = try Self.schema("file-kinds.schema.json")
+        let definitions = try #require(schema["$defs"] as? [String: [String: Any]])
+        func keys(_ object: [String: Any]) -> Set<String> {
+            Set((object["properties"] as? [String: Any] ?? [:]).keys).subtracting(["$schema"])
+        }
+        guard case .object(let top) = FileKindsFile.shape,
+              case .array(.object(let kind)) = top["kinds"],
+              case .array(.object(let breakdown)) = top["breakdowns"]
+        else { Issue.record("unexpected shape"); return }
+        #expect(keys(schema) == Set(top.keys))
+        #expect(keys(definitions["kind"] ?? [:]) == Set(kind.keys))
+        #expect(keys(definitions["breakdown"] ?? [:]) == Set(breakdown.keys))
+        #expect((schema["properties"] as? [String: [String: Any]])?["formatVersion"]?["enum"] as? [Int] == [FileKindsFile.currentFormatVersion])
+        for (name, definition) in [("file", schema)] + definitions.map({ ($0.key, $0.value) }) {
+            for (property, value) in definition["properties"] as? [String: [String: Any]] ?? [:] {
+                #expect((value["description"] as? String)?.isEmpty == false || value["$ref"] != nil, "\(name).\(property) has no description")
+            }
+        }
+
+        let validator = MiniSchemaValidator(root: schema)
+        let shipped = validator.validate(try Self.json(FileKindsFile.defaults.encoded()))
+        #expect(shipped.isEmpty, "\(shipped)")
+        // Every bad file the app refuses whose fault a schema can see, the schema refuses too.
+        let schemaCanSee: Set<String> = ["formatVersion", "kinds", "kinds[0].id", "kinds[0].name", "kinds[0].icon", "kinds[0].colour", "breakdowns", "displayOrder"]
+        for bad in FileKindsTests.badFiles where schemaCanSee.contains(bad.path) {
+            #expect(!validator.validate(try Self.json(Data(bad.text.utf8))).isEmpty, "the schema accepted \(bad.text)")
+        }
+    }
+
+    @Test func theSizeBreakdownSettingsAreInTheSettingsSchema() throws {
+        let schema = try Self.schema("settings.schema.json")
+        let properties = try #require(schema["properties"] as? [String: [String: Any]])
+        #expect(properties["sizeBreakdown"]?["default"] as? String == ConfigurationSettings.defaults.sizeBreakdown)
+        #expect((properties["sizeBreakdownByRepository"]?["default"] as? [String: Any])?.isEmpty == true)
+        let validator = MiniSchemaValidator(root: schema)
+        let chosen = #"{"formatVersion": 1, "sizeBreakdown": "code-tests-docs", "sizeBreakdownByRepository": {"acme/docs": "total"}}"#
+        #expect(validator.validate(try Self.json(Data(chosen.utf8))).isEmpty)
+        #expect(try ConfigurationSettings.decode(Data(chosen.utf8)).sizeBreakdownByRepository == ["acme/docs": "total"])
+        for text in [#"{"formatVersion": 1, "sizeBreakdown": "Code Tests"}"#,
+                     #"{"formatVersion": 1, "sizeBreakdownByRepository": {"acme/api": "Total"}}"#,
+                     #"{"formatVersion": 1, "sizeBreakdownByRepository": ["acme/api"]}"#] {
+            #expect(throws: ConfigurationFileError.self, "the app accepted \(text)") { try ConfigurationSettings.decode(Data(text.utf8)) }
+            #expect(!validator.validate(try Self.json(Data(text.utf8))).isEmpty, "the schema accepted \(text)")
+        }
+    }
+}

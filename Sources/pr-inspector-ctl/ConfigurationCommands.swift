@@ -7,10 +7,12 @@ extension ControlCommand {
     static let configHelp = """
         \(name) config <command> [--config <folder>]
 
-        The configuration folder holds settings.json, shorthands.json and lists.json.
-        The app watches it and applies a change as soon as it is saved. Every valid change is
-        kept as a version. `\(name) shorthands` changes shorthands.json, and `\(name) lists`
-        changes lists.json. `\(name) configuration-guide` lists every setting's values.
+        The configuration folder holds settings.json, shorthands.json, lists.json and
+        file-kinds.json. The app watches it and applies a change as soon as it is saved. Every
+        valid change is kept as a version. `\(name) shorthands` changes shorthands.json,
+        `\(name) lists` changes lists.json, and `\(name) file-kinds` and
+        `\(name) size-breakdowns` change file-kinds.json. `\(name) configuration-guide` lists
+        every setting's values.
 
         Commands:
           config path                      Print where the folder is.
@@ -134,10 +136,12 @@ extension ControlCommand {
         }
         let snapshot = store.reload()
         let shorthandsFile = FileManager.default.fileExists(atPath: store.shorthandsURL.path) ? [ShorthandsFile.fileName] : []
+        let fileKindsFile = FileManager.default.fileExists(atPath: store.fileKindsURL.path) ? [FileKindsFile.fileName] : []
         // saved-filters.json, the lists' file until 2026-11-29, is the one in use until it is moved.
         let manager = FileManager.default
         let earlierInUse = !manager.fileExists(atPath: store.listsURL.path) && manager.fileExists(atPath: store.earlierListsURL.path)
         let files = [ConfigurationSettings.fileName] + shorthandsFile + [earlierInUse ? ListsFile.earlierFileName : ListsFile.fileName]
+            + fileKindsFile
         var lines: [String] = []
         for file in files {
             let problems = snapshot.problems.filter { $0.file == file }
@@ -168,6 +172,9 @@ extension ControlCommand {
         var shorthands: ShorthandsReport
         /// Pull Requests first, then the lists in their order.
         var lists: [SavedFilter]
+        /// The kinds of file and the size breakdowns, as `file-kinds.json` holds them, or the
+        /// shipped ones when it is missing.
+        var fileKinds: FileKindsFile
         var problems: [ConfigurationProblem]
     }
 
@@ -177,6 +184,7 @@ extension ControlCommand {
             folder: store.folder.path, folderExists: store.exists, settings: snapshot.settings,
             shorthands: ShorthandsReport(snapshot.shorthands),
             lists: snapshot.filters,
+            fileKinds: snapshot.fileKinds.file,
             problems: snapshot.problems)
     }
 
@@ -191,6 +199,9 @@ extension ControlCommand {
         text += "  pullRequestSource         \(settings.pullRequestSource.rawValue)\n"
         text += "  syncIntervalSeconds       \(settings.syncIntervalSeconds)\n"
         text += "  watchedRepositories       \(settings.watchedRepositories.isEmpty ? "(none)" : settings.watchedRepositories.joined(separator: ", "))\n"
+        text += "  sizeBreakdown             \(settings.sizeBreakdown)\n"
+        let own = settings.sizeBreakdownByRepository.keys.sorted { $0.lowercased() < $1.lowercased() }
+        text += "  sizeBreakdownByRepository \(own.isEmpty ? "(none)" : own.map { "\($0)=\(settings.sizeBreakdownByRepository[$0] ?? "")" }.joined(separator: ", "))\n"
         if Experiment.allCases.isEmpty {
             text += "  experiments               none right now\n"
         } else {
@@ -204,6 +215,12 @@ extension ControlCommand {
             // The sort, grouping and description, under the list, where it has any.
             if !saved.arrangement.isStandard { text += "    \(saved.arrangement.words)\n" }
             if let description = SavedFilter.cleanDescription(saved.description) { text += "    Description: \(description)\n" }
+        }
+        text += "\nKinds of file (\(FileKindsFile.fileName)), in the order they are tried\n"
+        text += fileKindLines(report.fileKinds.rule).split(separator: "\n").map { "  \($0)\n" }.joined()
+        text += "\nSize breakdowns (\(FileKindsFile.fileName))\n"
+        for breakdown in report.fileKinds.breakdowns {
+            text += "  \(breakdown.id)\t\(breakdown.name)\t\(breakdown.kinds.isEmpty ? "(the total alone)" : breakdown.kinds.joined(separator: ","))\n"
         }
         text += "\nShorthands (shorthands.json)\n"
         let shorthands = (store.exists ? store.snapshot : .builtIn).shorthands

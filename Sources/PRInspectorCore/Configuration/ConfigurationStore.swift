@@ -48,17 +48,37 @@ public struct ConfigurationSnapshot: Sendable, Hashable {
     public var savedFilters: [SavedFilter]
     /// Pull Requests' own sort and grouping, from `pullRequestsList` in `lists.json`.
     public var pullRequestsArrangement: ListArrangement
+    /// The kinds of file and the size breakdowns, from `file-kinds.json`. The shipped ones when
+    /// the file is missing.
+    public var fileKinds: FileKinds
     public var problems: [ConfigurationProblem]
 
     public init(settings: ConfigurationSettings = .defaults, shorthands: Shorthands = .none,
                 savedFilters: [SavedFilter] = ListsFile.defaults.lists,
                 pullRequestsArrangement: ListArrangement = .standard,
+                fileKinds: FileKinds = .standard,
                 problems: [ConfigurationProblem] = []) {
         self.settings = settings
         self.shorthands = shorthands
         self.savedFilters = savedFilters
         self.pullRequestsArrangement = pullRequestsArrangement
+        self.fileKinds = fileKinds
         self.problems = problems
+    }
+
+    /// The size breakdown the Size column shows for a repository's pull requests: the
+    /// repository's own, or else the one for every repository. One the settings name that
+    /// `file-kinds.json` does not have shows the total alone, and is a problem.
+    public func sizeBreakdown(for repository: Repository) -> SizeBreakdown {
+        sizeBreakdownChoice.breakdown(for: repository)
+    }
+
+    /// The kinds of file, and which size breakdown each repository shows.
+    public var sizeBreakdownChoice: SizeBreakdownChoice { SizeBreakdownChoice(kinds: fileKinds, settings: settings) }
+
+    /// The size breakdown for every repository, or the total alone when it cannot be found.
+    public var sizeBreakdownEverywhere: SizeBreakdown {
+        fileKinds.breakdown(id: settings.sizeBreakdown) ?? .totalOnly
     }
 
     /// Pull Requests first, with its arrangement, then the lists in their order.
@@ -81,7 +101,8 @@ public struct ConfigurationError: Error, Sendable, Hashable, CustomStringConvert
 /// The configuration folder: reads it, checks it, writes changes to it, and keeps its history.
 ///
 /// The folder holds `settings.json`, `shorthands.json` when any are set, `lists.json`,
-/// and a `README.md` that explains them. A folder from before 2026-11-29 has `saved-filters.json`
+/// `file-kinds.json` once the kinds of file or the size breakdowns change, and a `README.md`
+/// that explains them. A folder from before 2026-11-29 has `saved-filters.json`
 /// in place of `lists.json`, which `moveEarlierListsFile` moves once (`ConfigurationStore+ListsFileMove.swift`). A folder from before 2026-11-29 may also hold
 /// `stars.json` and a `layouts/` folder of layout files (`retiredFiles`). Nothing reads them any
 /// more, and they are left as they are. A file that does not validate is never applied: the last version that
@@ -121,6 +142,7 @@ public final class ConfigurationStore {
     private var lastGoodSettings: ConfigurationSettings?
     private var lastGoodShorthands: ShorthandsFile?
     private var lastGoodSavedFilters: ListsFile?
+    private var lastGoodFileKinds: FileKindsFile?
 
     public init(folder: URL, gitPath: String = ConfigurationHistory.defaultGitPath, commitDate: (() -> Date)? = nil) {
         // Outside the app and the tool, the real folder stops the process (`SupportFolder`).
@@ -133,6 +155,7 @@ public final class ConfigurationStore {
     public var settingsURL: URL { folder.appending(path: ConfigurationSettings.fileName) }
     public var shorthandsURL: URL { folder.appending(path: ShorthandsFile.fileName) }
     public var listsURL: URL { folder.appending(path: ListsFile.fileName) }
+    public var fileKindsURL: URL { folder.appending(path: FileKindsFile.fileName) }
     /// `saved-filters.json`, the lists' file until 2026-11-29.
     public var earlierListsURL: URL { folder.appending(path: ListsFile.earlierFileName) }
     public func url(for file: String) -> URL { folder.appending(path: file) }
@@ -265,6 +288,26 @@ public final class ConfigurationStore {
                 refusesFile: false))
         }
 
+        // file-kinds.json. Missing means the shipped kinds and breakdowns.
+        var fileKinds = FileKindsFile.defaults
+        if let data = try? Data(contentsOf: fileKindsURL) {
+            do throws(ConfigurationFileError) {
+                fileKinds = try FileKindsFile.decode(data)
+                lastGoodFileKinds = fileKinds
+            } catch {
+                if lastGoodFileKinds == nil, let committed = committedContents(FileKindsFile.fileName) {
+                    lastGoodFileKinds = try? FileKindsFile.decode(committed)
+                }
+                problems.append(ConfigurationProblem(error, file: FileKindsFile.fileName, lastGoodInUse: lastGoodFileKinds != nil))
+                fileKinds = lastGoodFileKinds ?? .defaults
+            }
+        } else {
+            lastGoodFileKinds = nil
+        }
+        // A breakdown the settings name that the kinds file does not have: the settings are
+        // used, and that repository's Size column shows the total alone.
+        problems += Self.missingBreakdowns(settings, in: fileKinds)
+
         // A folder from before 2026-11-29 may hold layouts/, with files that once drew the pull
         // request page, and stars.json, which held the stars and favorites the main window had.
         // Nothing reads them now, so they are not checked and never a problem.
@@ -272,6 +315,7 @@ public final class ConfigurationStore {
         snapshot = ConfigurationSnapshot(settings: settings, shorthands: shorthands,
                                          savedFilters: savedFilters.lists,
                                          pullRequestsArrangement: savedFilters.pullRequestsList,
+                                         fileKinds: fileKinds.rule,
                                          problems: problems)
 
         if let author, exists {
@@ -284,6 +328,22 @@ public final class ConfigurationStore {
             }
         }
         return snapshot
+    }
+
+    /// The size breakdowns `settings` names that `fileKinds` does not have, as problems with
+    /// `settings.json` that refuse nothing. `total`, the default, is never one: without it the
+    /// total alone shows, which is what it is.
+    static func missingBreakdowns(_ settings: ConfigurationSettings, in fileKinds: FileKindsFile) -> [ConfigurationProblem] {
+        let known = Set(fileKinds.breakdowns.map(\.id))
+        let named = [("sizeBreakdown", settings.sizeBreakdown)]
+            + settings.sizeBreakdownByRepository.keys.sorted().map { ("sizeBreakdownByRepository.\($0)", settings.sizeBreakdownByRepository[$0] ?? "") }
+        return named.compactMap { path, id in
+            guard id != FileKindsFile.totalOnlyID, !known.contains(id) else { return nil }
+            return ConfigurationProblem(
+                file: ConfigurationSettings.fileName, path: path,
+                problem: "there is no size breakdown \"\(id)\" in \(FileKindsFile.fileName), so the Size column shows the total alone. Breakdowns: \(fileKinds.breakdowns.map(\.id).joined(separator: ", "))",
+                refusesFile: false)
+        }
     }
 
     /// A file as the last version recorded it, so a file that is wrong when the app starts, or
@@ -324,7 +384,8 @@ public final class ConfigurationStore {
     /// The keys `set(key:value:)` takes.
     public static var settableKeys: [String] {
         ["appearance", "updatesAutomatically",
-         "pullRequestSource", "syncIntervalSeconds", "watchedRepositories"] + Experiment.allCases.map { "experiments.\($0.key)" }
+         "pullRequestSource", "syncIntervalSeconds", "watchedRepositories",
+         "sizeBreakdown", "sizeBreakdownByRepository"] + Experiment.allCases.map { "experiments.\($0.key)" }
     }
 
     /// One setting `set(key:value:)` takes, described for the configuration guide: what it
@@ -368,6 +429,14 @@ public final class ConfigurationStore {
             return .init(key: key, meaning: "Repositories whose every open pull request is synced, besides the ones that involve the signed-in person.",
                          form: "repositories written as owner/name, separated by commas, such as \"acme/api, acme/web\". An empty value watches none",
                          defaultValue: defaults.watchedRepositories.joined(separator: ", "))
+        case "sizeBreakdown":
+            return .init(key: key, meaning: "What the Size column shows for every repository: the id of a size breakdown in \(FileKindsFile.fileName). \(FileKindsFile.totalOnlyID) shows the total alone; \(FileKindsFile.codeTestsDocsID) adds a line for each kind of file, then the sum under a rule.",
+                         form: "a size breakdown's id, as `size-breakdowns list` shows them, such as \(FileKindsFile.codeTestsDocsID)",
+                         defaultValue: defaults.sizeBreakdown)
+        case "sizeBreakdownByRepository":
+            return .init(key: key, meaning: "Repositories that show a size breakdown of their own instead of sizeBreakdown. `size-breakdowns use <id> --repository <owner/name>` changes one at a time.",
+                         form: "repositories written as owner/name, each with = and a size breakdown's id, separated by commas, such as \"acme/api=\(FileKindsFile.codeTestsDocsID), acme/web=\(FileKindsFile.totalOnlyID)\". An empty value gives none a breakdown of its own",
+                         defaultValue: "")
         default:
             guard key.hasPrefix("experiments."), let experiment = Experiment(key: String(key.dropFirst("experiments.".count))) else { return nil }
             return .init(key: key, meaning: "The experiment \(experiment.title): \(experiment.summary)", values: flag, defaultValue: "false")
@@ -414,6 +483,28 @@ public final class ConfigurationStore {
             for name in names where !unique.contains(where: { $0.lowercased() == name.lowercased() }) { unique.append(name) }
             summary = unique.isEmpty ? "Watch no repositories in full" : "Watch \(unique.joined(separator: ", ")) in full"
             change = { $0.watchedRepositories = unique }
+        case "sizeBreakdown":
+            let breakdown = try knownBreakdown(value)
+            summary = "The Size column shows \(breakdown.name) for every repository"
+            change = { $0.sizeBreakdown = breakdown.id }
+        case "sizeBreakdownByRepository":
+            // owner/name=id pairs, separated by commas. An empty value gives none its own.
+            var chosen: [String: String] = [:]
+            var names: [String] = []
+            for pair in value.split(separator: ",").map({ $0.trimmingCharacters(in: .whitespaces) }).filter({ !$0.isEmpty }) {
+                let parts = pair.split(separator: "=", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
+                guard parts.count == 2 else {
+                    throw ConfigurationError("\"\(pair)\" is not a repository and a breakdown, such as acme/api=\(FileKindsFile.codeTestsDocsID). Separate several with commas.")
+                }
+                let name = try plainRepository(parts[0])
+                let breakdown = try knownBreakdown(parts[1])
+                if let earlier = names.first(where: { $0.lowercased() == name.lowercased() }) { chosen[earlier] = nil; names.removeAll { $0 == earlier } }
+                chosen[name] = breakdown.id
+                names.append(name)
+            }
+            summary = names.isEmpty ? "No repository has a size breakdown of its own"
+                : "Size breakdowns of their own for \(names.joined(separator: ", "))"
+            change = { $0.sizeBreakdownByRepository = chosen }
         default:
             if key.hasPrefix("experiments."), let experiment = Experiment(key: String(key.dropFirst("experiments.".count))) {
                 guard let flag = Self.bool(value) else { throw ConfigurationError("\(key) is true or false, not \"\(value)\".") }
@@ -425,6 +516,22 @@ public final class ConfigurationStore {
         }
         try updateSettings(author: author, summary: summary, change)
         return summary
+    }
+
+    /// A breakdown `file-kinds.json` has, by id, or an error that lists the ones it has.
+    private func knownBreakdown(_ id: String) throws(ConfigurationError) -> SizeBreakdown {
+        let kinds = snapshot.fileKinds
+        if let breakdown = kinds.breakdown(id: id) { return breakdown }
+        if id == FileKindsFile.totalOnlyID { return .totalOnly }
+        throw ConfigurationError("There is no size breakdown \"\(id)\". Breakdowns: \(kinds.breakdowns.map(\.id).joined(separator: ", ")).")
+    }
+
+    /// `owner/name`, checked, as typed.
+    private func plainRepository(_ name: String) throws(ConfigurationError) -> String {
+        guard Repository(fullName: name) != nil, Repository.isPlainName(name) else {
+            throw ConfigurationError("\"\(name)\" is not a repository written as owner/name, such as acme/api.")
+        }
+        return name
     }
 
     private static func bool(_ text: String) -> Bool? {

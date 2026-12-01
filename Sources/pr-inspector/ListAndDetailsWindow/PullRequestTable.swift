@@ -445,7 +445,7 @@ struct PullRequestTable: NSViewRepresentable {
                 case .pullRequest:
                     let fit = layout(pullRequest)
                     cell.show(PullRequestTableTitleCell(row: pullRequest, titleLines: fit.titleLines, labelsShown: fit.labelsShown))
-                case .size: cell.show(PullRequestTableSizeCell(size: pullRequest.size))
+                case .size: cell.show(PullRequestTableSizeCell(row: pullRequest))
                 case .opened: cell.show(PullRequestTableOpenedCell(row: pullRequest))
                 case .reviewers: cell.show(PullRequestTableReviewersCell(row: pullRequest))
                 case .statusAndMerge: cell.show(PullRequestTableStatusCell(row: pullRequest))

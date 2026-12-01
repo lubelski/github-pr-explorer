@@ -31,17 +31,18 @@ enum Style {
             ? NSColor(srgbRed: 0.98, green: 0.42, blue: 0.42, alpha: 1)
             : NSColor(srgbRed: 0.88, green: 0.24, blue: 0.26, alpha: 1)
     })
-    /// Added and removed lines where they are a footnote, as on a row of the list: a softer
-    /// green and red, still plainly green and red, but quieter than the row's title and badge.
-    static let addedMuted = Color(nsColor: NSColor(name: nil) { appearance in
+    /// Numbers of lines added and removed, as in the list's Size column: green `#1e6b3a` and red
+    /// `#a32a22`, the pair the owner called "goldilocks" (2026-11-30). Dark mode was not drawn;
+    /// its pair is the softer one the column had before, lighter so it reads on a dark ground.
+    static let countAdded = Color(nsColor: NSColor(name: nil) { appearance in
         appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
             ? NSColor(srgbRed: 0.42, green: 0.72, blue: 0.54, alpha: 1)
-            : NSColor(srgbRed: 0.28, green: 0.59, blue: 0.43, alpha: 1)
+            : NSColor(srgbRed: 30 / 255, green: 107 / 255, blue: 58 / 255, alpha: 1)
     })
-    static let removedMuted = Color(nsColor: NSColor(name: nil) { appearance in
+    static let countRemoved = Color(nsColor: NSColor(name: nil) { appearance in
         appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
             ? NSColor(srgbRed: 0.83, green: 0.50, blue: 0.50, alpha: 1)
-            : NSColor(srgbRed: 0.74, green: 0.38, blue: 0.39, alpha: 1)
+            : NSColor(srgbRed: 163 / 255, green: 42 / 255, blue: 34 / 255, alpha: 1)
     })
 }
 

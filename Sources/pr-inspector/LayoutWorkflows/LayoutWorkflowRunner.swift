@@ -8,7 +8,8 @@ import SwiftUI
 ///
 /// The checks, each on a view marked with `layoutProbe(_:)` or on the system's lists:
 ///
-/// - `clipped`: a marked view runs past the edge of its column, or of the window.
+/// - `clipped`: a marked view runs past the edge of its column, or of the window; or the content
+///   of a cell of the list's table is wider or taller than its cell, which cuts it.
 /// - `title-lines`: a marked title takes more than three lines.
 /// - `selection-hidden`: the selected row of the list of pull requests is not wholly in view.
 ///
@@ -260,8 +261,6 @@ final class LayoutWorkflowPlayer {
                 found.append(LayoutFailure(workflow: workflow.name, step: number, invariant: "step", subject: "workflow", detail: problem))
             }
             settle()
-            if case .select = step { revealSelectedRow() }
-            if case .selectLast = step { revealSelectedRow() }
             found += check(step: number)
             draw(step: number)
             report(number, step, found)
@@ -375,47 +374,10 @@ final class LayoutWorkflowPlayer {
         }
     }
 
-    /// A person selects a row by scrolling to it and clicking it, so the list scrolls the new
-    /// selection into view before the checks. A row the list has not loaded yet has an estimated
-    /// height until it loads, which moves the rows after it, so it scrolls again until the row
-    /// stays in view, as a person keeps scrolling.
-    private func revealSelectedRow() {
-        guard let main, let list = listTable(in: main) else { return }
-        for _ in 0..<4 {
-            guard let row = selectedRow(in: list), !isInView(row, of: list) else { return }
-            list.scrollRowToVisible(row)
-            settle()
-        }
-    }
-
     private func isInView(_ row: Int, of list: NSTableView) -> Bool {
         let rect = list.rect(ofRow: row)
         let visible = list.visibleRect
         return rect.minY >= visible.minY - 1 && rect.maxY <= visible.maxY + 1
-    }
-
-    /// The row of the system's list that shows the selected pull request, worked out from the
-    /// list as the model arranges it: a heading row for each group, then its pull requests if it
-    /// is open. The list only marks a row selected once the row is loaded, so its own
-    /// `selectedRow` cannot be asked. Nil when nothing is selected, the selection is in a closed
-    /// group or not in the list, or the list does not have the rows the model says it has.
-    private func selectedRow(in list: NSTableView) -> Int? {
-        guard let id = windowSelection.selection.pullRequestID else { return nil }
-        let arranged = model.arrangedPullRequests()
-        var found: Int?
-        var rows = 0
-        if let groups = arranged.groups {
-            for group in groups {
-                rows += 1
-                guard windowSelection.isGroupOpen(group) else { continue }
-                if let index = group.pullRequests.firstIndex(where: { $0.id == id }) { found = rows + index }
-                rows += group.pullRequests.count
-            }
-        } else {
-            found = arranged.pullRequests.firstIndex { $0.id == id }
-            rows = arranged.pullRequests.count
-        }
-        return rows == list.numberOfRows ? found : nil
     }
 
     // MARK: Checks
@@ -433,30 +395,39 @@ final class LayoutWorkflowPlayer {
                 guard let view = item.view, view.window === hosted.window else { continue }
                 let rect = view.convert(view.bounds, to: nil)
                 guard rect.width > 0, rect.height > 0 else { continue }
-                // A row is checked while it is in view: which rows the list has loaded out of view
-                // is the list's business. Its subject names the hard case it shows.
-                var id = mark
-                if let reference = mark.split(separator: ":", maxSplits: 1).last.flatMap({ PullRequestReference(parsing: String($0)) }),
-                   mark.hasPrefix(Self.rowMark) {
+                if let cell = Self.ancestor(of: view, as: HostingCell.self) {
+                    // A cell of the list's table is checked while it is in view: which rows the
+                    // table has loaded out of view is the table's business. Its content is cut at
+                    // the cell's edges, on every side.
                     guard !view.visibleRect.isEmpty else { continue }
-                    id = Self.rowMark + MockHardCase.name(of: reference)
+                    let area = cell.subviews.first ?? cell
+                    let bounds = area.convert(area.bounds, to: nil)
+                    let wider = max(bounds.minX - rect.minX, rect.maxX - bounds.maxX)
+                    let taller = max(bounds.minY - rect.minY, rect.maxY - bounds.maxY)
+                    if wider > 0.5 || taller > 0.5 {
+                        let by = [wider > 0.5 ? "\(Int(wider.rounded())) points wider" : nil, taller > 0.5 ? "\(Int(taller.rounded())) points taller" : nil]
+                        fail("clipped", hosted, cellName(mark),
+                             "\(by.compactMap { $0 }.joined(separator: " and ")) than its cell, \(Int(bounds.width.rounded())) by \(Int(bounds.height.rounded())), in a window of \(Int(windowRect.width.rounded()))")
+                    }
+                    continue
                 }
                 let column = column(of: view).map { $0.convert($0.bounds, to: nil).intersection(windowRect) }
                 let bounds = column ?? windowRect
                 let past = max(bounds.minX - rect.minX, rect.maxX - bounds.maxX)
                 if past > 0.5 {
                     let edge = column.map { "its column, \(Int($0.width.rounded())) points wide," } ?? "the window's edge"
-                    fail("clipped", hosted, id, "runs \(Int(past.rounded())) points past \(edge) in a window of \(Int(windowRect.width.rounded()))")
+                    fail("clipped", hosted, mark, "runs \(Int(past.rounded())) points past \(edge) in a window of \(Int(windowRect.width.rounded()))")
                 }
                 if let lineHeight = item.lineHeight, lineHeight > 0 {
                     let lines = Int((rect.height / lineHeight).rounded())
                     if lines > LayoutWorkflowRunner.maximumTitleLines {
-                        fail("title-lines", hosted, id, "\(lines) lines at \(Int(rect.width.rounded())) points wide, in a window of \(Int(windowRect.width.rounded()))")
+                        fail("title-lines", hosted, mark, "\(lines) lines at \(Int(rect.width.rounded())) points wide, in a window of \(Int(windowRect.width.rounded()))")
                     }
                 }
             }
         }
-        if let main, let list = listTable(in: main), let selected = selectedRow(in: list), !isInView(selected, of: list) {
+        if let main, let list = listTable(in: main), list.selectedRow >= 0, !isInView(list.selectedRow, of: list) {
+            let selected = list.selectedRow
             let row = list.rect(ofRow: selected)
             let visible = list.visibleRect
             let distance = row.minY < visible.minY ? visible.minY - row.minY : row.maxY - visible.maxY
@@ -465,8 +436,22 @@ final class LayoutWorkflowPlayer {
         return found
     }
 
-    /// The start of a row's mark, then its pull request: `list.row:acme/web#2238`.
-    private static let rowMark = "list.row:"
+    /// A cell's mark is `list.cell:<column>:<pull request id>`, from `PullRequestTable`. Its
+    /// subject names the hard case the row shows, such as `list.cell:checksAndLastPush:dozens-of-failed-checks`.
+    private func cellName(_ mark: String) -> String {
+        let parts = mark.split(separator: ":", maxSplits: 2).map(String.init)
+        guard parts.count == 3, let pullRequest = world.index.pullRequest(id: parts[2]) else { return mark }
+        return "\(parts[0]):\(parts[1]):\(MockHardCase.name(of: pullRequest.reference))"
+    }
+
+    private static func ancestor<View: NSView>(of view: NSView, as type: View.Type) -> View? {
+        var current = view.superview
+        while let candidate = current {
+            if let found = candidate as? View { return found }
+            current = candidate.superview
+        }
+        return nil
+    }
 
     /// The split view column a view is in, if it is in one.
     private func column(of view: NSView) -> NSView? {
@@ -478,13 +463,9 @@ final class LayoutWorkflowPlayer {
         return nil
     }
 
-    /// The system's list in the main window's second column: the list of pull requests.
+    /// The table of pull requests in the main window.
     private func listTable(in hosted: Hosted) -> NSTableView? {
-        guard let split = Self.descendants(of: hosted.window.contentView).first(where: { $0 is NSSplitView }) as? NSSplitView,
-              split.arrangedSubviews.count >= 2
-        else { return nil }
-        let column = split.arrangedSubviews[split.arrangedSubviews.count - 2]
-        return Self.descendants(of: column).first { $0 is NSTableView } as? NSTableView
+        Self.descendants(of: hosted.window.contentView).first { $0 is PullRequestTableView } as? NSTableView
     }
 
     private static func descendants(of view: NSView?) -> [NSView] {

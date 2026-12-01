@@ -18,11 +18,10 @@ public enum LayoutWorkflowStep: Hashable, Sendable {
     case showNavigationList(Bool)
     /// Chooses a list in the navigation list. It opens with nothing selected.
     case chooseList(String)
-    /// Scrolls the list to a pull request and selects it, as a person does by scrolling and
-    /// clicking.
+    /// Selects a pull request, as a click on its row does. The list scrolls it into view.
     case select(PullRequestReference)
-    /// Scrolls to the last pull request of the list as it is arranged, in its last open group
-    /// when it is grouped, and selects it.
+    /// Selects the last pull request of the list as it is arranged, in its last open group when
+    /// it is grouped.
     case selectLast
     /// Groups the list shown, as the view editor does.
     case group(by: ListGroupKey, order: ListGroupOrder?, startsOpen: Bool)

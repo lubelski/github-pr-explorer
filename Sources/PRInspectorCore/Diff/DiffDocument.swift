@@ -297,6 +297,11 @@ public struct DiffDocument: Sendable, Hashable {
         return false
     }
 
+    /// How many lines of the patch a file shows, without its hunk headers: what a folded file
+    /// says it hides. The same in either mode and whatever the helpers do, so the number does not
+    /// change while the file is folded.
+    public var lineCount: Int { rows.count { $0.kind != .hunkHeader } }
+
     /// How many rows a mode has.
     public func rowCount(_ mode: DiffMode) -> Int {
         mode == .inline ? rows.count : sideBySideRows.count

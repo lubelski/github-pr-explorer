@@ -121,60 +121,74 @@ enum DiffColors {
         }
     }
 
-    // Coloring by language.
-    static let keyword = Color(nsColor: .systemPurple)
-    static let string = Color(nsColor: NSColor(name: nil) { appearance in
-        appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-            ? NSColor(srgbRed: 0.98, green: 0.62, blue: 0.38, alpha: 1)
-            : NSColor(srgbRed: 0.70, green: 0.30, blue: 0.05, alpha: 1)
-    })
-    static let number = Color(nsColor: .systemBlue)
-    static let comment = Color.secondary
+    // Coloring by language: one hue per kind of line, the language shown only in lightness
+    // (Figma row G.3). "muted syntax colors using lightness and saturation, not hue" (the owner,
+    // on G.2).
 
-    /// Unchanged lines, when they are gray: the text a step lighter than secondary, and the
-    /// language's colors faded with it, so the code keeps its shape.
-    static let grayText = Color.primary.opacity(0.42)
-    static let grayOpacity = 0.5
+    /// The hue a line's code is drawn in.
+    enum Tone: CaseIterable {
+        case added
+        case removed
+        /// An unchanged line with Gray Unchanged Lines off, and the words kept in a changed line.
+        case unchanged
+        /// An unchanged line with Gray Unchanged Lines on.
+        case gray
+    }
 
-    static func syntax(_ kind: SyntaxTint.Kind) -> Color {
-        switch kind {
-        case .keyword: keyword
-        case .string: string
-        case .number: number
-        case .comment: comment
+    /// Each tone's four steps, light then dark. In light, added, removed and gray are the hex
+    /// values G.3 draws, where a keyword is a step darker than the text, a string a step lighter
+    /// and punctuation lightest. Unchanged with gray off, and every dark value, were not drawn:
+    /// they are the session's, made the same way. Unchanged is the gray ramp moved toward the
+    /// text color. In dark the steps run the other way round, since on a dark ground the
+    /// stronger step is the lighter one: a keyword is a step lighter than the text, a string a
+    /// step darker, punctuation darkest, each in the same hue as in light.
+    static func palette(_ tone: Tone) -> [SyntaxTint.Step: (light: UInt32, dark: UInt32)] {
+        switch tone {
+        case .added:
+            [.text: (0x1F5A37, 0x8AD3A8), .keyword: (0x0D3A1F, 0xB4EBC8), .string: (0x4F8A64, 0x5FA57C),
+             .punctuation: (0x94B8A0, 0x3F6E52)]
+        case .removed:
+            [.text: (0xA32A22, 0xF2998E), .keyword: (0x6E150F, 0xFFBDB4), .string: (0xC4625B, 0xC9685E),
+             .punctuation: (0xDCA29D, 0x864740)]
+        case .unchanged:
+            [.text: (0x2E2E32, 0xD6D6DA), .keyword: (0x0B0B0D, 0xF7F7F9), .string: (0x6A6A70, 0xA0A0A6),
+             .punctuation: (0xA4A4AA, 0x6C6C72)]
+        case .gray:
+            [.text: (0x8A8A8E, 0x8E8E93), .keyword: (0x5E5E63, 0xB0B0B5), .string: (0x9C9CA0, 0x76767B),
+             .punctuation: (0xBDBDC1, 0x55555A)]
         }
     }
 
-    /// A line's code, colored by language. `base` colors the plain text: nil for the text color,
-    /// or gray for an unchanged line, with the language's colors faded to match.
-    static func code(_ text: String, language: SyntaxTint.Language, base: Color?, faded: Bool = false) -> AttributedString {
+    private static let colors: [Tone: [SyntaxTint.Step: Color]] = Dictionary(uniqueKeysWithValues: Tone.allCases.map { tone in
+        (tone, palette(tone).mapValues { color(light: $0.light, dark: $0.dark) })
+    })
+
+    /// One step of a tone.
+    static func color(_ tone: Tone, _ step: SyntaxTint.Step) -> Color {
+        colors[tone]?[step] ?? .primary
+    }
+
+    /// The tone of an unchanged line.
+    static func unchangedTone(grays: Bool) -> Tone { grays ? .gray : .unchanged }
+
+    /// A line's code in one tone, its language shown in the tone's steps.
+    static func code(_ text: String, language: SyntaxTint.Language, tone: Tone) -> AttributedString {
         var attributed = AttributedString()
         for run in SyntaxTint.runs(text, language: language) {
             var part = AttributedString(run.text)
-            if let kind = run.kind {
-                part.foregroundColor = faded ? syntax(kind).opacity(grayOpacity) : syntax(kind)
-            } else if let base {
-                part.foregroundColor = base
-            }
+            part.foregroundColor = color(tone, run.kind?.step ?? .text)
             attributed.append(part)
         }
         return attributed
     }
 
-    /// A line of a block removed or added whole, all in the line's red or green, as F.18 draws
-    /// it. The language's colors are left out: an orange string in a green block read as removed.
-    static func whole(_ text: String, color: Color) -> AttributedString {
-        var attributed = AttributedString(text)
-        attributed.foregroundColor = color
-        return attributed
-    }
-
-    /// A changed line's words: the kept ones colored by language, the removed ones red and
-    /// struck on their own ground, the added ones green on theirs. `textIsOld` says whether the
+    /// A changed line's words: the kept ones in `kept`'s tone, colored by language, the removed
+    /// ones red and struck on their own ground, the added ones green on theirs. `textIsOld` says whether the
     /// line's text is the old line's, as on the left of side by side, so the removed words are
     /// part of it, or the new line's. A change of only spaces is not marked: the line shows its
     /// own spaces, the new line's inline.
-    static func words(_ runs: [WordDiff.Run], text: String, textIsOld: Bool, language: SyntaxTint.Language) -> AttributedString {
+    static func words(_ runs: [WordDiff.Run], text: String, textIsOld: Bool, language: SyntaxTint.Language,
+                      kept: Tone) -> AttributedString {
         // The language's color for each character of the line's text.
         var kinds: [SyntaxTint.Kind?] = []
         kinds.reserveCapacity(text.count)
@@ -187,14 +201,16 @@ enum DiffColors {
             if run.kind != .same, run.isWhitespace {
                 // Spaces that changed: drawn plain, from this line's own side.
                 if (run.kind == .removed) == textIsOld {
-                    attributed.append(AttributedString(run.text))
+                    var part = AttributedString(run.text)
+                    part.foregroundColor = color(kept, .text)
+                    attributed.append(part)
                     position += run.text.count
                 }
                 continue
             }
             switch run.kind {
             case .same:
-                attributed.append(tinted(run.text, from: position, kinds: kinds))
+                attributed.append(tinted(run.text, from: position, kinds: kinds, tone: kept))
                 position += run.text.count
             case .removed:
                 var part = AttributedString(run.text)
@@ -215,14 +231,14 @@ enum DiffColors {
     }
 
     /// Text kept in a changed line, colored by the language's kinds from `position` on.
-    private static func tinted(_ text: String, from position: Int, kinds: [SyntaxTint.Kind?]) -> AttributedString {
+    private static func tinted(_ text: String, from position: Int, kinds: [SyntaxTint.Kind?], tone: Tone) -> AttributedString {
         var attributed = AttributedString()
         var current = ""
         var currentKind: SyntaxTint.Kind?
         func flush() {
             guard !current.isEmpty else { return }
             var part = AttributedString(current)
-            if let currentKind { part.foregroundColor = syntax(currentKind) }
+            part.foregroundColor = color(tone, currentKind?.step ?? .text)
             attributed.append(part)
             current = ""
         }
@@ -240,15 +256,16 @@ enum DiffColors {
         var code: AttributedString
         switch line.kind {
         case .unchanged, .whitespaceOnly, .hunkHeader:
-            code = graysUnchanged ? Self.code(line.text, language: language, base: grayText, faded: true)
-                : Self.code(line.text, language: language, base: nil)
+            code = Self.code(line.text, language: language, tone: unchangedTone(grays: graysUnchanged))
         case .removed:
-            code = whole(line.text, color: textRemoved)
+            code = Self.code(line.text, language: language, tone: .removed)
         case .added:
-            code = whole(line.text, color: textAdded)
+            code = Self.code(line.text, language: language, tone: .added)
         case .changed:
-            code = line.words.map { words($0, text: line.text, textIsOld: textIsOld, language: language) }
-                ?? Self.code(line.text, language: language, base: nil)
+            // The words kept in a changed line are in the unchanged tone at full strength, gray
+            // or not: the line changed, so it is not faded.
+            code = line.words.map { words($0, text: line.text, textIsOld: textIsOld, language: language, kept: .unchanged) }
+                ?? Self.code(line.text, language: language, tone: .unchanged)
         }
         if line.hasNoNewlineAtEnd {
             var note = AttributedString("  ⊘ no newline at end of file")

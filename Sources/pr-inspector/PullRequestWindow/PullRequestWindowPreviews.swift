@@ -26,14 +26,15 @@ enum PullRequestWindowPreviews {
         var states: [SettingsPreviews.State] = []
         func add(_ name: String, _ pullRequest: PullRequest?, size: CGSize = size, mode: DiffMode = .sideBySide,
                  kindsHidden: Set<String> = [], onlyTests: Bool = false, arrangement: PullRequestWindowArrangement = .firstChoice,
-                 diff: DiffSettings = .standard, world: MockWorld = .standard, showsDiffOptions: Bool = false) {
+                 diff: DiffSettings = .standard, world: MockWorld = .standard, showsDiffOptions: Bool = false,
+                 folds: PullRequestWindowFolds = PullRequestWindowFolds()) {
             guard let pullRequest else {
                 FileHandle.standardError.write(Data("No mock pull request for \(name)\n".utf8))
                 return
             }
             states.append(SettingsPreviews.State(name: name, size: size) {
                 window(pullRequest, mode: mode, kindsHidden: kindsHidden, onlyTests: onlyTests, world: world, arrangement: arrangement, diff: diff,
-                       showsDiffOptions: showsDiffOptions)
+                       showsDiffOptions: showsDiffOptions, folds: folds)
             })
         }
         add("pull-request-window-small", small)
@@ -96,6 +97,28 @@ enum PullRequestWindowPreviews {
         add("pull-request-window-code-10", helpers, mode: .inline, arrangement: roomy, diff: DiffSettings(codeSize: 10))
         add("pull-request-window-code-14-roomy", helpers, mode: .inline, arrangement: roomy,
             diff: DiffSettings(codeSize: 14, lineSpacing: .roomy))
+        // The diff's cards (Figma row G.2): files at the top level with no bar, a file at the top
+        // level and one in a folder folded, and a folder folded. Then the same with Other off in
+        // the toolbar, so a folder's bar says both what is folded and what the filter hides.
+        let cards = helpers.map(withTopLevelFiles)
+        let folded = PullRequestWindowFolds(files: ["package.json", "billing/reports/large-fixture.json"],
+                                            folders: ["billing/invoices/"])
+        add("pull-request-window-cards", cards, mode: .inline, arrangement: roomy)
+        add("pull-request-window-cards-folded", cards, mode: .inline, arrangement: roomy, folds: folded)
+        add("pull-request-window-cards-folded-two-up", cards, arrangement: roomy, folds: folded)
+        add("pull-request-window-cards-folded-filtered", cards.map(withMixedFolder), mode: .inline, kindsHidden: ["tests"],
+            arrangement: roomy, folds: PullRequestWindowFolds(folders: ["billing/invoices/"]))
+        // Syntax by lightness (Figma row G.3) on a file with every kind of line, unchanged lines
+        // gray and not.
+        let mixed = helpers.map { pullRequest in
+            var some = pullRequest
+            some.files = pullRequest.files.filter { $0.path.hasSuffix("totals.ts") || $0.path.hasSuffix("limits.ts") }
+            return some
+        }
+        add("pull-request-window-syntax-mixed", mixed, mode: .inline, arrangement: roomy)
+        add("pull-request-window-syntax-mixed-full-color", mixed, mode: .inline, arrangement: roomy,
+            diff: DiffSettings(graysUnchangedLines: false))
+        add("pull-request-window-syntax-mixed-two-up", mixed, arrangement: roomy)
         // Aa's popover open under its button.
         add("pull-request-window-diff-options", helpers, mode: .inline, arrangement: roomy, showsDiffOptions: true)
         return states
@@ -187,12 +210,58 @@ enum PullRequestWindowPreviews {
         return pullRequest
     }
 
+    /// The diff helpers' pull request with two files at the top level, which have no folder bar.
+    static func withTopLevelFiles(_ helpers: PullRequest) -> PullRequest {
+        var pullRequest = helpers
+        pullRequest.files.insert(contentsOf: [
+            patchedFile("package.json", oldStart: 6, [
+                "   \"scripts\": {",
+                "     \"build\": \"tsc -p .\",",
+                "-    \"test\": \"vitest run\"",
+                "+    \"test\": \"vitest run\",",
+                "+    \"test:billing\": \"vitest run billing\"",
+                "   },",
+            ]),
+            patchedFile("tsconfig.json", oldStart: 2, [
+                "   \"compilerOptions\": {",
+                "-    \"target\": \"es2020\",",
+                "+    \"target\": \"es2022\",",
+                "     \"strict\": true,",
+            ]),
+        ], at: 0)
+        return totalled(pullRequest)
+    }
+
+    /// A pull request with a test beside the code in `billing/invoices/`, so that folder has a
+    /// kind the toolbar can hide.
+    static func withMixedFolder(_ pullRequest: PullRequest) -> PullRequest {
+        var some = pullRequest
+        some.files.append(patchedFile("billing/invoices/totals.test.ts", oldStart: 1, [
+            " import { invoiceTotal } from \"./totals\";",
+            "+import { Money } from \"../money\";",
+        ]))
+        return totalled(some)
+    }
+
+    private static func patchedFile(_ path: String, oldStart: Int, _ lines: [String]) -> ChangedFile {
+        ChangedFile(path: path, changeKind: .modified, additions: lines.count { $0.hasPrefix("+") },
+                    deletions: lines.count { $0.hasPrefix("-") },
+                    patch: PatchWriter.write([PatchWriter.Hunk(oldStart: oldStart, lines: lines)]))
+    }
+
+    private static func totalled(_ pullRequest: PullRequest) -> PullRequest {
+        var some = pullRequest
+        some.additions = some.files.reduce(0) { $0 + $1.additions }
+        some.deletions = some.files.reduce(0) { $0 + $1.deletions }
+        return some
+    }
+
     /// The window for a render, with every diff built before it is drawn, over the standard mock
     /// world unless another is given.
     static func window(_ pullRequest: PullRequest, mode: DiffMode, kindsHidden: Set<String> = [], onlyTests: Bool = false,
                        world: MockWorld = .standard,
                        arrangement: PullRequestWindowArrangement = .firstChoice, diff: DiffSettings = .standard,
-                       showsDiffOptions: Bool = false) -> AnyView {
+                       showsDiffOptions: Bool = false, folds: PullRequestWindowFolds = PullRequestWindowFolds()) -> AnyView {
         let model = AppModel(index: world.index, now: world.now, build: .preview)
         model.diffSettings = diff
         let diffs = PullRequestWindowDiffs()
@@ -202,7 +271,7 @@ enum PullRequestWindowPreviews {
             filter = filter.showingOnly(tests, of: PullRequestKindTotal.totals(pullRequest.files, kinds: model.fileKinds))
         }
         let window = PullRequestWindowView(model: model, pullRequest: pullRequest, diffs: diffs, mode: mode,
-                                           arrangement: arrangement, kindFilter: filter)
+                                           arrangement: arrangement, kindFilter: filter, folds: folds)
         guard showsDiffOptions else { return AnyView(window) }
         // Aa's popover, drawn where it opens under its button at the Changes toolbar's end.
         return AnyView(ZStack(alignment: .topTrailing) {

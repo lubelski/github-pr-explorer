@@ -5,14 +5,14 @@ import Foundation
 // `pullRequestWindow` experiment; see `planning/experiments/pullRequestWindow.md`.
 
 /// One folder of the pull request window's diff: the files directly in it, by kind. The kinds
-/// are the configured ones (`FileKinds`), in their order.
+/// are the configured ones (`FileKinds`), in the order they are shown (`displayKinds`).
 public struct PullRequestFileFolder: Sendable, Hashable, Identifiable {
     /// The folder's path with a trailing slash, such as `app/checkout/address/`, or empty for
     /// files at the top of the repository.
     public var path: String
     /// The files directly in the folder, by name.
     public var files: [ChangedFile]
-    /// The kinds that have files here, in the order of the kinds of file.
+    /// The kinds that have files here, in the order they are shown.
     public var kinds: [FileKind]
     /// Each file's kind, by the kind's id, by path.
     private var kindIDs: [String: String]
@@ -23,14 +23,12 @@ public struct PullRequestFileFolder: Sendable, Hashable, Identifiable {
         self.path = path
         self.files = files
         var kindIDs: [String: String] = [:]
-        var present = Set<Int>()
         for file in files {
-            let position = rule.position(of: file.path)
-            present.insert(position)
-            kindIDs[file.path] = rule.kinds[position].id
+            kindIDs[file.path] = rule.kind(of: file.path).id
         }
         self.kindIDs = kindIDs
-        kinds = present.sorted().map { rule.kinds[$0] }
+        let present = Set(kindIDs.values)
+        kinds = rule.displayKinds.filter { present.contains($0.id) }
     }
 
     /// The folder as the window labels it.
@@ -52,7 +50,7 @@ public struct PullRequestFileFolder: Sendable, Hashable, Identifiable {
     /// How many files of a kind.
     public func count(of kind: FileKind) -> Int { files(of: kind).count }
 
-    /// The tab a folder opens on: the first kind it has.
+    /// The tab a folder opens on: the first kind it has, in the order they are shown.
     public var firstKind: FileKind? { kinds.first }
 
     /// A file's name inside its folder.
@@ -100,12 +98,12 @@ public struct PullRequestKindTotal: Sendable, Hashable, Identifiable {
         self.deletions = deletions
     }
 
-    /// One total per kind that has files, in the order of the kinds of file.
+    /// One total per kind that has files, in the order the kinds are shown.
     public static func totals(_ files: [ChangedFile], kinds: FileKinds = .standard) -> [PullRequestKindTotal] {
-        let byKind = Dictionary(grouping: files) { kinds.position(of: $0.path) }
-        return kinds.kinds.indices.compactMap { position in
-            guard let files = byKind[position], !files.isEmpty else { return nil }
-            return PullRequestKindTotal(kind: kinds.kinds[position], files: files.count,
+        let byKind = Dictionary(grouping: files) { kinds.kind(of: $0.path).id }
+        return kinds.displayKinds.compactMap { kind in
+            guard let files = byKind[kind.id], !files.isEmpty else { return nil }
+            return PullRequestKindTotal(kind: kind, files: files.count,
                                         additions: files.reduce(0) { $0 + $1.additions },
                                         deletions: files.reduce(0) { $0 + $1.deletions })
         }

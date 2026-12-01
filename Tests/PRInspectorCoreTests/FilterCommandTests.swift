@@ -145,7 +145,7 @@ let blockedInAPISummary = "Merge conflicts and in acme/api. Or checks failed and
             "list_change", "list_move", "list_remove",
             "shorthands_list", "shorthand_set", "shorthand_remove",
             "size_breakdowns_list", "size_breakdown_use", "size_breakdown_clear", "size_breakdown_set", "size_breakdown_remove",
-            "file_kinds_list", "file_kind_set", "file_kind_remove", "file_kinds_match",
+            "file_kinds_list", "file_kind_set", "file_kind_remove", "file_kinds_display_order", "file_kinds_match",
             "sync_status", "sync_check", "sync_run",
         ])
         #expect(tools.allSatisfy { ($0["inputSchema"] as? [String: Any])?["type"] as? String == "object" })

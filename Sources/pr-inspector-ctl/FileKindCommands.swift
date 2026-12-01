@@ -13,8 +13,9 @@ extension ControlCommand {
         The kinds of file, such as Tests or Docs, in \(FileKindsFile.fileName). Each has an id,
         a name, an icon (an SF Symbol's name) and path patterns. Each file is the first kind,
         from the top, with a pattern that matches it, and a file no kind matches is the last kind.
-        The pull request window's tabs are these kinds, and size breakdowns are made of them.
-        A missing file means the shipped kinds: Tests, Docs, Code and Other.
+        The pull request window's tabs are these kinds, shown in the file's displayOrder, and
+        size breakdowns are made of them. A missing file means the shipped kinds: Tests, Docs,
+        Code and Other, tried in that order and shown as Code, Tests, Docs, Other.
 
         Patterns read as .gitignore's do: * is any run of characters in one name, ? one
         character, ** any number of folders, {a,b} either. A pattern with no / matches a file's
@@ -33,6 +34,12 @@ extension ControlCommand {
                                                 puts it elsewhere (1 is first). Each --path
                                                 replaces the kind's patterns with those given.
           file-kinds remove <id>                Remove a kind no breakdown lists.
+          file-kinds display-order <id,id,...> | --shipped
+                                                The order the pull request window shows the kinds
+                                                in: its tabs, the tab a folder opens on, and the
+                                                totals under its title. Kinds left out come after,
+                                                in the order they are tried. --shipped goes back to
+                                                \(FileKindsFile.shippedDisplayOrder.joined(separator: ",")). Which kind a file is does not change.
           file-kinds match <path>... [--breakdown <id>]
                                                 Which kind each path is, or with --breakdown, which
                                                 of that breakdown's lines it counts in. Changes
@@ -89,7 +96,18 @@ extension ControlCommand {
             }
             let snapshot = currentSnapshot(store)
             if rest.contains("--json") { return encodeJSON(snapshot.fileKinds.file) }
-            return .success(fileKindLines(snapshot.fileKinds) + problemLines(snapshot.problems.filter { $0.file == FileKindsFile.fileName }))
+            return .success(fileKindLines(snapshot.fileKinds) + "display order\t\(snapshot.fileKinds.displayKinds.map(\.id).joined(separator: ","))\n"
+                            + problemLines(snapshot.problems.filter { $0.file == FileKindsFile.fileName }))
+        case "display-order":
+            guard rest.count == 1 else {
+                return .failure("file-kinds display-order needs the kinds' ids separated by commas, such as `file-kinds display-order code,tests,docs,other`, or --shipped.\n", exitCode: 2)
+            }
+            let ids: [String]? = rest[0] == "--shipped" ? nil
+                : rest[0].split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+            if let ids, ids.isEmpty || rest[0].hasPrefix("-") {
+                return .failure("file-kinds display-order needs the kinds' ids separated by commas, or --shipped.\n", exitCode: 2)
+            }
+            return changed(store) { () throws(ConfigurationError) in try store.setFileKindDisplayOrder(ids, author: .commandLine) }
         case "set":
             guard let id = rest.first, !id.hasPrefix("-") else {
                 return .failure("file-kinds set needs a kind's id, such as `file-kinds set generated --name Generated --icon gearshape.2 --path '*.generated.*'`.\n", exitCode: 2)

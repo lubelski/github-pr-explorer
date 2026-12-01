@@ -178,7 +178,7 @@ struct ConfigurationGuide: Codable, Equatable {
                      holds: "Short names the app draws in place of repositories, people and organizations, such as Web for acme/web. Display only: nothing sent to GitHub changes. Missing means none.",
                      changedWith: ["shorthands set", "shorthands remove"]),
                 File(name: FileKindsFile.fileName,
-                     holds: "The kinds of file, such as Tests and Docs, under kinds, in the order they are tried, each with an id, a name, an icon (an SF Symbol's name), an optional description and path patterns; and the size breakdowns, under breakdowns, each an id, a name and its kinds. Missing means the shipped ones, listed under Size breakdowns below. Which breakdown shows is sizeBreakdown and sizeBreakdownByRepository in settings.json.",
+                     holds: "The kinds of file, such as Tests and Docs, under kinds, in the order they are tried, each with an id, a name, an icon (an SF Symbol's name), an optional description and path patterns; displayOrder, the kinds' ids in the order the pull request window shows them; and the size breakdowns, under breakdowns, each an id, a name and its kinds. Missing means the shipped ones, listed under Size breakdowns below. Which breakdown shows is sizeBreakdown and sizeBreakdownByRepository in settings.json.",
                      changedWith: ["file-kinds set", "file-kinds remove", "size-breakdowns set", "size-breakdowns remove"]),
                 File(name: "README.md",
                      holds: "An explanation of the folder for whoever opens it. Not configuration.",
@@ -221,7 +221,7 @@ struct ConfigurationGuide: Codable, Equatable {
             sizeBreakdowns: [
                 "The list's Size column shows each pull request's files and the lines added and removed as one total. A size breakdown adds a line for each of its kinds of file, with the kind's icon, then the sum under a rule. A kind with no files in a pull request has no line.",
                 "Which breakdown shows is a setting: sizeBreakdown for every repository, and sizeBreakdownByRepository for repositories with their own. `\(ctl) size-breakdowns use <id> [--repository <owner/name>]` or MCP size_breakdown_use sets either. \(FileKindsFile.totalOnlyID), the default, shows the total alone.",
-                FileKinds.standard.explanation + " The pull request window's tabs are the kinds of file too.",
+                FileKinds.standard.explanation + " The pull request window's tabs, the tab a folder opens on, and the totals under its title are the kinds of file too, in displayOrder: the kinds' ids it lists, then those it leaves out, in the order they are tried. A file without displayOrder shows them as \(FileKindsFile.shippedDisplayOrder.joined(separator: ", ")). The display order changes no file's kind. `\(ctl) file-kinds display-order` or MCP file_kinds_display_order sets it.",
                 FileKinds.breakdownExplanation,
                 MCPServer.patternWords,
                 "To make a breakdown of your own: add its kinds with `\(ctl) file-kinds set` (a new kind goes first, so its paths are tried before the others'), then the breakdown with `\(ctl) size-breakdowns set`, then choose it with `\(ctl) size-breakdowns use`. Check patterns with `\(ctl) file-kinds match <path>...`. Or edit \(FileKindsFile.fileName) by hand: `\(ctl) file-kinds list --json` prints the whole file as it is, or the shipped one when it is missing, to start from.",
@@ -256,6 +256,7 @@ struct ConfigurationGuide: Codable, Equatable {
         Task(what: "List the kinds of file, or print file-kinds.json whole", command: "file-kinds list [--json]", mcpTool: "file_kinds_list"),
         Task(what: "Add or change a kind of file", command: "file-kinds set <id> [--name <name>] [--icon <symbol>] [--path <pattern>]... [--description <text>] [--position N]", mcpTool: "file_kind_set"),
         Task(what: "Remove a kind of file", command: "file-kinds remove <id>", mcpTool: "file_kind_remove"),
+        Task(what: "Set the order the pull request window shows the kinds of file in", command: "file-kinds display-order <id,id,...> | --shipped", mcpTool: "file_kinds_display_order"),
         Task(what: "See which kind of file each path is", command: "file-kinds match <path>... [--breakdown <id>]", mcpTool: "file_kinds_match"),
         Task(what: "List the versions of the configuration, newest first", command: "config history [--limit N] [--json]", mcpTool: "configuration_versions_list"),
         Task(what: "See what a version changed", command: "config diff <version>", mcpTool: "configuration_version_diff"),
@@ -402,6 +403,7 @@ struct ConfigurationGuide: Codable, Equatable {
             item("\(kind.id) (\(kind.name), icon \(kind.icon)): \(kind.description ?? "")")
             item(kind.paths.isEmpty ? "No paths: the files no other kind matches." : "Paths: " + kind.paths.joined(separator: "  "), indent: "      ")
         }
+        lines.append("Shipped display order: " + (shippedFileKinds.displayOrder ?? FileKindsFile.shippedDisplayOrder).joined(separator: ", ") + ".")
         lines.append("Shipped size breakdowns:")
         for breakdown in shippedFileKinds.breakdowns {
             item("\(breakdown.id) (\(breakdown.name)): " + (breakdown.kinds.isEmpty ? "the total alone." : "a line each for " + breakdown.kinds.joined(separator: ", ") + ", then the sum."))

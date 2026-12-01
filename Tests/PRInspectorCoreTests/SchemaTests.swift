@@ -334,7 +334,7 @@ extension SchemaTests {
         let shipped = validator.validate(try Self.json(FileKindsFile.defaults.encoded()))
         #expect(shipped.isEmpty, "\(shipped)")
         // Every bad file the app refuses whose fault a schema can see, the schema refuses too.
-        let schemaCanSee: Set<String> = ["formatVersion", "kinds", "kinds[0].id", "kinds[0].name", "kinds[0].icon", "kinds[0].colour", "breakdowns"]
+        let schemaCanSee: Set<String> = ["formatVersion", "kinds", "kinds[0].id", "kinds[0].name", "kinds[0].icon", "kinds[0].colour", "breakdowns", "displayOrder"]
         for bad in FileKindsTests.badFiles where schemaCanSee.contains(bad.path) {
             #expect(!validator.validate(try Self.json(Data(bad.text.utf8))).isEmpty, "the schema accepted \(bad.text)")
         }

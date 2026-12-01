@@ -55,7 +55,8 @@ public struct SizeBreakdown: Codable, Sendable, Hashable, Identifiable {
 }
 
 /// `file-kinds.json` in the configuration folder: the kinds of file, in the order they are tried,
-/// and the size breakdowns. A missing file means `defaults`. Which breakdown the Size column
+/// the order the pull request window shows them in, and the size breakdowns. A missing file means
+/// `defaults`. Which breakdown the Size column
 /// shows is a setting, `sizeBreakdown` and `sizeBreakdownByRepository` in `settings.json`. The
 /// schema is `schemas/file-kinds.schema.json`, and a test keeps the two in step.
 public struct FileKindsFile: Codable, Sendable, Hashable {
@@ -67,17 +68,39 @@ public struct FileKindsFile: Codable, Sendable, Hashable {
     public static let codeTestsDocsID = "code-tests-docs"
 
     public var formatVersion: Int
+    /// In the order they are tried: each file is the first kind whose paths match it.
     public var kinds: [FileKind]
+    /// Kinds' ids in the order the pull request window shows them: its tabs, the tab a folder
+    /// opens on, and the line of totals under its title. Kinds it leaves out come after it, in the
+    /// order of `kinds`. Nil, as in a file without it, is `shippedDisplayOrder`. It changes no
+    /// file's kind: tests are tried before code, and code is shown first.
+    public var displayOrder: [String]?
     public var breakdowns: [SizeBreakdown]
 
-    public init(formatVersion: Int = currentFormatVersion, kinds: [FileKind], breakdowns: [SizeBreakdown]) {
+    public init(formatVersion: Int = currentFormatVersion, kinds: [FileKind], displayOrder: [String]? = nil, breakdowns: [SizeBreakdown]) {
         self.formatVersion = formatVersion
         self.kinds = kinds
+        self.displayOrder = displayOrder
         self.breakdowns = breakdowns
+    }
+
+    /// The order a file without `displayOrder` shows its kinds in: the order the pull request
+    /// window had before the kinds were a file, App (now Code), Tests, Docs, Other. An id the file
+    /// has no kind for is skipped.
+    public static let shippedDisplayOrder = ["code", "tests", "docs", "other"]
+
+    /// The kinds in the order they are shown: `displayOrder`, or the shipped order, then the
+    /// kinds left out, in the order they are tried.
+    public var displayKinds: [FileKind] {
+        let order = displayOrder ?? Self.shippedDisplayOrder
+        let listed = order.compactMap { id in kinds.first { $0.id == id } }
+        let ids = Set(listed.map(\.id))
+        return listed + kinds.filter { !ids.contains($0.id) }
     }
 
     static let shape = JSONKeyCheck.Shape.object([
         "formatVersion": .value,
+        "displayOrder": .array(.value),
         "kinds": .array(.object(["id": .value, "name": .value, "icon": .value, "description": .value, "paths": .array(.value)])),
         "breakdowns": .array(.object(["id": .value, "name": .value, "kinds": .array(.value)])),
     ])
@@ -119,6 +142,7 @@ public struct FileKindsFile: Codable, Sendable, Hashable {
                          description: "Everything else: configuration, data, generated files and images",
                          paths: []),
             ],
+            displayOrder: shippedDisplayOrder,
             breakdowns: [
                 .totalOnly,
                 SizeBreakdown(id: codeTestsDocsID, name: "Code, tests, docs", kinds: ["code", "tests", "docs", "other"]),
@@ -187,6 +211,15 @@ public struct FileKindsFile: Codable, Sendable, Hashable {
                 }
             }
         }
+        var shown = Set<String>()
+        for (index, id) in (displayOrder ?? []).enumerated() {
+            if kindIDs[id] == nil {
+                return ("displayOrder[\(index)]", "there is no kind \"\(id)\". Kinds: \(kinds.map(\.id).joined(separator: ", "))")
+            }
+            if !shown.insert(id).inserted {
+                return ("displayOrder[\(index)]", "\(id) is in the display order twice")
+            }
+        }
         var breakdownIDs: [String: Int] = [:]
         for (position, breakdown) in breakdowns.enumerated() {
             let place = "breakdowns[\(position)]"
@@ -228,13 +261,17 @@ public struct FileKinds: Sendable, Hashable {
     public init(_ file: FileKindsFile) {
         self.file = file
         patterns = file.kinds.map { kind in kind.paths.compactMap { try? PathPattern($0) } }
+        displayKinds = file.displayKinds
         known = KnownKinds()
     }
 
     /// The shipped kinds and breakdowns.
     public static let standard = FileKinds(.defaults)
 
+    /// In the order they are tried.
     public var kinds: [FileKind] { file.kinds }
+    /// In the order the pull request window shows them (`FileKindsFile.displayKinds`).
+    public let displayKinds: [FileKind]
     public var breakdowns: [SizeBreakdown] { file.breakdowns }
 
     public func kind(id: String) -> FileKind? { file.kinds.first { $0.id == id } }

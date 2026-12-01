@@ -68,6 +68,8 @@ import Testing
 
     @Test func theKindsAreExplainedFromTheRule() {
         #expect(FileKinds.standard.kinds.map(\.id) == ["tests", "docs", "code", "other"])
+        // Tried tests first, shown code first, as the window showed App, Tests, Docs, Other.
+        #expect(FileKinds.standard.displayKinds.map(\.id) == ["code", "tests", "docs", "other"])
         #expect(FileKinds.standard.explanation
             == "Each file is the first kind, from the top, with a path that matches it. A file no kind matches is Other.")
     }
@@ -88,9 +90,9 @@ import Testing
             "app/checkout/address/AddressForm.tsx",
             "app/checkout/address/useAddressFields.ts",
         ])
-        // In the order the kinds are tried, so tests come before code.
-        #expect(address.kinds.map(\.id) == ["tests", "code"])
-        #expect(address.firstKind?.id == "tests")
+        // In the order the kinds are shown, so a folder of code and tests opens on code.
+        #expect(address.kinds.map(\.id) == ["code", "tests"])
+        #expect(address.firstKind?.id == "code")
         let code = try #require(FileKinds.standard.kind(id: "code"))
         let tests = try #require(FileKinds.standard.kind(id: "tests"))
         #expect(address.count(of: code) == 2)
@@ -127,9 +129,9 @@ import Testing
         let totals = PullRequestKindTotal.totals([
             file("README.md", 3, 1), file("a/x.ts", 10, 2), file("a/x.test.ts", 4, 0), file("a/y.ts", 1, 1),
         ])
-        #expect(totals.map(\.kind.id) == ["tests", "docs", "code"])
-        #expect(totals[2] == PullRequestKindTotal(kind: FileKinds.standard.kind(id: "code")!, files: 2, additions: 11, deletions: 3))
-        #expect(totals[1].files == 1)
+        #expect(totals.map(\.kind.id) == ["code", "tests", "docs"])
+        #expect(totals[0] == PullRequestKindTotal(kind: FileKinds.standard.kind(id: "code")!, files: 2, additions: 11, deletions: 3))
+        #expect(totals[2].files == 1)
     }
 
     @Test func titleNamesThePullRequestAndWhereItIs() throws {

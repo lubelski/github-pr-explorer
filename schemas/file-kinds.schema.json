@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/lubelski/pr-inspector/schemas/file-kinds.schema.json",
   "title": "pr-inspector kinds of file and size breakdowns",
-  "description": "file-kinds.json in the configuration folder (~/Library/Application Support/pr-inspector/config): the kinds of file, such as Tests and Docs, and the size breakdowns made of them. The list's Size column shows a breakdown when settings.json chooses one (sizeBreakdown, sizeBreakdownByRepository), and the pull request window's tabs are the kinds. A missing file means the shipped kinds, tests, docs, code and other, and the shipped breakdowns, total and code-tests-docs. `pr-inspector-ctl file-kinds` and `size-breakdowns`, and their MCP tools, write this file; `pr-inspector-ctl file-kinds list --json` prints it, or the shipped one, to start a hand edit from. A key not listed here makes the file invalid, and the app keeps using the last version that worked. So do two kinds or two breakdowns with one id, a pattern that cannot be read, and a breakdown naming a kind that is not here, which this schema cannot check.",
+  "description": "file-kinds.json in the configuration folder (~/Library/Application Support/pr-inspector/config): the kinds of file, such as Tests and Docs, the order the pull request window shows them in, and the size breakdowns made of them. The list's Size column shows a breakdown when settings.json chooses one (sizeBreakdown, sizeBreakdownByRepository), and the pull request window's tabs are the kinds. A missing file means the shipped kinds, tests, docs, code and other, and the shipped breakdowns, total and code-tests-docs. `pr-inspector-ctl file-kinds` and `size-breakdowns`, and their MCP tools, write this file; `pr-inspector-ctl file-kinds list --json` prints it, or the shipped one, to start a hand edit from. A key not listed here makes the file invalid, and the app keeps using the last version that worked. So do two kinds or two breakdowns with one id, a pattern that cannot be read, and a breakdown naming a kind that is not here, which this schema cannot check.",
   "type": "object",
   "required": ["formatVersion", "kinds", "breakdowns"],
   "additionalProperties": false,
@@ -21,6 +21,11 @@
       "type": "array",
       "minItems": 1,
       "items": { "$ref": "#/$defs/kind" }
+    },
+    "displayOrder": {
+      "description": "Optional. Kinds' ids in the order the pull request window shows them: its tabs, the tab a folder opens on, and the totals under its title. Kinds it leaves out come after, in the order of kinds. It changes no file's kind: tests are tried before code, and code is shown first. Without it, the order is code, tests, docs, other, skipping any id the file has no kind for. Each id must be a kind here, once, which this schema cannot check.",
+      "type": "array",
+      "items": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" }
     },
     "breakdowns": {
       "description": "The size breakdowns, in the order Settings lists them.",

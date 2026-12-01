@@ -92,7 +92,7 @@ struct SizeBreakdownsSettingsView: View {
             } header: {
                 Text("Kinds of file")
             } footer: {
-                FileFootnote(text: kinds.explanation + " The pull request window's tabs are these kinds too.")
+                FileFootnote(text: kinds.explanation + " The pull request window shows them as " + kinds.displayKinds.map(\.name).joined(separator: ", ") + ", the file's display order.")
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.top, 4)
             }

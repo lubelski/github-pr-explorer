@@ -49,6 +49,12 @@ extension MCPServer {
             Tool(name: "file_kind_remove",
                  description: "Remove a kind of file that no size breakdown lists. The configuration's history keeps it.",
                  inputSchema: ["type": "object", "required": ["id"], "properties": ["id": ["type": "string"]] as [String: Any]], readOnly: false),
+            Tool(name: "file_kinds_display_order",
+                 description: "Set the order the pull request window shows the kinds of file in: its tabs, the tab a folder opens on, and the totals under its title. Kinds left out come after, in the order they are tried. Which kind a file is does not change. shipped goes back to \(FileKindsFile.shippedDisplayOrder.joined(separator: ", ")).",
+                 inputSchema: ["type": "object", "properties": [
+                    "order": ["type": "array", "items": ["type": "string"], "description": "Kinds' ids, first shown first."],
+                    "shipped": ["type": "boolean", "description": "true goes back to the shipped order. Give this or order."],
+                 ] as [String: Any]], readOnly: false),
             Tool(name: "file_kinds_match",
                  description: "Which kind of file each path is, or with breakdown, which of that breakdown's lines it counts in. Use it to check patterns. Changes nothing.",
                  inputSchema: ["type": "object", "required": ["paths"], "properties": [
@@ -112,6 +118,14 @@ extension MCPServer {
         case "file_kind_remove":
             guard let id = arguments["id"] as? String else { return .failure(.init("file_kind_remove needs id.")) }
             return change { () throws(ConfigurationError) in try store.removeFileKind(id: id, author: .mcp) }
+        case "file_kinds_display_order":
+            if arguments["shipped"] as? Bool == true {
+                return change { () throws(ConfigurationError) in try store.setFileKindDisplayOrder(nil, author: .mcp) }
+            }
+            guard let order = strings("order"), !order.isEmpty else {
+                return .failure(.init("file_kinds_display_order needs order, a list of kinds' ids, or shipped: true."))
+            }
+            return change { () throws(ConfigurationError) in try store.setFileKindDisplayOrder(order, author: .mcp) }
         case "file_kinds_match":
             guard let paths = strings("paths"), !paths.isEmpty else { return .failure(.init("file_kinds_match needs paths, a list of paths.")) }
             return ControlCommand.matches(paths, breakdown: arguments["breakdown"] as? String, snapshot: ControlCommand.currentSnapshot(store))

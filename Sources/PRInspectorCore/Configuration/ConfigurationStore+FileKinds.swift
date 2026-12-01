@@ -118,7 +118,22 @@ extension ConfigurationStore {
                 throw ConfigurationError("\(found.name) is the only kind of file. Keep at least one: every file no kind matches is the last kind.")
             }
             file.kinds.removeAll { $0.id == id }
+            // The display order only shows kinds, so it lets this one go.
+            file.displayOrder?.removeAll { $0 == id }
             return "Removed the kind of file \(found.name)"
+        }
+    }
+
+    /// Sets the order the pull request window shows the kinds in, by their ids. Kinds left out
+    /// come after, in the order they are tried. Nil goes back to the shipped order. It changes no
+    /// file's kind.
+    @discardableResult
+    public func setFileKindDisplayOrder(_ ids: [String]?, author: ChangeAuthor) throws(ConfigurationError) -> String {
+        try updateFileKinds(author: author) { (file) throws(ConfigurationError) in
+            file.displayOrder = ids
+            let names = file.displayKinds.map(\.name).joined(separator: ", ")
+            return ids == nil ? "The pull request window shows the kinds of file in the shipped order, \(names)"
+                : "The pull request window shows the kinds of file as \(names)"
         }
     }
 

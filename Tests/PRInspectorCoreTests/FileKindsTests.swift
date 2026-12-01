@@ -74,6 +74,9 @@ import Testing
         (#"{"formatVersion": 1, "kinds": [{"id": "a", "name": "A", "icon": "doc", "paths": []}], "breakdowns": [{"id": "b", "name": "B", "kinds": ["a", "a"]}]}"#, "breakdowns[0].kinds[1]"),
         (#"{"formatVersion": 1, "kinds": [{"id": "a", "name": "A", "icon": "doc", "paths": []}], "breakdowns": [{"id": "b", "name": "B", "kinds": []}, {"id": "b", "name": "C", "kinds": []}]}"#, "breakdowns[1].id"),
         (#"{"formatVersion": 1, "kinds": [{"id": "a", "name": "A", "icon": "doc", "paths": []}]}"#, "breakdowns"),
+        (#"{"formatVersion": 1, "kinds": [{"id": "a", "name": "A", "icon": "doc", "paths": []}], "displayOrder": ["b"], "breakdowns": []}"#, "displayOrder[0]"),
+        (#"{"formatVersion": 1, "kinds": [{"id": "a", "name": "A", "icon": "doc", "paths": []}], "displayOrder": ["a", "a"], "breakdowns": []}"#, "displayOrder[1]"),
+        (#"{"formatVersion": 1, "kinds": [{"id": "a", "name": "A", "icon": "doc", "paths": []}], "displayOrder": "a", "breakdowns": []}"#, "displayOrder"),
     ]
 
     @Test func aFileThatIsWrongSaysWhere() {
@@ -85,6 +88,60 @@ import Testing
                 #expect(error.path == bad.path, "\(bad.text): \(error)")
             }
         }
+    }
+
+    // MARK: The display order
+
+    @Test func theWindowShowsKindsInTheDisplayOrderWithoutChangingAnyFilesKind() throws {
+        // Without displayOrder: the shipped order, skipping ids the file has no kind for, then
+        // the kinds it leaves out, in the order they are tried.
+        let without = #"{"formatVersion": 1, "kinds": [{"id": "generated", "name": "Generated", "icon": "gearshape.2", "paths": ["*.generated.*"]}, {"id": "tests", "name": "Tests", "icon": "checkmark", "paths": ["**/tests/**"]}, {"id": "code", "name": "Code", "icon": "curlybraces", "paths": ["*.ts"]}, {"id": "rest", "name": "Rest", "icon": "ellipsis", "paths": []}], "breakdowns": []}"#
+        let file = try FileKindsFile.decode(Data(without.utf8))
+        #expect(file.displayOrder == nil)
+        #expect(file.displayKinds.map(\.id) == ["code", "tests", "generated", "rest"])
+        // Written back, a file without it stays without it.
+        #expect(!String(decoding: try file.encoded(), as: UTF8.self).contains("displayOrder"))
+
+        var shown = file
+        shown.displayOrder = ["rest", "generated"]
+        #expect(shown.displayKinds.map(\.id) == ["rest", "generated", "tests", "code"])
+        // Matching is the kinds' order, whatever the display order.
+        #expect(shown.rule.kind(of: "tests/a.generated.ts").id == "generated")
+        #expect(shown.rule.kind(of: "tests/a.ts").id == "tests")
+
+        // The window's folders and totals follow it.
+        let files = [self.file("app/a.ts", 3, 1), self.file("app/tests/b.ts"), self.file("app/c.generated.ts")]
+        let folder = PullRequestFileFolder.group(files, kinds: FileKinds(shown)).first { $0.path == "app/" }
+        #expect(folder?.kinds.map(\.id) == ["generated", "code"])
+        #expect(folder?.firstKind?.id == "generated")
+        #expect(PullRequestKindTotal.totals(files, kinds: FileKinds(shown)).map(\.kind.id) == ["generated", "tests", "code"])
+    }
+
+    @Test func theDisplayOrderIsSetFromTheStoreTheCommandLineAndMCP() throws {
+        let store = config.store
+        try store.setFileKindDisplayOrder(["docs", "code"], author: .settingsWindow)
+        #expect(store.snapshot.fileKinds.displayKinds.map(\.id) == ["docs", "code", "tests", "other"])
+        #expect(throws: ConfigurationError.self) { try store.setFileKindDisplayOrder(["nope"], author: .commandLine) }
+        // Removing a kind takes it out of the display order too.
+        try store.defineFileKind(FileKind(id: "generated", name: "Generated", icon: "gearshape.2", paths: ["*.generated.*"]), author: .commandLine)
+        try store.setFileKindDisplayOrder(["generated", "code"], author: .commandLine)
+        try store.removeFileKind(id: "generated", author: .commandLine)
+        #expect(store.snapshot.fileKinds.file.displayOrder == ["code"])
+
+        var result = run(["file-kinds", "display-order", "--shipped"])
+        #expect(result.output.hasPrefix("The pull request window shows the kinds of file in the shipped order, Code, Tests, Docs, Other."), "\(result.errorOutput)")
+        #expect(store.reload().fileKinds.file.displayOrder == nil)
+        result = run(["file-kinds", "display-order", "tests,code"])
+        #expect(result.exitCode == 0, "\(result.errorOutput)")
+        #expect(run(["file-kinds", "list"]).output.contains("display order\ttests,code,docs,other\n"))
+        #expect(run(["file-kinds", "display-order"]).exitCode == 2)
+
+        let server = MCPServer(folder: config.folder) { .success(ControlCommand.IndexChoice(world: .standard)) }
+        #expect(try server.call("file_kinds_display_order", ["order": ["other", "code"]]).get()
+            == "The pull request window shows the kinds of file as Other, Code, Tests, Docs.")
+        _ = try server.call("file_kinds_display_order", ["shipped": true]).get()
+        #expect(store.reload().fileKinds.displayKinds.map(\.id) == FileKindsFile.shippedDisplayOrder)
+        #expect(try config.versions().first?.author == "MCP")
     }
 
     // MARK: Sorting files by kind

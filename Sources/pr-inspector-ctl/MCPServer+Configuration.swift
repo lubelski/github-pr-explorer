@@ -23,7 +23,7 @@ extension MCPServer {
                  description: "Change one general setting in \(ConfigurationSettings.fileName), as `config set` does. Answers with what changed in a sentence. configuration_guide lists each setting's values and default.",
                  inputSchema: ["type": "object", "required": ["key", "value"], "properties": [
                     "key": ["type": "string", "enum": settingKeys],
-                    "value": ["description": "The new value: a string, true or false, a number, or for watchedRepositories a list of owner/name or one string with them separated by commas (an empty list or string watches none), and for sizeBreakdownByRepository a list of owner/name=breakdown or one string with them separated by commas.",
+                    "value": ["description": "The new value: a string, true or false, a number, or for watchedRepositories and unwatchedRepositories a list of owner/name or one string with them separated by commas (an empty list or string holds none), and for sizeBreakdownByRepository a list of owner/name=breakdown or one string with them separated by commas.",
                               "anyOf": [["type": "string"], ["type": "boolean"], ["type": "integer"],
                                         ["type": "array", "items": ["type": "string"]]]] as [String: Any],
                  ] as [String: Any]], readOnly: false),

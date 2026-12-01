@@ -8,7 +8,9 @@ enum AppName {
 
 /// Gives the window it sits in a plain title bar with the app's name centered in it, so every
 /// window says which app it belongs to. The content starts below the bar instead of running
-/// under it, and there is no toolbar, which is what lets the title sit in the middle.
+/// under it, and there is no toolbar, which is what lets the title sit in the middle. Settings
+/// says "PR Inspector Settings", the app's name and what the window is, as Figma row F.10 draws
+/// it, so it is told apart from the main window in the Window menu and Mission Control.
 ///
 /// It can also put a small SwiftUI view at the right end of the bar, for quiet status, and one
 /// just after the window buttons at the left, where Mac apps put the sidebar button.
@@ -16,6 +18,7 @@ enum AppName {
 /// AppKit, because SwiftUI has no way to center a label in a title bar without a toolbar, or
 /// to place a view in the bar beside the window's own controls.
 private struct StandardTitleBar: NSViewRepresentable {
+    var title = AppName.display
     var leading: AnyView?
     var trailing: AnyView?
 
@@ -23,12 +26,14 @@ private struct StandardTitleBar: NSViewRepresentable {
 
     func updateNSView(_ view: NSView, context: Context) {
         guard let view = view as? TitleBarView else { return }
+        view.title = title
         view.leading = leading
         view.trailing = trailing
         view.apply()
     }
 
     final class TitleBarView: NSView {
+        var title = AppName.display
         var leading: AnyView?
         var trailing: AnyView?
         private var leadingHost: NSHostingView<AnyView>?
@@ -57,7 +62,7 @@ private struct StandardTitleBar: NSViewRepresentable {
             // The window keeps its title for Mission Control and the Window menu, but the bar
             // does not draw it: the system puts it beside the window buttons, and this app
             // wants it in the middle. The label below draws it there instead.
-            if window.title != AppName.display { window.title = AppName.display }
+            if window.title != title { window.title = title }
             if window.titleVisibility != .hidden { window.titleVisibility = .hidden }
             addCenteredLabel(to: window)
             placeLeading(in: window)
@@ -85,7 +90,7 @@ private struct StandardTitleBar: NSViewRepresentable {
             guard let bar = window.standardWindowButton(.closeButton)?.superview,
                   !bar.subviews.contains(where: { $0.identifier == Self.labelID })
             else { return }
-            let label = NSTextField(labelWithString: AppName.display)
+            let label = NSTextField(labelWithString: title)
             label.identifier = Self.labelID
             label.font = .titleBarFont(ofSize: NSFont.systemFontSize)
             label.textColor = .secondaryLabelColor
@@ -154,18 +159,25 @@ extension View {
     func standardTitleBar(leading: AnyView?, @ViewBuilder trailing: () -> some View) -> some View {
         modifier(StandardTitleBarModifier(leading: leading, trailing: AnyView(trailing())))
     }
+
+    /// A plain title bar with `title` centered in it and nothing else, for a window such as
+    /// Settings, whose title says the app's name and what the window is.
+    func standardTitleBar(title: String) -> some View {
+        modifier(StandardTitleBarModifier(title: title))
+    }
 }
 
 private struct StandardTitleBarModifier: ViewModifier {
+    var title = AppName.display
     var leading: AnyView?
     var trailing: AnyView?
 
     func body(content: Content) -> some View {
         content
-            .navigationTitle(AppName.display)
+            .navigationTitle(title)
             // Tells SwiftUI itself not to show the title, so a scene update does not bring the
             // system's title back beside the window buttons. The label is the only title drawn.
             .toolbar(removing: .title)
-            .background(StandardTitleBar(leading: leading, trailing: trailing))
+            .background(StandardTitleBar(title: title, leading: leading, trailing: trailing))
     }
 }

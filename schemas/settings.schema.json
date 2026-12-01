@@ -59,6 +59,12 @@
       "items": { "type": "string", "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$" },
       "default": []
     },
+    "unwatchedRepositories": {
+      "description": "Repositories, each written owner/name, kept in Settings, Repositories with watching turned off. Only their pull requests that involve the signed-in person are fetched, as for any other repository. A repository that is also in watchedRepositories is watched. Settings, Repositories lists both, and `pr-inspector-ctl repositories` changes both. Default: none.",
+      "type": "array",
+      "items": { "type": "string", "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$" },
+      "default": []
+    },
     "sizeBreakdown": {
       "description": "What the list's Size column shows for every repository: the id of a size breakdown in file-kinds.json. total shows the total alone: the files, the lines added and the lines removed. code-tests-docs adds a line for each kind of file, then the sum under a rule. An id file-kinds.json does not have shows the total alone, and is shown as a problem. Default: total.",
       "type": "string",

@@ -1,13 +1,13 @@
 import PRInspectorCore
 import SwiftUI
 
-/// Settings, GitHub: where pull requests come from, the gh login, how often to sync, and the
-/// repositories watched in full. Everything here is in `settings.json`, except what the sync
-/// reports, which it reads from the sync and never from the network itself.
+/// Settings, GitHub: where pull requests come from, the gh login, and how often to sync.
+/// Everything here is in `settings.json`, except what the sync reports, which it reads from the
+/// sync and never from the network itself. The repositories watched in full are in Settings,
+/// Repositories, and the rate limits in Debugging, Rate Limits, since 2026-11-30 (Figma F.10).
 struct GitHubSettingsView: View {
     let configuration: ConfigurationModel
     let sync: SyncModel
-    @State private var newRepository = ""
     @Environment(\.isRenderingPreview) private var rendering
 
     static let intervals = [60, 120, 300, 600, 900, 1800, 3600]
@@ -73,56 +73,17 @@ struct GitHubSettingsView: View {
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
-                    ForEach(["graphql", "core"], id: \.self) { key in
-                        if let reading = status.rateLimits[key] {
-                            LabeledContent(key == "graphql" ? "GraphQL rate limit" : "REST rate limit", value: reading.summary)
-                        }
-                    }
                 }
             } header: {
                 Text("Sync")
             } footer: {
-                FileFootnote(text: "The sync keeps to half of GitHub's hourly rate limits, so your other tools have the rest.")
+                FileFootnote(text: "The sync keeps to half of GitHub's hourly rate limits, so your other tools have the rest. Debugging, Rate Limits shows how much is left.")
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.top, 6)
             }
 
             Section {
-                if settings.watchedRepositories.isEmpty {
-                    Text("None. Only pull requests that involve you are shown.")
-                        .foregroundStyle(.secondary)
-                }
-                ForEach(settings.watchedRepositories, id: \.self) { name in
-                    HStack {
-                        Text(name).font(.body.monospaced())
-                        Spacer()
-                        Button {
-                            configuration.setWatchedRepositories(settings.watchedRepositories.filter { $0 != name })
-                        } label: {
-                            Image(systemName: "minus.circle")
-                        }
-                        .buttonStyle(.borderless)
-                        .help("Stop watching \(name)")
-                    }
-                }
-                HStack {
-                    TextField("owner/name", text: $newRepository)
-                        .textFieldStyle(.roundedBorder)
-                        .font(.body.monospaced())
-                        .onSubmit(addRepository)
-                    Button("Add", action: addRepository)
-                        .disabled(!canAdd(settings))
-                }
-            } header: {
-                Text("Watched repositories")
-            } footer: {
-                FileFootnote(text: "Every open pull request in these is fetched too, besides the ones that involve you: authored, review requested, assigned or mentioned.")
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.top, 6)
-            }
-
-            Section {
-                FileFootnote(text: "Saved in settings.json as pullRequestSource, syncIntervalSeconds and watchedRepositories. pr-inspector-ctl config set changes them too, and pr-inspector-ctl sync status reports the sync. Synced data is a cache in \(displayIndexFolder), never in the configuration folder.")
+                FileFootnote(text: "Saved in settings.json as pullRequestSource and syncIntervalSeconds. pr-inspector-ctl config set changes them too, and pr-inspector-ctl sync status reports the sync. Besides the pull requests that involve you, every open one in the repositories watched in Settings, Repositories is fetched. Synced data is a cache in \(displayIndexFolder), never in the configuration folder.")
             }
             if let problem = configuration.snapshot.problems.first(where: { $0.file == ConfigurationSettings.fileName }) {
                 Section {
@@ -161,17 +122,5 @@ struct GitHubSettingsView: View {
         if seconds % 3600 == 0 { return seconds == 3600 ? "1 hour" : "\(seconds / 3600) hours" }
         if seconds % 60 == 0 { return seconds == 60 ? "1 minute" : "\(seconds / 60) minutes" }
         return "\(seconds) seconds"
-    }
-
-    private func canAdd(_ settings: ConfigurationSettings) -> Bool {
-        let name = newRepository.trimmingCharacters(in: .whitespaces)
-        return Repository.isPlainName(name) && !settings.watchedRepositories.contains { $0.lowercased() == name.lowercased() }
-    }
-
-    private func addRepository() {
-        let settings = configuration.snapshot.settings
-        guard canAdd(settings) else { return }
-        configuration.setWatchedRepositories(settings.watchedRepositories + [newRepository.trimmingCharacters(in: .whitespaces)])
-        newRepository = ""
     }
 }

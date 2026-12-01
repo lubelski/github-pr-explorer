@@ -26,6 +26,10 @@ public struct ConfigurationSettings: Codable, Sendable, Hashable {
     /// Repositories, as `owner/name`, whose every open pull request is fetched, besides the
     /// ones that involve the signed-in person.
     public var watchedRepositories: [String]
+    /// Repositories, as `owner/name`, kept in Settings, Repositories with watching off. Only the
+    /// pull requests in them that involve the signed-in person are fetched, as for any other
+    /// repository. One also in `watchedRepositories` is watched.
+    public var unwatchedRepositories: [String]
     /// The size breakdown the Size column shows for every repository, by its id in
     /// `file-kinds.json`. `total`, the default, shows the total alone.
     public var sizeBreakdown: String
@@ -38,7 +42,8 @@ public struct ConfigurationSettings: Codable, Sendable, Hashable {
     public init(formatVersion: Int = currentFormatVersion, appearance: Appearance = .system,
                 updatesAutomatically: Bool = true, experiments: [String: Bool] = [:],
                 pullRequestSource: PullRequestSource = .mock, syncIntervalSeconds: Int = 300,
-                watchedRepositories: [String] = [], sizeBreakdown: String = FileKindsFile.totalOnlyID,
+                watchedRepositories: [String] = [], unwatchedRepositories: [String] = [],
+                sizeBreakdown: String = FileKindsFile.totalOnlyID,
                 sizeBreakdownByRepository: [String: String] = [:]) {
         self.formatVersion = formatVersion
         self.appearance = appearance
@@ -47,6 +52,7 @@ public struct ConfigurationSettings: Codable, Sendable, Hashable {
         self.pullRequestSource = pullRequestSource
         self.syncIntervalSeconds = syncIntervalSeconds
         self.watchedRepositories = watchedRepositories
+        self.unwatchedRepositories = unwatchedRepositories
         self.sizeBreakdown = sizeBreakdown
         self.sizeBreakdownByRepository = sizeBreakdownByRepository
     }
@@ -62,7 +68,7 @@ public struct ConfigurationSettings: Codable, Sendable, Hashable {
     /// The keys a settings file may hold, for the unknown-key check and `config set`.
     public static let keys = ["formatVersion", "appearance", "updatesAutomatically", "experiments",
                               "pullRequestSource", "syncIntervalSeconds", "watchedRepositories",
-                              "sizeBreakdown", "sizeBreakdownByRepository"]
+                              "unwatchedRepositories", "sizeBreakdown", "sizeBreakdownByRepository"]
 
     /// Keys of settings that have gone. A file written while one was a setting may still hold
     /// it, so it is read without a problem and ignored: the next write leaves it out.
@@ -73,7 +79,7 @@ public struct ConfigurationSettings: Codable, Sendable, Hashable {
 
     enum CodingKeys: String, CodingKey {
         case formatVersion, appearance, updatesAutomatically, experiments
-        case pullRequestSource, syncIntervalSeconds, watchedRepositories
+        case pullRequestSource, syncIntervalSeconds, watchedRepositories, unwatchedRepositories
         case sizeBreakdown, sizeBreakdownByRepository
     }
 
@@ -88,6 +94,8 @@ public struct ConfigurationSettings: Codable, Sendable, Hashable {
         pullRequestSource = try container.decodeIfPresent(PullRequestSource.self, forKey: .pullRequestSource) ?? defaults.pullRequestSource
         syncIntervalSeconds = try container.decodeIfPresent(Int.self, forKey: .syncIntervalSeconds) ?? defaults.syncIntervalSeconds
         watchedRepositories = try container.decodeIfPresent([String].self, forKey: .watchedRepositories) ?? defaults.watchedRepositories
+        unwatchedRepositories = try container.decodeIfPresent([String].self, forKey: .unwatchedRepositories)
+            ?? defaults.unwatchedRepositories
         sizeBreakdown = try container.decodeIfPresent(String.self, forKey: .sizeBreakdown) ?? defaults.sizeBreakdown
         sizeBreakdownByRepository = try container.decodeIfPresent([String: String].self, forKey: .sizeBreakdownByRepository)
             ?? defaults.sizeBreakdownByRepository
@@ -125,9 +133,11 @@ public struct ConfigurationSettings: Codable, Sendable, Hashable {
             throw ConfigurationFileError(fileName: fileName, path: "syncIntervalSeconds",
                                   problem: "the sync interval is \(settings.syncIntervalSeconds) seconds. It must be from \(syncIntervalRange.lowerBound) to \(syncIntervalRange.upperBound).")
         }
-        for (position, name) in settings.watchedRepositories.enumerated() where Repository(fullName: name) == nil || !Repository.isPlainName(name) {
-            throw ConfigurationFileError(fileName: fileName, path: "watchedRepositories[\(position)]",
-                                  problem: "\"\(name)\" is not a repository written as owner/name, such as acme/api")
+        for (key, names) in [("watchedRepositories", settings.watchedRepositories), ("unwatchedRepositories", settings.unwatchedRepositories)] {
+            for (position, name) in names.enumerated() where Repository(fullName: name) == nil || !Repository.isPlainName(name) {
+                throw ConfigurationFileError(fileName: fileName, path: "\(key)[\(position)]",
+                                      problem: "\"\(name)\" is not a repository written as owner/name, such as acme/api")
+            }
         }
         if !SavedFilter.isValidID(settings.sizeBreakdown) {
             throw ConfigurationFileError(fileName: fileName, path: "sizeBreakdown",

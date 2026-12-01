@@ -49,6 +49,7 @@ import Testing
         #expect(properties["syncIntervalSeconds"]?["minimum"] as? Int == ConfigurationSettings.syncIntervalRange.lowerBound)
         #expect(properties["syncIntervalSeconds"]?["maximum"] as? Int == ConfigurationSettings.syncIntervalRange.upperBound)
         #expect((properties["watchedRepositories"]?["default"] as? [String])?.isEmpty == true)
+        #expect((properties["unwatchedRepositories"]?["default"] as? [String])?.isEmpty == true)
     }
 
     @Test func theDefaultSettingsPass() throws {
@@ -68,6 +69,8 @@ import Testing
         #"{"formatVersion": 1, "watchedRepositories": ["acme"]}"#,
         #"{"formatVersion": 1, "watchedRepositories": ["acme/api/extra"]}"#,
         #"{"formatVersion": 1, "watchedRepositories": "acme/api"}"#,
+        #"{"formatVersion": 1, "unwatchedRepositories": ["acme"]}"#,
+        #"{"formatVersion": 1, "unwatchedRepositories": "acme/api"}"#,
     ]
 
     @Test func filesTheAppRefusesTheSchemaRefuses() throws {

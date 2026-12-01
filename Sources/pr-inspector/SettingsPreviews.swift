@@ -2,23 +2,18 @@ import AppKit
 import PRInspectorCore
 import SwiftUI
 
-/// Settings' render states, for `--render-previews`: each section in the Settings sheet, drawn
-/// over the main window. Each fills a temporary configuration
-/// folder of its own, made for the render and removed afterwards. A render never reads or writes
-/// the real folder under ~/Library, nor the preferences.
+/// Settings' render states, for `--render-previews`: the Settings window on each section, and a
+/// repository's page. Each fills a temporary configuration folder of its own, made for the render
+/// and removed afterwards. A render never reads or writes the real folder under ~/Library, nor
+/// the preferences.
 ///
 /// Versions are dated a fixed time before the mock world's `now`, and History measures from
 /// that moment, so the images read the same on every run.
 @MainActor
 enum SettingsPreviews {
-    /// The window the sections are drawn over: the main window's width in its own renders
-    /// (`ListAndDetailsPreviews.size`), tall enough for the sheet.
-    nonisolated static let size = CGSize(width: settingsWidth, height: 740)
-    nonisolated static let settingsWidth: CGFloat = 1480
-
     struct State {
         let name: String
-        var size = CGSize(width: 900, height: 620)
+        var size = SettingsWindowView.size
         /// Lays the window out as the app's window does on its first showing: the content is
         /// not pinned to the image's size, and once it is laid out, its least size is measured,
         /// as a window that keeps its content's minimum size measures it. Without this the
@@ -100,57 +95,26 @@ enum SettingsPreviews {
         SyncModel(previewStatus: status, ghPath: ghPath, source: source, now: MockWorld.now)
     }
 
-    /// The window with Settings open on `section`, over the configuration `model` holds.
+    /// The Settings window on `section`, over the configuration `model` holds, with the page of
+    /// `repository` open over Repositories when one is given.
     static func window(_ model: ConfigurationModel, _ section: SettingsSection, sync: SyncModel = previewSync(),
-                       commandLineTool: CommandLineTool? = nil, sheetHeight: CGFloat? = nil) -> AnyView {
+                       commandLineTool: CommandLineTool? = nil, repository: String? = nil) -> AnyView {
         let world = MockWorld.standard
         let app = AppModel(index: world.index, now: world.now, build: .preview)
         app.apply(model.snapshot, previous: nil)
-        let windowSelection = MainWindowSelectionModel(model: app)
-        windowSelection.show(.pullRequests)
         let context = SettingsContext(build: .preview, world: world, updater: .unavailable(), sync: sync,
                                       index: { [app] in app.index }, commandLineTool: commandLineTool)
-        let settings = SettingsSheetContext(configuration: model, context: context)
-        let window = ListAndDetailsWindowView(model: app, windowSelection: windowSelection, settingsPresenter: SettingsPresenter(),
-                                              updater: .unavailable(), settings: settings)
-        return withSheet(AnyView(window), section: section, settings: settings, height: sheetHeight ?? drawingSheetHeight)
+        let navigation = SettingsNavigation(section: section)
+        if let repository { navigation.openRepository(repository) }
+        return AnyView(SettingsWindowView(navigation: navigation, settings: SettingsWindowContext(configuration: model, context: context))
+            .environment(\.historyNow, MockWorld.now)
+            // Nothing opens from a render.
+            .environment(\.gitHubOpener, GitHubOpener { _ in }))
     }
 
-    /// A window with Settings drawn over it on `section`. A sheet is a window of its own, which
-    /// an offscreen render cannot attach, so it is drawn in the window's content instead: at the
-    /// top, centered, with rounded corners and a shadow, as a sheet sits.
-    static func withSheet(_ window: AnyView, section: SettingsSection, settings: SettingsSheetContext,
-                          height: CGFloat = SettingsSheet.size.height) -> AnyView {
-        let presenter = SettingsPresenter(section: section)
-        presenter.isPresented = true
-        let shape = RoundedRectangle(cornerRadius: 12)
-        return AnyView(window
-            .overlay(alignment: .top) {
-                SettingsSheet(presenter: presenter, settings: settings,
-                              size: CGSize(width: SettingsSheet.size.width, height: height))
-                    .clipShape(shape)
-                    .overlay(shape.strokeBorder(Style.hairline))
-                    .shadow(color: .black.opacity(0.25), radius: 18, y: 6)
-                    .padding(.top, 6)
-            }
-            .environment(\.historyNow, MockWorld.now))
-    }
-
-    /// The sheet's height for the state being drawn.
-    private static var drawingSheetHeight = SettingsSheet.size.height
-
-    /// Each section's state: the sheet over the main window, the window as tall as the sheet
-    /// needs. A tall section has a taller sheet, to show the whole section.
-    static func states() -> [State] {
-        sectionStates().map { state in
-            let sheetHeight = state.size.height
-            return State(name: state.name, size: CGSize(width: settingsWidth, height: sheetHeight + 120)) {
-                drawingSheetHeight = sheetHeight
-                defer { drawingSheetHeight = SettingsSheet.size.height }
-                return state.view()
-            }
-        }
-    }
+    /// Each section's state, in the window at the size it opens at, or taller, to show the whole
+    /// of a tall section.
+    static func states() -> [State] { sectionStates() }
 
     private static func sectionStates() -> [State] {
         [
@@ -164,22 +128,6 @@ enum SettingsPreviews {
                 write(#"{"formatVersion": 1, "appearance": "dark", "syncIntervalSecond": 600}"#, "settings.json", in: store)
                 return window(model(store), .general)
             },
-            State(name: "settings-history") {
-                let store = usedStore()
-                let versions = (try? store.versions()) ?? []
-                // Bring back settings.json as it was before the sync interval changed, as a version.
-                if versions.count > 3 { _ = try? store.restore(versions[3].id, file: "settings.json", author: .settingsWindow) }
-                return window(model(store) { model in
-                    model.selectedVersionID = model.versions.first { $0.summary.hasPrefix("Changed") || $0.summary.hasPrefix("Added") }?.id
-                }, .history)
-            },
-            State(name: "settings-history-latest") {
-                window(model(usedStore()), .history)
-            },
-            State(name: "settings-history-unavailable") {
-                let store = store(gitPath: "/nonexistent/git")
-                return window(model(store), .history)
-            },
             // The GitHub section (MAC-59), with a made-up sync status and placeholder names.
             State(name: "settings-github-mock") {
                 let store = store()
@@ -189,13 +137,12 @@ enum SettingsPreviews {
                 status.accountLogin = "robin-quill"
                 return window(model(store), .github, sync: previewSync(status))
             },
-            State(name: "settings-github-on", size: CGSize(width: 900, height: 900)) {
+            State(name: "settings-github-on", size: CGSize(width: 900, height: 760)) {
                 let store = store()
                 _ = try? store.set(key: "pullRequestSource", value: "github", author: .settingsWindow)
-                _ = try? store.set(key: "watchedRepositories", value: "acme/api,acme/web", author: .settingsWindow)
                 return window(model(store), .github, sync: previewSync(Self.syncedStatus, source: .github))
             },
-            State(name: "settings-github-gh-missing", size: CGSize(width: 900, height: 900)) {
+            State(name: "settings-github-gh-missing", size: CGSize(width: 900, height: 760)) {
                 let store = store()
                 _ = try? store.set(key: "pullRequestSource", value: "github", author: .settingsWindow)
                 var status = GitHubSyncStatus()
@@ -203,12 +150,43 @@ enum SettingsPreviews {
                 status.problem = .ghMissing
                 return window(model(store), .github, sync: previewSync(status, ghPath: nil, source: .github))
             },
-            State(name: "settings-github-rate-limited", size: CGSize(width: 900, height: 900)) {
+            State(name: "settings-github-rate-limited", size: CGSize(width: 900, height: 760)) {
                 let store = store()
                 _ = try? store.set(key: "pullRequestSource", value: "github", author: .settingsWindow)
                 var status = Self.syncedStatus
                 status.problem = .rateLimited(until: MockWorld.now.addingTimeInterval(38 * 60))
                 return window(model(store), .github, sync: previewSync(status, source: .github))
+            },
+            // Repositories (MAC-187, F.10 A): none, some watched and some not with the mock data,
+            // the same synced from GitHub, and one repository's page (F.15 A).
+            State(name: "settings-repositories-empty") {
+                let store = store()
+                _ = try? store.prepare(author: .app)
+                return window(model(store), .repositories)
+            },
+            State(name: "settings-repositories") {
+                window(model(repositoryStore()), .repositories)
+            },
+            State(name: "settings-repositories-github") {
+                let store = repositoryStore()
+                _ = try? store.set(key: "pullRequestSource", value: "github", author: .settingsWindow)
+                return window(model(store), .repositories, sync: previewSync(Self.syncedStatus, source: .github))
+            },
+            State(name: "settings-repository-page") {
+                window(model(repositoryStore()), .repositories, repository: "acme/web")
+            },
+            State(name: "settings-repository-page-not-watched") {
+                window(model(repositoryStore()), .repositories, repository: "acme/docs")
+            },
+            // Size Breakdowns (MAC-184): as shipped, and with a breakdown chosen for every
+            // repository, one of a repository's own, and a breakdown made in the file.
+            State(name: "settings-size-breakdowns", size: CGSize(width: 900, height: 1180)) {
+                let store = store()
+                _ = try? store.prepare(author: .app)
+                return window(model(store), .sizeBreakdowns)
+            },
+            State(name: "settings-size-breakdowns-chosen", size: CGSize(width: 900, height: 1440)) {
+                window(model(sizeBreakdownStore()), .sizeBreakdowns)
             },
             // Shorthands (MAC-73): none, several, and two things that share one.
             State(name: "settings-shorthands-empty") {
@@ -216,21 +194,11 @@ enum SettingsPreviews {
                 _ = try? store.prepare(author: .app)
                 return window(model(store), .shorthands)
             },
-            State(name: "settings-shorthands", size: CGSize(width: 900, height: 900)) {
+            State(name: "settings-shorthands", size: CGSize(width: 900, height: 860)) {
                 window(model(shorthandStore()), .shorthands)
             },
-            State(name: "settings-shorthands-clash", size: CGSize(width: 900, height: 900)) {
+            State(name: "settings-shorthands-clash", size: CGSize(width: 900, height: 860)) {
                 window(model(shorthandStore([(.repository, "acme/docs", "Web")])), .shorthands)
-            },
-            // Size Breakdowns (MAC-184): as shipped, and with a breakdown chosen for every
-            // repository, one of a repository's own, and a breakdown made in the file.
-            State(name: "settings-size-breakdowns", size: CGSize(width: 900, height: 1220)) {
-                let store = store()
-                _ = try? store.prepare(author: .app)
-                return window(model(store), .sizeBreakdowns)
-            },
-            State(name: "settings-size-breakdowns-chosen", size: CGSize(width: 900, height: 1480)) {
-                window(model(sizeBreakdownStore()), .sizeBreakdowns)
             },
             // Command Line Tool: in an installed copy, at a placeholder path, and run without a bundle.
             State(name: "settings-command-line-tool") {
@@ -248,19 +216,60 @@ enum SettingsPreviews {
                 _ = try? store.prepare(author: .app)
                 return window(model(store), .experiments)
             },
-            // Taller than the window, to show the whole section.
-            State(name: "settings-debugging", size: CGSize(width: 900, height: 1240)) {
-                window(model(usedStore()), .debugging)
+            // Debugging's sections (F.10 B). Sync is what Debugging showed before it had sections,
+            // taller than the window to show the whole of it.
+            State(name: "settings-debugging-sync", size: CGSize(width: 900, height: 1200)) {
+                window(model(usedStore()), .sync)
             },
-            State(name: "settings-debugging-problems", size: CGSize(width: 900, height: 1460)) {
+            State(name: "settings-debugging-sync-problems", size: CGSize(width: 900, height: 1420)) {
                 let store = usedStore()
                 let model = model(store)
                 write(#"{"formatVersion": 1, "shorthands": [{"kind": "label", "for": "bug", "shorthand": "Bug"}]}"#,
                       "shorthands.json", in: store)
                 model.reloadFromDisk()
-                return window(model, .debugging)
+                return window(model, .sync)
+            },
+            State(name: "settings-debugging-history") {
+                let store = usedStore()
+                let versions = (try? store.versions()) ?? []
+                // Bring back settings.json as it was before the sync interval changed, as a version.
+                if versions.count > 3 { _ = try? store.restore(versions[3].id, file: "settings.json", author: .settingsWindow) }
+                return window(model(store) { model in
+                    model.selectedVersionID = model.versions.first { $0.summary.hasPrefix("Changed") || $0.summary.hasPrefix("Added") }?.id
+                }, .history)
+            },
+            State(name: "settings-debugging-history-latest") {
+                window(model(usedStore()), .history)
+            },
+            State(name: "settings-debugging-history-unavailable") {
+                let store = store(gitPath: "/nonexistent/git")
+                return window(model(store), .history)
+            },
+            State(name: "settings-debugging-rate-limits") {
+                let store = store()
+                _ = try? store.set(key: "pullRequestSource", value: "github", author: .settingsWindow)
+                return window(model(store), .rateLimits, sync: previewSync(Self.syncedStatus, source: .github))
+            },
+            State(name: "settings-debugging-rate-limits-mock") {
+                let store = store()
+                _ = try? store.prepare(author: .app)
+                return window(model(store), .rateLimits)
             },
         ]
+    }
+
+    /// Repositories as a team might keep them: acme/api, acme/web and globex/billing watched,
+    /// acme/docs and acme/legacy-billing kept with watching off, the last with nothing in the
+    /// index; shorthands for two; and "Code, tests, docs" for acme/web alone.
+    static func repositoryStore() -> ConfigurationStore {
+        let store = store()
+        _ = try? store.prepare(author: .app)
+        for name in ["acme/api", "acme/web", "globex/billing"] { _ = try? store.setRepositoryWatched(name, true, author: .settingsWindow) }
+        for name in ["acme/docs", "acme/legacy-billing"] { _ = try? store.setRepositoryWatched(name, false, author: .settingsWindow) }
+        _ = try? store.setShorthand(.repository, for: "acme/api", to: "API", author: .settingsWindow)
+        _ = try? store.setShorthand(.repository, for: "acme/web", to: "Web", author: .settingsWindow)
+        _ = try? store.chooseSizeBreakdown(FileKindsFile.codeTestsDocsID, for: "acme/web", author: .settingsWindow)
+        return store
     }
 
     /// "Code, tests, docs" for every repository, "Total only" for acme/docs, and a breakdown of
@@ -291,6 +300,12 @@ enum SettingsPreviews {
         status.hasLogin = true
         status.accountLogin = "robin-quill"
         status.lastSuccessAt = MockWorld.now.addingTimeInterval(-4 * 60)
+        status.lastListAt = MockWorld.now.addingTimeInterval(-4 * 60)
+        status.lastRun.graphQLRequests = 3
+        status.lastRun.graphQLPoints = 3
+        status.lastRun.restRequests = 14
+        status.lastRun.restNotModified = 9
+        status.session = status.lastRun + status.lastRun
         status.pullRequestCount = 42
         status.detailedCount = 40
         status.rateLimits["graphql"] = RateLimitReading(resource: "graphql", limit: 5000, remaining: 4870,

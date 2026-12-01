@@ -199,6 +199,7 @@ extension ControlCommand {
         text += "  pullRequestSource         \(settings.pullRequestSource.rawValue)\n"
         text += "  syncIntervalSeconds       \(settings.syncIntervalSeconds)\n"
         text += "  watchedRepositories       \(settings.watchedRepositories.isEmpty ? "(none)" : settings.watchedRepositories.joined(separator: ", "))\n"
+        text += "  unwatchedRepositories     \(settings.unwatchedRepositories.isEmpty ? "(none)" : settings.unwatchedRepositories.joined(separator: ", "))\n"
         text += "  sizeBreakdown             \(settings.sizeBreakdown)\n"
         let own = settings.sizeBreakdownByRepository.keys.sorted { $0.lowercased() < $1.lowercased() }
         text += "  sizeBreakdownByRepository \(own.isEmpty ? "(none)" : own.map { "\($0)=\(settings.sizeBreakdownByRepository[$0] ?? "")" }.joined(separator: ", "))\n"

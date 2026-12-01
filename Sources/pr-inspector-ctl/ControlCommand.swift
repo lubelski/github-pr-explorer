@@ -41,6 +41,8 @@ enum ControlCommand {
                                  diff, restore.
           shorthands             Short names drawn for repositories, people and
                                  organizations: list, set, remove.
+          repositories           The repositories in Settings, Repositories, and which are
+                                 watched in full: list, watch, unwatch, remove.
           lists                  The lists of the main window's navigation list: list,
                                  show, evaluate, add, change, move, remove.
           size-breakdowns        What the list's Size column shows: the total alone, or a
@@ -50,7 +52,8 @@ enum ControlCommand {
                                  and path patterns: list, set, remove, match.
           mcp                    Run as an MCP server over standard input and output, with
                                  the guide, the settings, the history, the lists, the
-                                 shorthands, the size breakdowns and the kinds of file as tools.
+                                 shorthands, the repositories, the size breakdowns and the
+                                 kinds of file as tools.
 
         Options:
           --version              Print the version of the app this tool shipped in.
@@ -179,6 +182,8 @@ enum ControlCommand {
             return config(rest, folder: folder)
         case "shorthands":
             return shorthands(rest, folder: folder)
+        case "repositories":
+            return repositories(rest, folder: folder)
         case "lists":
             return lists(rest, folder: folder, index: pullRequests)
         case "size-breakdowns":

@@ -384,7 +384,7 @@ public final class ConfigurationStore {
     /// The keys `set(key:value:)` takes.
     public static var settableKeys: [String] {
         ["appearance", "updatesAutomatically",
-         "pullRequestSource", "syncIntervalSeconds", "watchedRepositories",
+         "pullRequestSource", "syncIntervalSeconds", "watchedRepositories", "unwatchedRepositories",
          "sizeBreakdown", "sizeBreakdownByRepository"] + Experiment.allCases.map { "experiments.\($0.key)" }
     }
 
@@ -429,6 +429,10 @@ public final class ConfigurationStore {
             return .init(key: key, meaning: "Repositories whose every open pull request is synced, besides the ones that involve the signed-in person.",
                          form: "repositories written as owner/name, separated by commas, such as \"acme/api, acme/web\". An empty value watches none",
                          defaultValue: defaults.watchedRepositories.joined(separator: ", "))
+        case "unwatchedRepositories":
+            return .init(key: key, meaning: "Repositories kept in Settings, Repositories with watching off: only their pull requests that involve the signed-in person are synced. One also in watchedRepositories is watched. `repositories watch` and `repositories unwatch` move one between the two.",
+                         form: "repositories written as owner/name, separated by commas, such as \"acme/docs\". An empty value keeps none",
+                         defaultValue: defaults.unwatchedRepositories.joined(separator: ", "))
         case "sizeBreakdown":
             return .init(key: key, meaning: "What the Size column shows for every repository: the id of a size breakdown in \(FileKindsFile.fileName). \(FileKindsFile.totalOnlyID) shows the total alone; \(FileKindsFile.codeTestsDocsID) adds a line for each kind of file, then the sum under a rule.",
                          form: "a size breakdown's id, as `size-breakdowns list` shows them, such as \(FileKindsFile.codeTestsDocsID)",
@@ -475,14 +479,14 @@ public final class ConfigurationStore {
             change = { $0.syncIntervalSeconds = seconds }
         case "watchedRepositories":
             // A comma-separated list. An empty value watches none.
-            let names = value.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-            for name in names where Repository(fullName: name) == nil || !Repository.isPlainName(name) {
-                throw ConfigurationError("\"\(name)\" is not a repository written as owner/name, such as acme/api. Separate several with commas.")
-            }
-            var unique: [String] = []
-            for name in names where !unique.contains(where: { $0.lowercased() == name.lowercased() }) { unique.append(name) }
+            let unique = try Self.repositoryList(value)
             summary = unique.isEmpty ? "Watch no repositories in full" : "Watch \(unique.joined(separator: ", ")) in full"
             change = { $0.watchedRepositories = unique }
+        case "unwatchedRepositories":
+            let unique = try Self.repositoryList(value)
+            summary = unique.isEmpty ? "Keep no repositories with watching off"
+                : "Keep \(unique.joined(separator: ", ")) in Settings, Repositories with watching off"
+            change = { $0.unwatchedRepositories = unique }
         case "sizeBreakdown":
             let breakdown = try knownBreakdown(value)
             summary = "The Size column shows \(breakdown.name) for every repository"
@@ -524,6 +528,17 @@ public final class ConfigurationStore {
         if let breakdown = kinds.breakdown(id: id) { return breakdown }
         if id == FileKindsFile.totalOnlyID { return .totalOnly }
         throw ConfigurationError("There is no size breakdown \"\(id)\". Breakdowns: \(kinds.breakdowns.map(\.id).joined(separator: ", ")).")
+    }
+
+    /// Repositories separated by commas, each checked, the first spelling of each kept.
+    static func repositoryList(_ value: String) throws(ConfigurationError) -> [String] {
+        let names = value.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        for name in names where Repository(fullName: name) == nil || !Repository.isPlainName(name) {
+            throw ConfigurationError("\"\(name)\" is not a repository written as owner/name, such as acme/api. Separate several with commas.")
+        }
+        var unique: [String] = []
+        for name in names where !unique.contains(where: { $0.lowercased() == name.lowercased() }) { unique.append(name) }
+        return unique
     }
 
     /// `owner/name`, checked, as typed.

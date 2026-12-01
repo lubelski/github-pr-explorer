@@ -6,10 +6,11 @@ import PRInspectorCore
 ///
 /// It speaks JSON-RPC 2.0, one message per line, and offers tools: the configuration guide, the
 /// general settings and the history (`MCPServer+Configuration.swift`), the lists, the
-/// shorthands (`MCPServer+Shorthands.swift`), the size breakdowns and kinds of file
+/// shorthands (`MCPServer+Shorthands.swift`), the repositories in Settings
+/// (`MCPServer+Repositories.swift`), the size breakdowns and kinds of file
 /// (`MCPServer+FileKinds.swift`) and the sync (`MCPServer+Sync.swift`). They call the same
 /// functions as `ctl configuration-guide`, `ctl config`, `ctl lists`, `ctl shorthands`,
-/// `ctl size-breakdowns`, `ctl file-kinds` and `ctl sync`, so the two always agree, and every
+/// `ctl repositories`, `ctl size-breakdowns`, `ctl file-kinds` and `ctl sync`, so the two always agree, and every
 /// change is recorded in the configuration's history as made by "MCP".
 extension ControlCommand {
     static let mcpHelp = """
@@ -116,7 +117,7 @@ final class MCPServer {
                 "protocolVersion": version,
                 "capabilities": ["tools": ["listChanged": false]],
                 "serverInfo": ["name": "pr-inspector", "version": "1"],
-                "instructions": "Configure PR Inspector: its general settings, its lists, its shorthands, its size breakdowns and kinds of file, and their history, and sync its pull requests from GitHub. Call configuration_guide first: it lists the files, every filter field and value, the sort and grouping keys, the columns a list can turn off, the settings and their values, and which tool changes each. A list is a row of the main window's navigation list: a filter, a sort, a grouping, the table's columns it turns off and a one-line description. Pull Requests, the first row, is built in with the id \(SavedFilter.pullRequestsID); only its sort, grouping and columns can change. Try a filter with filter_evaluate before saving it as a list. Filters use one language: sets joined by OR, each holding conditions joined by AND. To show real pull requests: sync_check, then setting_set pullRequestSource github, then sync_run and sync_status.",
+                "instructions": "Configure PR Inspector: its general settings, its lists, its shorthands, the repositories it watches, its size breakdowns and kinds of file, and their history, and sync its pull requests from GitHub. Call configuration_guide first: it lists the files, every filter field and value, the sort and grouping keys, the columns a list can turn off, the settings and their values, and which tool changes each. A list is a row of the main window's navigation list: a filter, a sort, a grouping, the table's columns it turns off and a one-line description. Pull Requests, the first row, is built in with the id \(SavedFilter.pullRequestsID); only its sort, grouping and columns can change. Try a filter with filter_evaluate before saving it as a list. Filters use one language: sets joined by OR, each holding conditions joined by AND. To show real pull requests: sync_check, then setting_set pullRequestSource github, then sync_run and sync_status.",
             ]
         case "ping":
             result = [:]
@@ -269,7 +270,7 @@ final class MCPServer {
 
         default:
             return callShorthandTool(name, arguments) ?? callConfigurationTool(name, arguments) ?? callFileKindTool(name, arguments)
-                ?? callSyncTool(name, arguments) ?? .failure(.init("There is no tool \(name)."))
+                ?? callRepositoryTool(name, arguments) ?? callSyncTool(name, arguments) ?? .failure(.init("There is no tool \(name)."))
         }
     }
 
@@ -433,5 +434,5 @@ final class MCPServer {
         Tool(name: "list_remove",
              description: "Remove a list. The configuration's history keeps it, so it can be restored.",
              inputSchema: ["type": "object", "required": ["id"], "properties": ["id": ["type": "string"]]], readOnly: false),
-    ] + shorthandTools + fileKindTools + syncTools }
+    ] + shorthandTools + repositoryTools + fileKindTools + syncTools }
 }

@@ -6,6 +6,10 @@ import SwiftUI
 // `PullRequestTableRow`. Each draws its lines at the heights `PullRequestTableMetrics` gives, so
 // the table knows a row's height without drawing it. The table itself, its header and its
 // selection are AppKit's (`PullRequestTable`).
+//
+// What a cell names on GitHub is a link that a Command-click opens (Figma row F.12,
+// `listRowLink`): the repository, the number, the branch and its target, each label, the
+// author, each face of the reviewers, the checks and the comment total. They look as they did.
 
 private typealias Metrics = PullRequestTableMetrics
 
@@ -47,9 +51,11 @@ struct PullRequestFaceView: View {
 }
 
 /// Faces that overlap, the first on top. Each cuts a thin gap out of the faces under it, so
-/// the edges show on any background, a selected row's tint included.
+/// the edges show on any background, a selected row's tint included. In a row, each face is a
+/// link to its `addresses`, in the same order.
 struct PullRequestFaceStack: View {
     let faces: [PullRequestFace]
+    var addresses: [URL] = []
     var size: CGFloat = PullRequestTableMetrics.face
 
     var body: some View {
@@ -61,6 +67,7 @@ struct PullRequestFaceStack: View {
                             .frame(width: size + 3, height: size + 3)
                             .blendMode(.destinationOut)
                     }
+                    .listRowLink(addresses.indices.contains(position) ? addresses[position] : nil)
                     .zIndex(Double(faces.count - position))
             }
         }
@@ -87,10 +94,12 @@ struct PullRequestTableTitleCell: View {
                         .lineLimit(1)
                         .truncationMode(.middle)
                         .help(repository.help ?? "")
+                        .listRowLink(row.addresses.repository)
                 }
                 Text(row.number)
                     .foregroundStyle(.tertiary)
                     .fixedSize()
+                    .listRowLink(row.addresses.pullRequest)
             }
             .font(.system(size: 11))
             .frame(height: Metrics.smallLine)
@@ -108,10 +117,12 @@ struct PullRequestTableTitleCell: View {
             HStack(spacing: 4) {
                 Text(row.headBranch)
                     .truncationMode(.middle)
+                    .listRowLink(row.addresses.headBranch)
                 Text(verbatim: "\u{2192}")
                     .fixedSize()
                 Text(row.baseBranch)
                     .truncationMode(.middle)
+                    .listRowLink(row.addresses.baseBranch)
             }
             .font(.system(size: 11))
             .foregroundStyle(.secondary)
@@ -121,7 +132,7 @@ struct PullRequestTableTitleCell: View {
             .help(row.branches)
 
             if !row.labels.isEmpty {
-                PullRequestLabelsLine(labels: row.labels, shown: labelsShown)
+                PullRequestLabelsLine(labels: row.labels, shown: labelsShown, address: row.addresses.label)
                     .padding(.top, Metrics.labelGap)
             }
         }
@@ -130,10 +141,11 @@ struct PullRequestTableTitleCell: View {
 }
 
 /// Labels as quiet chips. What does not fit says how many it is, and pointing at the line
-/// lists them all.
+/// lists them all. In a row, each label shown is a link to its `address`.
 struct PullRequestLabelsLine: View {
     let labels: [String]
     let shown: Int
+    var address: ((String) -> URL)?
 
     @MainActor static let font = NSFont.systemFont(ofSize: 10, weight: .medium)
     static let chipPadding: CGFloat = 5
@@ -141,7 +153,9 @@ struct PullRequestLabelsLine: View {
 
     var body: some View {
         HStack(spacing: Self.spacing) {
-            ForEach(Array(labels.prefix(shown).enumerated()), id: \.offset) { _, label in chip(label, hidden: false) }
+            ForEach(Array(labels.prefix(shown).enumerated()), id: \.offset) { _, label in
+                chip(label, hidden: false).listRowLink(address?(label))
+            }
             if shown < labels.count { chip("+\(labels.count - shown)", hidden: true) }
         }
         .frame(height: Metrics.labelLine)
@@ -230,6 +244,7 @@ struct PullRequestTableOpenedCell: View {
                     .help(row.authorName.help ?? PullRequestTableDates.person(row.author))
             }
             .frame(height: Metrics.face)
+            .listRowLink(row.addresses.author)
             Text(row.opened)
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
@@ -272,7 +287,8 @@ struct PullRequestTableReviewersCell: View {
                 .help("No one is asked to review, and no one has reviewed")
         } else {
             VStack(alignment: .leading, spacing: Metrics.underGap) {
-                PullRequestFaceStack(faces: row.reviewers.prefix(Self.mostFaces).map(\.face))
+                let shown = row.reviewers.prefix(Self.mostFaces)
+                PullRequestFaceStack(faces: shown.map(\.face), addresses: shown.map(\.address))
                     .frame(height: Metrics.face)
                 Text(row.reviewerCount ?? "")
                     .font(.system(size: 11))
@@ -352,6 +368,7 @@ struct PullRequestTableReviewCell: View {
                     .lineLimit(1)
                     .frame(height: Metrics.smallLine)
                     .help("Conversation comments, comments on lines, and reviews with a body")
+                    .listRowLink(row.addresses.conversation)
             }
         }
     }
@@ -373,6 +390,7 @@ struct PullRequestTableChecksCell: View {
                         .frame(height: Metrics.stateLine)
                 }
             }
+            .listRowLink(row.addresses.checks)
             .statesReadout(row)
             if let lastPush = row.lastPush, let date = row.lastPushAt {
                 Text(lastPush)

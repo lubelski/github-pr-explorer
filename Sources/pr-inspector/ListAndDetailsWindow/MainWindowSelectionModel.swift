@@ -20,6 +20,10 @@ final class MainWindowSelectionModel {
     /// Which groups of a grouped list are open: as the list starts them, and then as the
     /// person clicks their headings. Kept while the app runs, not saved.
     var groupDisclosure = ListGroupDisclosure()
+    /// Whether the window is key and the list has the keyboard, for the File menu's Return.
+    var listKeyState = PullRequestTableKeyState()
+    /// What the File menu asks of the list: what is selected in it, in the list's order.
+    @ObservationIgnored let tableCommands = PullRequestTableCommands()
 
     @ObservationIgnored private let windowState: UserDefaults?
     /// Window state, not configuration: what is selected, under `Window.navigation`.

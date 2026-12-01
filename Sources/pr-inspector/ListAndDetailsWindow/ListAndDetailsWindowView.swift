@@ -76,7 +76,9 @@ struct ListAndDetailsWindowView: View {
 /// shown (`ListArrangement`), which may be a trial from the view editor.
 ///
 /// A click selects, Up and Down select as they move, Shift and Command add to the selection,
-/// and a double-click or Return opens what is selected in windows of their own. A click on
+/// and a double-click or Return opens what is selected in windows of their own. Command-Return
+/// opens it on GitHub, and a Command-click on something a row names on GitHub opens that. A
+/// right-click offers the opens, the copies and the row's other places on GitHub. A click on
 /// empty space clears nothing. A click on a column's header that sorts changes the list's one
 /// sort, as the view editor does, so a saved list says Edited until it is saved.
 ///
@@ -88,6 +90,8 @@ struct ListAndDetailsList: View {
     let windowSelection: MainWindowSelectionModel
     /// The pull request window's opener, which the app always sets.
     @Environment(\.pullRequestWindowOpener) private var opener
+    /// How an address on GitHub opens.
+    @Environment(\.gitHubOpener) private var gitHubOpener
     /// Set in renders, whose window is never in front.
     @Environment(\.listSelectionLooksFocused) private var selectionLooksFocused
 
@@ -106,6 +110,7 @@ struct ListAndDetailsList: View {
                     firstSortLevel: model.lists.arrangement.sortLevels.first,
                     revealKey: windowSelection.selection.listID,
                     selectionLooksFocused: selectionLooksFocused,
+                    commands: windowSelection.tableCommands,
                     actions: actions)
                 .onAppear { windowSelection.revealSelection(in: arranged) }
                 // Another list, or another sort or grouping: a selection in a group that only
@@ -135,6 +140,9 @@ struct ListAndDetailsList: View {
         return PullRequestTable.Actions(
             select: { [windowSelection] id in windowSelection.selectPullRequest(id) },
             open: { [opener] ids in ids.forEach { opener?.open($0) } },
+            openOnGitHub: { [gitHubOpener] addresses in gitHubOpener.open(addresses) },
+            copy: { PullRequestPasteboard.copy($0) },
+            keyStateChanged: { [windowSelection] state in windowSelection.listKeyState = state },
             toggleHeading: { [windowSelection] id in
                 guard let group = arranged().groups?.first(where: { $0.id == id }) else { return }
                 windowSelection.setGroup(group, open: !windowSelection.isGroupOpen(group))

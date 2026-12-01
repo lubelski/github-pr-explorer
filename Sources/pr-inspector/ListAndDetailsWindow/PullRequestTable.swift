@@ -11,6 +11,10 @@ import SwiftUI
 // header or sideways scrolling. The one place the table leaves the system's answer is how a
 // selected row is drawn: a tint and a bar at its leading edge, in front and behind, so the row
 // keeps its colors (F.11). The shape is carved out; what selects is still the system's.
+//
+// The things a row names on GitHub are links that a Command-click opens (F.12): the cells mark
+// where they are (`listRowLink`), and the table opens the one under a Command-click before it
+// would add the row to the selection. Every other click is the table's, as before.
 
 /// One line of the table: a group's heading in a grouped list, or a pull request.
 enum PullRequestTableItem: Hashable, Identifiable {
@@ -59,6 +63,8 @@ struct PullRequestTable: NSViewRepresentable {
     /// For renders, whose window is never in front: draw the selection as in front (true) or
     /// behind (false). Nil leaves it to the window.
     var selectionLooksFocused: Bool?
+    /// What the File menu asks of the list.
+    var commands: PullRequestTableCommands?
     var actions: Actions
 
     struct Actions {
@@ -66,6 +72,13 @@ struct PullRequestTable: NSViewRepresentable {
         var select: (PullRequest.ID) -> Void
         /// Return, a double-click or Open in Window.
         var open: ([PullRequest.ID]) -> Void
+        /// Command-Return, Open on GitHub and the row menu's other opens, and a Command-click on
+        /// a link in a row.
+        var openOnGitHub: ([URL]) -> Void
+        /// The row menu's copy commands.
+        var copy: (String) -> Void
+        /// Whether the window is key and the list has the keyboard, for the File menu.
+        var keyStateChanged: (PullRequestTableKeyState) -> Void
         /// A click on a group's heading.
         var toggleHeading: (String) -> Void
         /// A click on a column's header, for a column that sorts.
@@ -144,10 +157,14 @@ struct PullRequestTable: NSViewRepresentable {
         table.action = #selector(Coordinator.clicked(_:))
         table.doubleAction = #selector(Coordinator.doubleClicked(_:))
         table.returnPressed = { [weak coordinator] in coordinator?.openSelection() }
+        table.commandReturnPressed = { [weak coordinator] in coordinator?.openSelectionOnGitHub() }
+        table.linkClicked = { [weak coordinator] address in coordinator?.actions?.openOnGitHub([address]) }
+        table.keyStateChanged = { [weak coordinator] state in coordinator?.actions?.keyStateChanged(state) }
         let menu = NSMenu()
         menu.delegate = coordinator
         table.menu = menu
         coordinator.table = table
+        commands?.coordinator = coordinator
 
         let scroll = PullRequestTableScrollView()
         scroll.documentView = table
@@ -161,6 +178,7 @@ struct PullRequestTable: NSViewRepresentable {
     }
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
+        commands?.coordinator = context.coordinator
         context.coordinator.update(with: self)
     }
 
@@ -171,7 +189,7 @@ struct PullRequestTable: NSViewRepresentable {
         weak var table: PullRequestTableView?
         private var items: [PullRequestTableItem] = []
         private var rowsByID: [PullRequest.ID: Int] = [:]
-        private var actions: Actions?
+        private(set) var actions: Actions?
         private var looksFocused: Bool?
         private var revealKey: String?
         /// The pull requests selected, in the order they were added.
@@ -279,14 +297,19 @@ struct PullRequestTable: NSViewRepresentable {
 
         /// The pull requests a click on `row` means: the selection when the row is in it, or
         /// the row alone.
-        private func ids(clicked row: Int) -> [PullRequest.ID] {
-            guard let tableView = table, items.indices.contains(row), let id = items[row].row?.id else { return [] }
-            return tableView.selectedRowIndexes.contains(row) ? orderedSelection() : [id]
+        private func rows(clicked row: Int) -> [PullRequestTableRow] {
+            guard let tableView = table, items.indices.contains(row), let clicked = items[row].row else { return [] }
+            return tableView.selectedRowIndexes.contains(row) ? selectedRows() : [clicked]
         }
 
         /// The selection in the list's order.
-        private func orderedSelection() -> [PullRequest.ID] {
-            table?.selectedRowIndexes.compactMap { items.indices.contains($0) ? items[$0].row?.id : nil } ?? []
+        private func selectedRows() -> [PullRequestTableRow] {
+            table?.selectedRowIndexes.compactMap { items.indices.contains($0) ? items[$0].row : nil } ?? []
+        }
+
+        /// The selection's pull requests in the list's order.
+        func orderedSelection() -> [PullRequest.ID] {
+            selectedRows().map(\.id)
         }
 
         func openSelection() {
@@ -294,9 +317,15 @@ struct PullRequestTable: NSViewRepresentable {
             if !ids.isEmpty { actions?.open(ids) }
         }
 
+        /// Command-Return: what is selected, on GitHub.
+        func openSelectionOnGitHub() {
+            let addresses = selectedRows().map(\.addresses.pullRequest)
+            if !addresses.isEmpty { actions?.openOnGitHub(addresses) }
+        }
+
         @objc func doubleClicked(_ sender: Any?) {
             guard let tableView = table else { return }
-            let ids = ids(clicked: tableView.clickedRow)
+            let ids = rows(clicked: tableView.clickedRow).map(\.id)
             if !ids.isEmpty { actions?.open(ids) }
         }
 
@@ -307,20 +336,40 @@ struct PullRequestTable: NSViewRepresentable {
             actions?.toggleHeading(heading.id)
         }
 
+        // MARK: The row's menu
+
+        /// A row's right-click menu (F.12): Open in Window and Open on GitHub, with the keys the
+        /// File menu answers, then the copy commands, then the other places on GitHub. For
+        /// several pull requests, what is about one is left out (`PullRequestRowMenuItem`).
         func menuNeedsUpdate(_ menu: NSMenu) {
             menu.removeAllItems()
             guard let tableView = table else { return }
-            let ids = ids(clicked: tableView.clickedRow)
-            guard !ids.isEmpty else { return }
-            let item = NSMenuItem(title: ids.count == 1 ? "Open in Window" : "Open \(ids.count) in Windows",
-                                  action: #selector(openFromMenu(_:)), keyEquivalent: "")
-            item.target = self
-            item.representedObject = ids
-            menu.addItem(item)
+            let rows = rows(clicked: tableView.clickedRow)
+            for (position, section) in PullRequestRowMenuItem.sections(count: rows.count).enumerated() {
+                if position > 0 { menu.addItem(.separator()) }
+                for command in section {
+                    let item = NSMenuItem(title: command.title(count: rows.count), action: #selector(chooseFromMenu(_:)),
+                                          keyEquivalent: command.key == nil ? "" : "\r")
+                    item.keyEquivalentModifierMask = command.key == .commandReturn ? .command : []
+                    item.target = self
+                    item.representedObject = RowMenuChoice(command: command, rows: rows)
+                    menu.addItem(item)
+                }
+            }
         }
 
-        @objc private func openFromMenu(_ item: NSMenuItem) {
-            if let ids = item.representedObject as? [PullRequest.ID] { actions?.open(ids) }
+        private struct RowMenuChoice {
+            var command: PullRequestRowMenuItem
+            var rows: [PullRequestTableRow]
+        }
+
+        @objc private func chooseFromMenu(_ item: NSMenuItem) {
+            guard let choice = item.representedObject as? RowMenuChoice else { return }
+            switch choice.command {
+            case .openInWindow: actions?.open(choice.rows.map(\.id))
+            case .copy(let copy): actions?.copy(copy.text(choice.rows))
+            default: if let addresses = choice.command.addresses(choice.rows) { actions?.openOnGitHub(addresses) }
+            }
         }
 
         // MARK: Sorting
@@ -516,26 +565,177 @@ final class PullRequestTableScrollView: NSScrollView {
     }
 }
 
-/// The table, with Return opening the selection, as a double-click does.
+/// Whether the list's window is key and the list has the keyboard: File, Open in Window answers
+/// Return only then, so Return still reaches a text field, a sheet or a popover.
+struct PullRequestTableKeyState: Equatable {
+    var windowIsKey = false
+    var listIsFirstResponder = false
+}
+
+/// What the File menu asks of the list: what is selected in it, in the list's order.
+@MainActor
+final class PullRequestTableCommands {
+    weak var coordinator: PullRequestTable.Coordinator?
+
+    var selection: [PullRequest.ID] { coordinator?.orderedSelection() ?? [] }
+}
+
+/// The table, with Return opening the selection, as a double-click does, and Command-Return
+/// opening it on GitHub. The File menu's commands answer the same keys while the list has the
+/// keyboard; these are for when it does not catch them.
+///
+/// A Command-click on a link in a row opens it and leaves the selection as it was. A
+/// Command-click anywhere else adds the row to the selection or takes it away, as in any Mac list,
+/// and every other click is the table's own.
 final class PullRequestTableView: NSTableView {
     var returnPressed: (() -> Void)?
+    var commandReturnPressed: (() -> Void)?
+    var linkClicked: ((URL) -> Void)?
+    var keyStateChanged: ((PullRequestTableKeyState) -> Void)?
+
+    /// The modifier keys that matter here, with Caps Lock and the keypad's left out.
+    private static func modifiers(_ flags: NSEvent.ModifierFlags) -> NSEvent.ModifierFlags {
+        flags.intersection([.command, .shift, .option, .control])
+    }
 
     override func keyDown(with event: NSEvent) {
-        if event.keyCode == 36 || event.keyCode == 76, event.modifierFlags.intersection(.deviceIndependentFlagsMask).isEmpty {
-            returnPressed?()
-        } else {
-            super.keyDown(with: event)
+        if event.keyCode == 36 || event.keyCode == 76 {
+            switch Self.modifiers(event.modifierFlags) {
+            case []: returnPressed?(); return
+            case .command: commandReturnPressed?(); return
+            default: break
+            }
         }
+        super.keyDown(with: event)
+    }
+
+    // MARK: Links
+
+    /// A Command-click on a link is the link's. Every other click goes to the table as it came.
+    override func mouseDown(with event: NSEvent) {
+        if opensLink(event) { return }
+        super.mouseDown(with: event)
+    }
+
+    /// For a Command-click on a link, opens it and returns true. The second click of a
+    /// double-click opens nothing more, and is the link's too. Any other click returns false and
+    /// opens nothing.
+    func opensLink(_ event: NSEvent) -> Bool {
+        guard Self.modifiers(event.modifierFlags) == .command, let address = link(at: convert(event.locationInWindow, from: nil)) else {
+            return false
+        }
+        if event.clickCount == 1 { linkClicked?(address) }
+        return true
+    }
+
+    /// The address of the link at `point`, in the table's coordinates, if a row's cell has one
+    /// there.
+    func link(at point: NSPoint) -> URL? {
+        let row = row(at: point)
+        let column = column(at: point)
+        guard row >= 0, column >= 0, let cell = view(atColumn: column, row: row, makeIfNecessary: false) as? HostingCell else {
+            return nil
+        }
+        return cell.link(at: cell.convert(point, from: self))
+    }
+
+    /// While Command is held over a link, the pointer is a pointing hand.
+    private var linkTracking: NSTrackingArea?
+    private var showsLinkPointer = false
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if linkTracking == nil {
+            let area = NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+                                      owner: self, userInfo: nil)
+            addTrackingArea(area)
+            linkTracking = area
+        }
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        super.mouseMoved(with: event)
+        updateLinkPointer(event.modifierFlags, at: event.locationInWindow)
+    }
+
+    override func flagsChanged(with event: NSEvent) {
+        super.flagsChanged(with: event)
+        if let location = window?.mouseLocationOutsideOfEventStream { updateLinkPointer(event.modifierFlags, at: location) }
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        super.mouseExited(with: event)
+        updateLinkPointer([], at: event.locationInWindow)
+    }
+
+    private func updateLinkPointer(_ flags: NSEvent.ModifierFlags, at locationInWindow: NSPoint) {
+        let overLink = Self.modifiers(flags) == .command && link(at: convert(locationInWindow, from: nil)) != nil
+        if overLink {
+            NSCursor.pointingHand.set()
+            showsLinkPointer = true
+        } else if showsLinkPointer {
+            NSCursor.arrow.set()
+            showsLinkPointer = false
+        }
+    }
+
+    // MARK: Having the keyboard
+
+    private var keyState = PullRequestTableKeyState()
+
+    override func becomeFirstResponder() -> Bool {
+        let became = super.becomeFirstResponder()
+        if became { report(PullRequestTableKeyState(windowIsKey: window?.isKeyWindow == true, listIsFirstResponder: true)) }
+        return became
+    }
+
+    override func resignFirstResponder() -> Bool {
+        let resigned = super.resignFirstResponder()
+        if resigned { report(PullRequestTableKeyState(windowIsKey: window?.isKeyWindow == true, listIsFirstResponder: false)) }
+        return resigned
+    }
+
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        if let window {
+            NotificationCenter.default.removeObserver(self, name: NSWindow.didBecomeKeyNotification, object: window)
+            NotificationCenter.default.removeObserver(self, name: NSWindow.didResignKeyNotification, object: window)
+        }
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if let window {
+            NotificationCenter.default.addObserver(self, selector: #selector(windowKeyChanged(_:)),
+                                                   name: NSWindow.didBecomeKeyNotification, object: window)
+            NotificationCenter.default.addObserver(self, selector: #selector(windowKeyChanged(_:)),
+                                                   name: NSWindow.didResignKeyNotification, object: window)
+        }
+        windowKeyChanged(nil)
+    }
+
+    @objc private func windowKeyChanged(_ notification: Notification?) {
+        report(PullRequestTableKeyState(windowIsKey: window?.isKeyWindow == true, listIsFirstResponder: window?.firstResponder === self))
+    }
+
+    /// After the event that changed it, so no view's state changes while SwiftUI updates.
+    private func report(_ state: PullRequestTableKeyState) {
+        guard state != keyState else { return }
+        keyState = state
+        DispatchQueue.main.async { [weak self] in self?.keyStateChanged?(state) }
     }
 }
 
 /// A cell: SwiftUI content, with room on each side. It takes no clicks itself, so every click
 /// is the table's: selecting, extending the selection, a double-click, a right-click. Pointing
-/// still reaches the content, for its hover readouts.
+/// still reaches the content, for its hover readouts. It keeps where its content's links are,
+/// for the table's Command-click.
 final class HostingCell: NSTableCellView {
     private let hosting = NSHostingView(rootView: AnyView(EmptyView()))
     private var leadingConstraint: NSLayoutConstraint?
     private var trailingConstraint: NSLayoutConstraint?
+    /// The content's links, in the hosting view's coordinates, the one on top first.
+    private(set) var links: [ListRowLink] = []
 
     static func make(in tableView: NSTableView, identifier: String, leading: CGFloat, trailing: CGFloat) -> HostingCell {
         let id = NSUserInterfaceItemIdentifier("cell." + identifier)
@@ -570,7 +770,17 @@ final class HostingCell: NSTableCellView {
                 .padding(.vertical, PullRequestTableMetrics.rowPadding)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .clipped()
+                .coordinateSpace(.named(ListRowLinks.space))
+                .onPreferenceChange(ListRowLinks.self) { [weak self] links in
+                    MainActor.assumeIsolated { self?.links = links }
+                }
         )
+    }
+
+    /// The address of the link at `point`, in the cell's coordinates.
+    func link(at point: NSPoint) -> URL? {
+        let inContent = hosting.convert(point, from: self)
+        return links.first { $0.frame.contains(inContent) }?.address
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }

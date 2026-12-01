@@ -9,6 +9,10 @@ import SwiftUI
 /// It draws with views the rest of the app shares: the diff's rows (`InlineDiffRow`,
 /// `SideBySideDiffRow`), the description (`PullRequestDescription`), the four states, tags and
 /// counts, and `Style`.
+///
+/// Open on GitHub is in the title bar (Figma row F.16), and File, Open on GitHub (Command-Return)
+/// opens the same. What the window names on GitHub opens with a plain click, as F.12 proposes:
+/// the repository, the number, the author, the checks, and each file's ↗.
 struct PullRequestWindowView: View {
     let model: AppModel
     let pullRequest: PullRequest
@@ -56,18 +60,23 @@ struct PullRequestWindowView: View {
         .background(Style.surface)
         .environment(\.shorthands, model.shorthands)
         .pullRequestWindowTitleBar(title: PullRequestWindowTitle.text(for: pullRequest)) {
-            // Disabled, as the main window's action buttons are: the app reads pull requests and
-            // does not write to GitHub yet, so the tooltip says so. The title bar has no room for
-            // the main window's "Read-only for now" line. What the window does after Approve is
-            // not decided.
             HStack(spacing: 8) {
-                Button("Comment") {}
-                Button("Approve") {}.buttonStyle(.borderedProminent)
+                PullRequestWindowOpenOnGitHubButton(address: GitHubAddress.pullRequest(pullRequest.reference))
+                // Disabled, as the main window's action buttons are: the app reads pull requests
+                // and does not write to GitHub yet, so the tooltip says so. The title bar has no
+                // room for the main window's "Read-only for now" line. What the window does after
+                // Approve is not decided.
+                HStack(spacing: 8) {
+                    Button("Comment") {}
+                    Button("Approve") {}.buttonStyle(.borderedProminent)
+                }
+                .disabled(true)
+                .help(ReadOnlyNote.help)
             }
             .controlSize(.small)
-            .disabled(true)
-            .help(ReadOnlyNote.help)
         }
+        // What File, Open on GitHub opens while this window is in front.
+        .focusedSceneValue(\.pullRequestWindowAddress, GitHubAddress.pullRequest(pullRequest.reference))
         .task(id: pullRequest.files) { await diffs.load(pullRequest) }
         .onChange(of: mode) { _, chosen in if let windowState { chosen.remember(in: windowState) } }
     }
@@ -201,7 +210,7 @@ struct PullRequestWindowDiffSide: View {
         PullRequestWindowFolderHeader(folder: folder, kind: kind) { chosenKinds[folder.path] = $0 }
             .padding(.top, isFirst ? 0 : 14)
         ForEach(folder.files(of: kind), id: \.path) { file in
-            PullRequestWindowFileHeader(file: file)
+            PullRequestWindowFileHeader(file: file, address: GitHubAddress.file(file, in: pullRequest))
                 .cardSides()
                 .id(file.path)
             fileRows(file, width: width - 2)
@@ -338,9 +347,11 @@ struct PullRequestWindowKindTab: View {
     }
 }
 
-/// A file's line inside its folder's card: its name, what happened to it, and its counts.
+/// A file's line inside its folder's card: its name, what happened to it, its counts, and a ↗
+/// that opens it on GitHub at the pull request's last commit, or, removed, in its changes there.
 struct PullRequestWindowFileHeader: View {
     let file: ChangedFile
+    let address: URL
 
     var body: some View {
         HStack(spacing: 8) {
@@ -363,6 +374,16 @@ struct PullRequestWindowFileHeader: View {
             }
             Spacer(minLength: 8)
             FileCounts(file: file).font(.system(size: 11.5))
+            GitHubLink(address: address) {
+                Image(systemName: "arrow.up.right")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 16, height: 16)
+                    .contentShape(Rectangle())
+            }
+            .help(file.changeKind == .removed ? "Open this file in the pull request\u{2019}s changes on GitHub"
+                  : "Open this file on GitHub as it is at the pull request\u{2019}s last commit")
+            .accessibilityLabel("Open \(PullRequestFileFolder.name(of: file.path)) on GitHub")
         }
         .padding(.horizontal, 12)
         .frame(height: 30)
@@ -455,22 +476,31 @@ struct PullRequestWindowDescriptionSide: View {
 
     var body: some View {
         let shorthands = model.shorthands
+        let addresses = PullRequestAddresses(pullRequest)
         ScrollView(.vertical) {
             VStack(alignment: .leading, spacing: 12) {
                 Text(pullRequest.title)
                     .font(.system(size: 19, weight: .semibold))
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
+                // "acme/api #4826 · ada-park": the repository, the number and the author each open
+                // on GitHub.
                 HStack(spacing: 0) {
-                    Text(verbatim: PullRequestWindowTitle.reference(for: pullRequest))
+                    GitHubLink(address: addresses.repository) { Text(verbatim: pullRequest.repository.fullName) }
+                    Text(verbatim: " ")
+                    GitHubLink(address: addresses.pullRequest) { Text(verbatim: "#\(pullRequest.number)") }
                     Text(verbatim: " · ").foregroundStyle(.tertiary)
-                    Text(model.index.viewer.isViewer(pullRequest.author) ? "you" : shorthands.name(for: pullRequest.author).text)
+                    GitHubLink(address: addresses.author) {
+                        Text(model.index.viewer.isViewer(pullRequest.author) ? "you" : shorthands.name(for: pullRequest.author).text)
+                    }
                 }
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
-                // The four states, where the status badge was until 2026-11-30.
-                PullRequestStatesLine(states: model.states(for: pullRequest), baseBranch: pullRequest.baseBranch)
+                // The four states, where the status badge was until 2026-11-30. The checks open
+                // the checks on GitHub.
+                PullRequestStatesLine(states: model.states(for: pullRequest), baseBranch: pullRequest.baseBranch,
+                                      checksAddress: addresses.checks)
                 PullRequestWindowWrappingRow(spacing: 6) {
                     ForEach(PullRequestKindTotal.totals(pullRequest.files)) { total in
                         PullRequestWindowKindTotal(total: total)

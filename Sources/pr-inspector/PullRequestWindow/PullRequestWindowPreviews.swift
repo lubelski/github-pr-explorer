@@ -215,7 +215,7 @@ enum PullRequestWindowPreviews {
 
     /// Where Aa's popover is drawn: its trailing edge from the window's, and its top.
     static let diffOptionsTrailing: CGFloat = 10
-    static let diffOptionsTop: CGFloat = 177
+    static let diffOptionsTop: CGFloat = 155
 
     /// The pull request with the most files, given a long description: the mock world's longest
     /// bodies one after another, images and all. The mock world has no one pull request with

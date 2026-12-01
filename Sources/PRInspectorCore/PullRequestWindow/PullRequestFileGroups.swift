@@ -82,7 +82,7 @@ extension PullRequestFileFolder {
 }
 
 /// The added and removed line counts of one kind of file across a pull request, for the line of
-/// totals under the window's title.
+/// totals at the end of the window's lens bar, with the Changes lens chosen.
 public struct PullRequestKindTotal: Sendable, Hashable, Identifiable {
     public var kind: FileKind
     public var files: Int

@@ -23,7 +23,7 @@
       "items": { "$ref": "#/$defs/kind" }
     },
     "displayOrder": {
-      "description": "Optional. Kinds' ids in the order the pull request window shows them: its tabs, the tab a folder opens on, and the totals under its title. Kinds it leaves out come after, in the order of kinds. It changes no file's kind: tests are tried before code, and code is shown first. Without it, the order is code, tests, docs, other, skipping any id the file has no kind for. Each id must be a kind here, once, which this schema cannot check.",
+      "description": "Optional. Kinds' ids in the order the pull request window shows them: its tabs, the tab a folder opens on, and the totals in its Changes lens. Kinds it leaves out come after, in the order of kinds. It changes no file's kind: tests are tried before code, and code is shown first. Without it, the order is code, tests, docs, other, skipping any id the file has no kind for. Each id must be a kind here, once, which this schema cannot check.",
       "type": "array",
       "items": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" }
     },

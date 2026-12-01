@@ -362,7 +362,7 @@ enum MockGenerated {
 
     // MARK: Helpers
 
-    private static func makeTitle(profile: MockRepositoryProfile, area: MockArea, rng: inout SeededGenerator, used: inout Set<String>) -> String {
+    static func makeTitle(profile: MockRepositoryProfile, area: MockArea, rng: inout SeededGenerator, used: inout Set<String>) -> String {
         for _ in 0..<40 {
             let title = "\(rng.pick(profile.actions)) \(rng.pick(area.subjects))"
             if !used.contains(title) {

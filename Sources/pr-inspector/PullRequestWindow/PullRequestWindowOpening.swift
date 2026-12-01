@@ -79,7 +79,7 @@ struct PullRequestWindows: Scene {
         WindowGroup(id: Self.id, for: PullRequest.ID.self) { $id in
             PullRequestWindowRoot(model: model, id: id)
         }
-        .defaultSize(width: 1360, height: 880)
+        .defaultSize(PullRequestWindowView.defaultSize)
         .windowResizability(.contentMinSize)
         .commandsRemoved()
         .restorationBehavior(.disabled)

@@ -14,7 +14,7 @@ import SwiftUI
 /// The badge's hover readout, hovering, clicks, keys and scrolling cannot be drawn offscreen.
 @MainActor
 enum ListAndDetailsPreviews {
-    static let size = CGSize(width: 1480, height: 900)
+    static let size = ListAndDetailsWindowView.defaultSize
     static let laptop = CGSize(width: 1280, height: 800)
 
     static func states() -> [SettingsPreviews.State] {
@@ -106,11 +106,12 @@ enum ListAndDetailsPreviews {
     /// The window over a model of the mock world, with `pullRequest` selected in Pull Requests. With `replacing`, the pull request takes the place of the one with its id.
     /// `lists`, when given, takes the place of the default lists, so a render can give a list a
     /// sort, a grouping or a description. `prepare` gets the window's selection once it shows,
-    /// such as to close a group.
+    /// such as to close a group. `world` is the standard mock world unless another is given,
+    /// such as the hard set.
     static func window(_ pullRequest: PullRequest?, replacing: Bool, opener: Bool,
                        navigation: ((AppModel) -> MainWindowSelection)?, settings: SettingsSheetContext? = nil,
-                       lists: [SavedFilter]? = nil, prepare: ((MainWindowSelectionModel) -> Void)? = nil) -> AnyView {
-        let world = MockWorld.standard
+                       lists: [SavedFilter]? = nil, world: MockWorld = .standard,
+                       prepare: ((MainWindowSelectionModel) -> Void)? = nil) -> AnyView {
         var pullRequests = world.pullRequests
         if replacing, let pullRequest, let index = pullRequests.firstIndex(where: { $0.id == pullRequest.id }) {
             pullRequests[index] = pullRequest

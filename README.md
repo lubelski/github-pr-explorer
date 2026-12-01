@@ -46,10 +46,23 @@ scripts/bundle.sh
 `scripts/render-previews.sh` draws states of the windows and of Settings to PNG files in `build/renders`, light and dark, without putting a window on screen. Use it for pull request evidence.
 
 ```sh
-scripts/render-previews.sh                            # every state
+scripts/render-previews.sh                            # every state, about five minutes
 scripts/render-previews.sh --list                     # the state names
 scripts/render-previews.sh list-and-details-selected   # one state
+scripts/render-previews.sh 'hard-*-main-least'         # every state a pattern matches; quote it
 scripts/render-previews.sh --pr 3 list-and-details-selected  # attach to pull request 3
+```
+
+### The hard set
+
+Beside the standard mock world, the core library has a second one, `MockWorld.hardCases`: pull requests shaped to break a layout, found in real pull requests and rebuilt with placeholder names. Each is a `MockHardCase`, such as 13 people and 6 teams asked to review, a draft with conflicts and failed checks, 97 files of repeated edits to tests and docs, a branch last pushed 26 days ago, ten months open with 136 comments, a list wrapped in a function, a title of about 250 characters, 52 checks with 31 failed, 412 files, a description that is one table, a bot author and a stack of three. It also has a repository of 300 open pull requests, `acme/platform`, beside one with a single one. It is a world of its own so the standard world, the tests built on it and the default window's references stay as they are. `HardCasesTests` pins each case's shape.
+
+The renders draw both windows against it at each window's least, default and greatest widths: `hard-<case>-main-<width>` is the main window on the list "Hard cases" with the case selected, `hard-<case>-window-<width>` is the case's own window, and `hard-repositories-main-<width>` groups Pull Requests by repository. The widths are `least`, `default` and `greatest`; neither window has a greatest of its own, so it is 2,560 points, a window filling a 27-inch 5K display. A design pass is judged on these.
+
+```sh
+scripts/render-previews.sh 'hard-*'                    # all 105, light and dark
+scripts/render-previews.sh 'hard-many-reviewers-*'     # one case, both windows, three widths
+scripts/render-previews.sh --appearances light 'hard-*-window-least'
 ```
 
 `scripts/check-default-window-renders.sh` keeps the default window from changing by accident. It redraws a few states of the window, with every experiment off and in light only, and compares each with its reference image in `docs/reference-renders/default-window` byte for byte. The renders come out the same on every run, so any difference is a real change. Run it before merging anything that touches `Sources/`. It exits 1 and names each state that differs, and leaves the new image in `build/reference-render-check` to open beside the reference.
@@ -222,6 +235,16 @@ With the tool linked onto your PATH, `"command": "pr-inspector-ctl"` is enough.
 
 From a checkout, put `swift run` in front of each command. Built that way, outside the app, `--version` says `dev (0) · unbundled`.
 
+## Working in this repo
+
+What a session new to the repository needs first:
+
+- Build in a worktree under `.wt/`, never in the main checkout. A new worktree's first `swift build` takes well under a minute, and `swift test` runs every suite in a few seconds.
+- The mock data is in `Sources/PRInspectorCore/Mock/`. A pull request there is a `MockPullRequestSpec`, and `MockPullRequestFactory` fills in everything a spec leaves out from a generator seeded by the pull request's reference. So a change to the factory can change every pull request after it: check that the standard world is the same with `swift run pr-inspector-ctl mock-data export <folder>` before and after, and `diff -r` the two folders.
+- A file's kind (App, Tests, Docs, Other) is `PullRequestFileKind(path:)`. A folder named `test`, `tests`, `testing`, `spec`, `fixtures` and the like makes every file in it a test, a `.md` file in `docs/testing/` too.
+- Render states are in `ListAndDetailsPreviews`, `PullRequestWindowPreviews`, `HardCasePreviews` and the Settings previews, each a name, a size and a view. `scripts/render-previews.sh <name>` draws one into `build/renders`; look at the PNG before attaching it.
+- Before a pull request that touches `Sources/`: `swift build`, `swift test`, `scripts/bundle.sh`, `scripts/check-default-window-renders.sh`.
+
 ## Where things are
 
 | File | What it holds |
@@ -232,7 +255,7 @@ From a checkout, put `swift run` in front of each command. Built that way, outsi
 | [planning/ideas.md](planning/ideas.md) | Ideas the owner has raised. None is a plan. |
 | [planning/research/](planning/research/) | What was learned about GitHub's data sources and about existing tools. |
 | [AGENTS.md](AGENTS.md) | How to work in this repository. |
-| [Sources/PRInspectorCore/](Sources/PRInspectorCore/) | The models, the status sentence, the index protocol, and the mock world in `Mock/`. |
+| [Sources/PRInspectorCore/](Sources/PRInspectorCore/) | The models, the status sentence, the index protocol, and the mock worlds in `Mock/`: the standard one, and the hard set in `MockHardCases.swift`. |
 | [Sources/PRInspectorCore/Configuration/](Sources/PRInspectorCore/Configuration/) | The configuration folder: settings, validation, the folder watcher, and history. |
 | [schemas/](schemas/) | The JSON Schemas for the configuration files. |
 | [Sources/PRInspectorCore/Markdown/](Sources/PRInspectorCore/Markdown/) | The description's markdown, parsed without SwiftUI. |

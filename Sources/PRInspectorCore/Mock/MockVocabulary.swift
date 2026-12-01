@@ -44,9 +44,18 @@ enum MockVocabulary {
         case MockCast.web: web
         case MockCast.infra: infra
         case MockCast.globexBilling: globexBilling
+        case MockHardCases.crowdedRepository: crowded
         default: docs
         }
     }
+
+    /// The hard set's crowded repository: the API's areas and checks, under another name.
+    static let crowded: MockRepositoryProfile = {
+        var profile = api
+        profile.repository = MockHardCases.crowdedRepository
+        profile.firstNumber = 28_400
+        return profile
+    }()
 
     static let api = MockRepositoryProfile(
         repository: MockCast.api,

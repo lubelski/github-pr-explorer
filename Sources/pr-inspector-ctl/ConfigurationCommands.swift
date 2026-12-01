@@ -203,6 +203,12 @@ extension ControlCommand {
         text += "  sizeBreakdown             \(settings.sizeBreakdown)\n"
         let own = settings.sizeBreakdownByRepository.keys.sorted { $0.lowercased() < $1.lowercased() }
         text += "  sizeBreakdownByRepository \(own.isEmpty ? "(none)" : own.map { "\($0)=\(settings.sizeBreakdownByRepository[$0] ?? "")" }.joined(separator: ", "))\n"
+        text += "  diffHidesWhitespace       \(settings.diffHidesWhitespace)\n"
+        text += "  diffMarksChangedWords     \(settings.diffMarksChangedWords)\n"
+        text += "  diffGraysUnchangedLines   \(settings.diffGraysUnchangedLines)\n"
+        text += "  diffShowsLineNumbers      \(settings.diffShowsLineNumbers)\n"
+        text += "  diffCodeSize              \(settings.diffCodeSize)\n"
+        text += "  diffLineSpacing           \(settings.diffLineSpacing.rawValue)\n"
         if Experiment.allCases.isEmpty {
             text += "  experiments               none right now\n"
         } else {

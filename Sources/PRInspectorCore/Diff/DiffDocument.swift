@@ -146,6 +146,9 @@ public struct DiffDocument: Sendable, Hashable {
     public var body: Body
     public var rows: [DiffRow]
     public var sideBySideRows: [SideBySideRow]
+    /// The lines as the Changes lens draws them, for each choice of the helpers that change
+    /// which lines there are (`DiffLayout.Options`). Empty unless `body` is `.lines`.
+    public var layouts: [DiffLayout.Options: DiffLayout]
 
     /// A tab is drawn as this many spaces.
     public static let tabWidth = 4
@@ -160,6 +163,7 @@ public struct DiffDocument: Sendable, Hashable {
         deletions = file.deletions
         rows = []
         sideBySideRows = []
+        layouts = [:]
 
         if file.isBinary {
             body = .binary
@@ -264,6 +268,33 @@ public struct DiffDocument: Sendable, Hashable {
 
         self.rows = rows
         sideBySideRows = side
+        let hunks = side.compactMap(\.hunk)
+        for options in DiffLayout.Options.all {
+            layouts[options] = DiffLayout(rows: rows, hunks: hunks, options: options)
+        }
+    }
+
+    /// The lines for these options, or nil when the file has none to show.
+    public func layout(_ options: DiffLayout.Options) -> DiffLayout? { layouts[options] }
+
+    /// GitHub sent no patch, though the file has changed lines: it leaves the patch out for a
+    /// very large diff. Nothing can be shown or compared line by line.
+    public var patchIsMissing: Bool {
+        body == .noPatch && additions + deletions > 0
+    }
+
+    /// The patch holds fewer added or removed lines than the file's counts: GitHub cut it short.
+    /// What it holds is shown and compared; the rest is not there to compare.
+    public var patchIsCutShort: Bool {
+        guard body == .lines else { return false }
+        return rows.count { $0.kind == .added } < additions || rows.count { $0.kind == .removed } < deletions
+    }
+
+    /// Whether the patch could not be read because it ends before its last hunk does, as a
+    /// patch cut short in the middle of a hunk does.
+    public var patchEndsInsideAHunk: Bool {
+        if case .unreadable(let problem) = body { return problem.hasPrefix("truncatedHunk") }
+        return false
     }
 
     /// How many rows a mode has.

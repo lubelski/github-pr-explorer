@@ -34,7 +34,7 @@ import Testing
     }
 
     @Test func theHardCasesListHoldsEveryCaseAndNothingElse() {
-        let context = FilterContext(viewer: world.viewer, now: world.now)
+        let context = FilterContext(viewer: world.viewer)
         let listed = Set(MockHardCases.list.filter.pullRequests(in: world.pullRequests, context: context).map(\.reference))
         #expect(listed == Set(MockHardCase.allCases.flatMap(\.references)))
     }
@@ -156,6 +156,9 @@ import Testing
         #expect(pr.mergeState.mergeability == .conflicting)
         #expect(checks(pr, .failed) == 3)
         #expect(pr.checks.allSatisfy { $0.state.isFinished })
+        // All three show at once, none chosen over another.
+        let states = pr.states(for: world.viewer)
+        #expect(states.status == .draft && states.merge == .conflicts && states.checks.failed == 3)
     }
 
     @Test func approvedWithFailedCheck() throws {

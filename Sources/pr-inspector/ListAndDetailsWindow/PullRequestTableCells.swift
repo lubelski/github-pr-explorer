@@ -104,14 +104,21 @@ struct PullRequestTableTitleCell: View {
                 .padding(.top, Metrics.lineGap)
                 .help(titleLines < Metrics.titleLineLimit ? "" : row.title)
 
-            Text(row.branches)
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .frame(height: Metrics.smallLine)
-                .padding(.top, Metrics.lineGap)
-                .help(row.branches)
+            // The arrow always shows, and the branch and the target give way evenly around it.
+            HStack(spacing: 4) {
+                Text(row.headBranch)
+                    .truncationMode(.middle)
+                Text(verbatim: "\u{2192}")
+                    .fixedSize()
+                Text(row.baseBranch)
+                    .truncationMode(.middle)
+            }
+            .font(.system(size: 11))
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .frame(height: Metrics.smallLine)
+            .padding(.top, Metrics.lineGap)
+            .help(row.branches)
 
             if !row.labels.isEmpty {
                 PullRequestLabelsLine(labels: row.labels, shown: labelsShown)

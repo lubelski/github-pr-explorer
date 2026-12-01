@@ -74,16 +74,18 @@ struct PullRequestTable: NSViewRepresentable {
 
     /// Each column's width: its least, where it starts, and its most. The Pull Request column
     /// takes what the window gives or takes away, down to its least; past that the table
-    /// scrolls sideways.
+    /// scrolls sideways. The others start as narrow as their content allows with the header's
+    /// sort indicator beside the title, so all seven fit a laptop's window (1,280 points) beside
+    /// the navigation list.
     static func widths(_ column: PullRequestTableColumn) -> (least: CGFloat, start: CGFloat, most: CGFloat) {
         switch column {
         case .pullRequest: (240, 400, 900)
-        case .size: (128, 150, 240)
-        case .opened: (110, 140, 260)
+        case .size: (128, 148, 240)
+        case .opened: (110, 132, 260)
         case .reviewers: (118, 140, 260)
         case .statusAndMerge: (100, 122, 220)
-        case .reviewAndComments: (118, 140, 240)
-        case .checksAndLastPush: (108, 130, 240)
+        case .reviewAndComments: (120, 146, 240)
+        case .checksAndLastPush: (116, 146, 240)
         }
     }
 

@@ -4,9 +4,10 @@ import SwiftUI
 /// Render states for the pull request window, drawn offscreen from the mock
 /// world: a small pull request, an ordinary one in both modes, a very large one (many files, a
 /// long description with images), a folder showing its tests tab, and the window at a narrow,
-/// laptop-like width.
+/// laptop-like width. Then the worked example through each lens, and with its panels in each
+/// place: Files docked or floating, Description floating, and both hidden.
 ///
-/// The popover, clicks, keys and scrolling cannot be drawn offscreen.
+/// Clicks, keys, hovering and scrolling cannot be drawn offscreen.
 @MainActor
 enum PullRequestWindowPreviews {
     static let size = CGSize(width: 1440, height: 900)
@@ -24,13 +25,13 @@ enum PullRequestWindowPreviews {
 
         var states: [SettingsPreviews.State] = []
         func add(_ name: String, _ pullRequest: PullRequest?, size: CGSize = size, mode: DiffMode = .sideBySide,
-                 chooseTests: Bool = false) {
+                 chooseTests: Bool = false, arrangement: PullRequestWindowArrangement = .firstChoice) {
             guard let pullRequest else {
                 FileHandle.standardError.write(Data("No mock pull request for \(name)\n".utf8))
                 return
             }
             states.append(SettingsPreviews.State(name: name, size: size) {
-                window(pullRequest, mode: mode, chooseTests: chooseTests)
+                window(pullRequest, mode: mode, chooseTests: chooseTests, arrangement: arrangement)
             })
         }
         add("pull-request-window-small", small)
@@ -40,12 +41,23 @@ enum PullRequestWindowPreviews {
         add("pull-request-window-tests-tab", withTests, chooseTests: true)
         add("pull-request-window-narrow", example, size: narrow)
         add("pull-request-window-large-narrow", manyFiles.map { large($0, in: pullRequests) }, size: narrow, mode: .inline)
+        let first = PullRequestWindowArrangement.firstChoice
+        for lens in PullRequestWindowLens.allCases where lens != .changes {
+            add("pull-request-window-\(lens.rawValue)-lens", example, arrangement: first.choosing(lens))
+        }
+        add("pull-request-window-files-docked", example, arrangement: first.docking(.files))
+        add("pull-request-window-files-floating", example, arrangement: first.floating(.files))
+        add("pull-request-window-description-floating", example, arrangement: first.floating(.description))
+        add("pull-request-window-both-hidden", example, arrangement: first.hiding(.description))
+        add("pull-request-window-files-docked-narrow", example, size: narrow, arrangement: first.docking(.files))
+        add("pull-request-window-checks-lens-files-floating", example, arrangement: first.choosing(.checks).floating(.files))
         return states
     }
 
     /// The window for a render, with every diff built before it is drawn, over the standard mock
     /// world unless another is given.
-    static func window(_ pullRequest: PullRequest, mode: DiffMode, chooseTests: Bool, world: MockWorld = .standard) -> AnyView {
+    static func window(_ pullRequest: PullRequest, mode: DiffMode, chooseTests: Bool, world: MockWorld = .standard,
+                       arrangement: PullRequestWindowArrangement = .firstChoice) -> AnyView {
         let model = AppModel(index: world.index, now: world.now, build: .preview)
         let diffs = PullRequestWindowDiffs()
         diffs.buildNow(pullRequest)
@@ -55,7 +67,8 @@ enum PullRequestWindowPreviews {
                 kinds[folder.path] = "tests"
             }
         }
-        return AnyView(PullRequestWindowView(model: model, pullRequest: pullRequest, diffs: diffs, mode: mode, chosenKinds: kinds))
+        return AnyView(PullRequestWindowView(model: model, pullRequest: pullRequest, diffs: diffs, mode: mode,
+                                             arrangement: arrangement, chosenKinds: kinds))
     }
 
     /// The pull request with the most files, given a long description: the mock world's longest

@@ -28,6 +28,23 @@ public enum GitHubAddress {
         url(reference.repository, ["pull", String(reference.number), "checks"])
     }
 
+    /// Its commits: `https://github.com/acme/api/pull/4826/commits`.
+    public static func commits(_ reference: PullRequestReference) -> URL {
+        url(reference.repository, ["pull", String(reference.number), "commits"])
+    }
+
+    /// One of its commits, with that commit's changes:
+    /// `https://github.com/acme/api/pull/4826/commits/<full hash>`.
+    public static func commit(_ id: String, in reference: PullRequestReference) -> URL {
+        url(reference.repository, ["pull", String(reference.number), "commits", id])
+    }
+
+    /// An issue: `https://github.com/acme/api/issues/4790`. GitHub sends an issue's address on to
+    /// the pull request when the number is one.
+    public static func issue(_ number: Int, in repository: Repository) -> URL {
+        url(repository, ["issues", String(number)])
+    }
+
     /// The repository's page: `https://github.com/acme/api`.
     public static func repository(_ repository: Repository) -> URL {
         url(repository, [])
@@ -132,6 +149,10 @@ public struct PullRequestAddresses: Sendable, Hashable {
     public var checks: URL
     /// The comment count: the conversation, which is the pull request's own page.
     public var conversation: URL
+    /// Its commits, for the Commits lens.
+    public var commits: URL
+    /// The pull request, for a commit's address.
+    public var reference: PullRequestReference
     /// For a label's address.
     public var repositoryName: Repository
 
@@ -144,11 +165,18 @@ public struct PullRequestAddresses: Sendable, Hashable {
         author = GitHubAddress.person(pr.author)
         checks = GitHubAddress.checks(reference)
         conversation = GitHubAddress.pullRequest(reference)
+        commits = GitHubAddress.commits(reference)
+        self.reference = reference
         repositoryName = pr.repository
     }
 
     /// The repository's open pull requests with the label.
     public func label(_ name: String) -> URL {
         GitHubAddress.label(name, in: repositoryName)
+    }
+
+    /// One of its commits, by its full hash.
+    public func commit(_ id: String) -> URL {
+        GitHubAddress.commit(id, in: reference)
     }
 }

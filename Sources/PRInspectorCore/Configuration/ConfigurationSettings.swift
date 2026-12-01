@@ -26,13 +26,20 @@ public struct ConfigurationSettings: Codable, Sendable, Hashable {
     /// Repositories, as `owner/name`, whose every open pull request is fetched, besides the
     /// ones that involve the signed-in person.
     public var watchedRepositories: [String]
+    /// The size breakdown the Size column shows for every repository, by its id in
+    /// `file-kinds.json`. `total`, the default, shows the total alone.
+    public var sizeBreakdown: String
+    /// Repositories, as `owner/name`, that show a size breakdown of their own instead of
+    /// `sizeBreakdown`, each with the breakdown's id.
+    public var sizeBreakdownByRepository: [String: String]
 
     public static let syncIntervalRange = 60...3600
 
     public init(formatVersion: Int = currentFormatVersion, appearance: Appearance = .system,
                 updatesAutomatically: Bool = true, experiments: [String: Bool] = [:],
                 pullRequestSource: PullRequestSource = .mock, syncIntervalSeconds: Int = 300,
-                watchedRepositories: [String] = []) {
+                watchedRepositories: [String] = [], sizeBreakdown: String = FileKindsFile.totalOnlyID,
+                sizeBreakdownByRepository: [String: String] = [:]) {
         self.formatVersion = formatVersion
         self.appearance = appearance
         self.updatesAutomatically = updatesAutomatically
@@ -40,6 +47,8 @@ public struct ConfigurationSettings: Codable, Sendable, Hashable {
         self.pullRequestSource = pullRequestSource
         self.syncIntervalSeconds = syncIntervalSeconds
         self.watchedRepositories = watchedRepositories
+        self.sizeBreakdown = sizeBreakdown
+        self.sizeBreakdownByRepository = sizeBreakdownByRepository
     }
 
     /// The watched repositories that parse as `owner/name`. `decode` refuses a file with one
@@ -52,7 +61,8 @@ public struct ConfigurationSettings: Codable, Sendable, Hashable {
 
     /// The keys a settings file may hold, for the unknown-key check and `config set`.
     public static let keys = ["formatVersion", "appearance", "updatesAutomatically", "experiments",
-                              "pullRequestSource", "syncIntervalSeconds", "watchedRepositories"]
+                              "pullRequestSource", "syncIntervalSeconds", "watchedRepositories",
+                              "sizeBreakdown", "sizeBreakdownByRepository"]
 
     /// Keys of settings that have gone. A file written while one was a setting may still hold
     /// it, so it is read without a problem and ignored: the next write leaves it out.
@@ -64,6 +74,7 @@ public struct ConfigurationSettings: Codable, Sendable, Hashable {
     enum CodingKeys: String, CodingKey {
         case formatVersion, appearance, updatesAutomatically, experiments
         case pullRequestSource, syncIntervalSeconds, watchedRepositories
+        case sizeBreakdown, sizeBreakdownByRepository
     }
 
     public init(from decoder: any Decoder) throws {
@@ -77,6 +88,9 @@ public struct ConfigurationSettings: Codable, Sendable, Hashable {
         pullRequestSource = try container.decodeIfPresent(PullRequestSource.self, forKey: .pullRequestSource) ?? defaults.pullRequestSource
         syncIntervalSeconds = try container.decodeIfPresent(Int.self, forKey: .syncIntervalSeconds) ?? defaults.syncIntervalSeconds
         watchedRepositories = try container.decodeIfPresent([String].self, forKey: .watchedRepositories) ?? defaults.watchedRepositories
+        sizeBreakdown = try container.decodeIfPresent(String.self, forKey: .sizeBreakdown) ?? defaults.sizeBreakdown
+        sizeBreakdownByRepository = try container.decodeIfPresent([String: String].self, forKey: .sizeBreakdownByRepository)
+            ?? defaults.sizeBreakdownByRepository
     }
 
     public func isOn(_ experiment: Experiment) -> Bool { experiments[experiment.key] ?? false }
@@ -114,6 +128,28 @@ public struct ConfigurationSettings: Codable, Sendable, Hashable {
         for (position, name) in settings.watchedRepositories.enumerated() where Repository(fullName: name) == nil || !Repository.isPlainName(name) {
             throw ConfigurationFileError(fileName: fileName, path: "watchedRepositories[\(position)]",
                                   problem: "\"\(name)\" is not a repository written as owner/name, such as acme/api")
+        }
+        if !SavedFilter.isValidID(settings.sizeBreakdown) {
+            throw ConfigurationFileError(fileName: fileName, path: "sizeBreakdown",
+                                  problem: "\"\(settings.sizeBreakdown)\" is not a size breakdown's id. An id is lowercase letters, digits and hyphens, such as \"\(FileKindsFile.codeTestsDocsID)\"")
+        }
+        var seenRepositories: [String: String] = [:]
+        for name in settings.sizeBreakdownByRepository.keys.sorted() {
+            let path = "sizeBreakdownByRepository.\(name)"
+            guard Repository(fullName: name) != nil, Repository.isPlainName(name) else {
+                throw ConfigurationFileError(fileName: fileName, path: path,
+                                      problem: "\"\(name)\" is not a repository written as owner/name, such as acme/api")
+            }
+            if let earlier = seenRepositories[name.lowercased()] {
+                throw ConfigurationFileError(fileName: fileName, path: path,
+                                      problem: "\(name) is also given a breakdown as \(earlier). Keep one of them")
+            }
+            seenRepositories[name.lowercased()] = name
+            let id = settings.sizeBreakdownByRepository[name] ?? ""
+            if !SavedFilter.isValidID(id) {
+                throw ConfigurationFileError(fileName: fileName, path: path,
+                                      problem: "\"\(id)\" is not a size breakdown's id. An id is lowercase letters, digits and hyphens, such as \"\(FileKindsFile.codeTestsDocsID)\"")
+            }
         }
         // An ended experiment's key is dropped, not refused, so a file from before still loads.
         settings.experiments = settings.experiments.filter { !Experiment.retiredKeys.contains($0.key) }

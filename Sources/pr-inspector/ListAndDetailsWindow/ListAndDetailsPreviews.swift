@@ -26,7 +26,7 @@ enum ListAndDetailsPreviews {
         let longTitle = open.first { $0.title.count >= 150 }
         let withImages = open.first { $0.body.contains("![") }
         let everyKind = open.first { pullRequest in
-            Set(PullRequestKindTotal.totals(pullRequest.files).map(\.kind)).count == PullRequestFileKind.allCases.count
+            PullRequestKindTotal.totals(pullRequest.files).count == FileKinds.standard.kinds.count
         } ?? withImages.map(Self.everyKind)
         let farDown = open.dropFirst(60).first
 
@@ -99,6 +99,13 @@ enum ListAndDetailsPreviews {
                 return MainWindowSelection(listID: needsMyReview.id, pullRequestID: model.arrangedPullRequests().pullRequests.first?.id)
             }, lists: [.everything, needsMyReview, .mine])
         })
+        // The size breakdown "Code, tests, docs" on for every repository: a line per kind of
+        // file, a rule and the sum, in the Size column (F.13 "Proposed B").
+        if let example {
+            states.append(SettingsPreviews.State(name: "list-and-details-size-breakdown", size: size) {
+                window(example, replacing: false, opener: true, navigation: nil, sizeBreakdowns: Self.codeTestsDocs)
+            })
+        }
         // Settings open over the window, on General, with a pull request selected behind it.
         states.append(SettingsPreviews.State(name: "list-and-details-settings-modal", size: size) {
             let settings = settingsContext(for: nil)
@@ -116,6 +123,7 @@ enum ListAndDetailsPreviews {
     static func window(_ pullRequest: PullRequest?, replacing: Bool, opener: Bool,
                        navigation: ((AppModel) -> MainWindowSelection)?, settings: SettingsSheetContext? = nil,
                        lists: [SavedFilter]? = nil, world: MockWorld = .standard,
+                       sizeBreakdowns: SizeBreakdownChoice = .standard,
                        prepare: ((MainWindowSelectionModel) -> Void)? = nil) -> AnyView {
         var pullRequests = world.pullRequests
         if replacing, let pullRequest, let index = pullRequests.firstIndex(where: { $0.id == pullRequest.id }) {
@@ -123,6 +131,7 @@ enum ListAndDetailsPreviews {
         }
         let index = InMemoryPullRequestIndex(pullRequests: pullRequests, viewer: world.viewer)
         let model = AppModel(index: index, now: world.now, selection: pullRequest?.reference, build: .preview)
+        model.sizeBreakdowns = sizeBreakdowns
         if let lists { model.applySavedFilters(lists) }
         let windowSelection = MainWindowSelectionModel(model: model)
         windowSelection.show(navigation?(model) ?? MainWindowSelection(pullRequestID: pullRequest?.id))
@@ -161,18 +170,21 @@ enum ListAndDetailsPreviews {
         return { model.index }
     }
 
+    /// The shipped kinds, with "Code, tests, docs" on for every repository.
+    static let codeTestsDocs = SizeBreakdownChoice(kinds: .standard, everywhere: FileKindsFile.codeTestsDocsID)
+
     /// A pull request given a file of every kind, as a size breakdown would show them.
     static func everyKind(_ pullRequest: PullRequest) -> PullRequest {
         var changed = pullRequest
-        let present = Set(PullRequestKindTotal.totals(changed.files).map(\.kind))
-        let samples: [PullRequestFileKind: ChangedFile] = [
-            .application: ChangedFile(path: "app/checkout/address/AddressForm.tsx", changeKind: .modified, additions: 210, deletions: 180, patch: nil),
-            .tests: ChangedFile(path: "app/checkout/address/AddressForm.test.tsx", changeKind: .modified, additions: 40, deletions: 0, patch: nil),
-            .docs: ChangedFile(path: "docs/checkout/address-form.md", changeKind: .modified, additions: 13, deletions: 3, patch: nil),
-            .other: ChangedFile(path: "api/__generated__/schema.json", changeKind: .modified, additions: 1420, deletions: 1388, patch: nil),
+        let present = Set(PullRequestKindTotal.totals(changed.files).map(\.kind.id))
+        let samples: [String: ChangedFile] = [
+            "code": ChangedFile(path: "app/checkout/address/AddressForm.tsx", changeKind: .modified, additions: 210, deletions: 180, patch: nil),
+            "tests": ChangedFile(path: "app/checkout/address/AddressForm.test.tsx", changeKind: .modified, additions: 40, deletions: 0, patch: nil),
+            "docs": ChangedFile(path: "docs/checkout/address-form.md", changeKind: .modified, additions: 13, deletions: 3, patch: nil),
+            "other": ChangedFile(path: "api/__generated__/schema.json", changeKind: .modified, additions: 1420, deletions: 1388, patch: nil),
         ]
-        for kind in PullRequestFileKind.allCases where !present.contains(kind) {
-            if let file = samples[kind] { changed.files.append(file) }
+        for kind in FileKinds.standard.kinds where !present.contains(kind.id) {
+            if let file = samples[kind.id] { changed.files.append(file) }
         }
         changed.additions = changed.files.reduce(0) { $0 + $1.additions }
         changed.deletions = changed.files.reduce(0) { $0 + $1.deletions }

@@ -119,6 +119,10 @@ struct ConfigurationGuide: Codable, Equatable {
     var grouping: Grouping
     var settings: [ConfigurationStore.SettingDescription]
     var shorthandKinds: [ShorthandKind]
+    /// The Size column's breakdowns and the kinds of file: how they work, in a few sentences.
+    var sizeBreakdowns: [String]
+    /// The kinds of file and breakdowns that ship, as a missing `file-kinds.json` means them.
+    var shippedFileKinds: FileKindsFile
     var tasks: [Task]
     var example: [Step]
 
@@ -173,6 +177,9 @@ struct ConfigurationGuide: Codable, Equatable {
                 File(name: ShorthandsFile.fileName,
                      holds: "Short names the app draws in place of repositories, people and organizations, such as Web for acme/web. Display only: nothing sent to GitHub changes. Missing means none.",
                      changedWith: ["shorthands set", "shorthands remove"]),
+                File(name: FileKindsFile.fileName,
+                     holds: "The kinds of file, such as Tests and Docs, under kinds, in the order they are tried, each with an id, a name, an icon (an SF Symbol's name), an optional description and path patterns; and the size breakdowns, under breakdowns, each an id, a name and its kinds. Missing means the shipped ones, listed under Size breakdowns below. Which breakdown shows is sizeBreakdown and sizeBreakdownByRepository in settings.json.",
+                     changedWith: ["file-kinds set", "file-kinds remove", "size-breakdowns set", "size-breakdowns remove"]),
                 File(name: "README.md",
                      holds: "An explanation of the folder for whoever opens it. Not configuration.",
                      changedWith: []),
@@ -211,6 +218,16 @@ struct ConfigurationGuide: Codable, Equatable {
                 startsOpenByDefault: ListGrouping(by: .repository).startsOpen),
             settings: ConfigurationStore.settingDescriptions,
             shorthandKinds: PRInspectorCore.ShorthandKind.allCases.map { ShorthandKind(kind: $0.rawValue, for: $0.identityDescription) },
+            sizeBreakdowns: [
+                "The list's Size column shows each pull request's files and the lines added and removed as one total. A size breakdown adds a line for each of its kinds of file, with the kind's icon, then the sum under a rule. A kind with no files in a pull request has no line.",
+                "Which breakdown shows is a setting: sizeBreakdown for every repository, and sizeBreakdownByRepository for repositories with their own. `\(ctl) size-breakdowns use <id> [--repository <owner/name>]` or MCP size_breakdown_use sets either. \(FileKindsFile.totalOnlyID), the default, shows the total alone.",
+                FileKinds.standard.explanation + " The pull request window's tabs are the kinds of file too.",
+                FileKinds.breakdownExplanation,
+                MCPServer.patternWords,
+                "To make a breakdown of your own: add its kinds with `\(ctl) file-kinds set` (a new kind goes first, so its paths are tried before the others'), then the breakdown with `\(ctl) size-breakdowns set`, then choose it with `\(ctl) size-breakdowns use`. Check patterns with `\(ctl) file-kinds match <path>...`. Or edit \(FileKindsFile.fileName) by hand: `\(ctl) file-kinds list --json` prints the whole file as it is, or the shipped one when it is missing, to start from.",
+                "A breakdown shows once the index holds every changed file of a pull request; before then the Size column shows the total, and its tooltip says why.",
+            ],
+            shippedFileKinds: .defaults,
             tasks: tasks,
             example: example)
     }
@@ -231,6 +248,15 @@ struct ConfigurationGuide: Codable, Equatable {
         Task(what: "List the shorthands", command: "shorthands list [--json]", mcpTool: "shorthands_list"),
         Task(what: "Set a shorthand", command: "shorthands set <kind> <for> <shorthand>", mcpTool: "shorthand_set"),
         Task(what: "Remove a shorthand", command: "shorthands remove <kind> <for>", mcpTool: "shorthand_remove"),
+        Task(what: "List the size breakdowns, and which is in use where", command: "size-breakdowns list [--json]", mcpTool: "size_breakdowns_list"),
+        Task(what: "Show a size breakdown for every repository, or for one", command: "size-breakdowns use <id> [--repository <owner/name>]", mcpTool: "size_breakdown_use"),
+        Task(what: "Make a repository show the size breakdown for every repository again", command: "size-breakdowns clear <owner/name>", mcpTool: "size_breakdown_clear"),
+        Task(what: "Add or change a size breakdown", command: "size-breakdowns set <id> [--name <name>] [--kinds <id,id,...>] [--position N]", mcpTool: "size_breakdown_set"),
+        Task(what: "Remove a size breakdown", command: "size-breakdowns remove <id>", mcpTool: "size_breakdown_remove"),
+        Task(what: "List the kinds of file, or print file-kinds.json whole", command: "file-kinds list [--json]", mcpTool: "file_kinds_list"),
+        Task(what: "Add or change a kind of file", command: "file-kinds set <id> [--name <name>] [--icon <symbol>] [--path <pattern>]... [--description <text>] [--position N]", mcpTool: "file_kind_set"),
+        Task(what: "Remove a kind of file", command: "file-kinds remove <id>", mcpTool: "file_kind_remove"),
+        Task(what: "See which kind of file each path is", command: "file-kinds match <path>... [--breakdown <id>]", mcpTool: "file_kinds_match"),
         Task(what: "List the versions of the configuration, newest first", command: "config history [--limit N] [--json]", mcpTool: "configuration_versions_list"),
         Task(what: "See what a version changed", command: "config diff <version>", mcpTool: "configuration_version_diff"),
         Task(what: "Bring back the folder, or one file, as it was in a version", command: "config restore <version> [file]", mcpTool: "configuration_version_restore"),
@@ -368,6 +394,18 @@ struct ConfigurationGuide: Codable, Equatable {
         lines.append("A shorthand is {kind, for, shorthand}. Kinds:")
         for kind in shorthandKinds { item("\(kind.kind): for is \(kind.for)") }
         lines.append("Example: \(ctl) shorthands set repository acme/web Web")
+
+        section("Size breakdowns and kinds of file (\(FileKindsFile.fileName))")
+        lines += sizeBreakdowns
+        lines.append("Shipped kinds of file, in the order they are tried:")
+        for kind in shippedFileKinds.kinds {
+            item("\(kind.id) (\(kind.name), icon \(kind.icon)): \(kind.description ?? "")")
+            item(kind.paths.isEmpty ? "No paths: the files no other kind matches." : "Paths: " + kind.paths.joined(separator: "  "), indent: "      ")
+        }
+        lines.append("Shipped size breakdowns:")
+        for breakdown in shippedFileKinds.breakdowns {
+            item("\(breakdown.id) (\(breakdown.name)): " + (breakdown.kinds.isEmpty ? "the total alone." : "a line each for " + breakdown.kinds.joined(separator: ", ") + ", then the sum."))
+        }
 
         section("What changes what")
         for task in tasks {

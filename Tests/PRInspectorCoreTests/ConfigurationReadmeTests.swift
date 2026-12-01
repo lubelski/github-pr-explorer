@@ -41,13 +41,13 @@ import Testing
         let current = ConfigurationReadme.digest(Data(ConfigurationReadme.text.utf8))
         #expect(current == Self.pinnedDigest, "README text changed: add \(Self.pinnedDigest) to earlierTextDigests, then pin \(current)")
         #expect(!ConfigurationReadme.earlierTextDigests.contains(current), "the current text is never replaced by itself")
-        #expect(ConfigurationReadme.earlierTextDigests.count == 19)
+        #expect(ConfigurationReadme.earlierTextDigests.count == 20)
         for name in [Self.first, Self.last] {
             #expect(ConfigurationReadme.earlierTextDigests.contains(ConfigurationReadme.digest(try Self.earlier(name))), "\(name)")
         }
     }
 
-    static let pinnedDigest = "ac07c0e18f9e1a128f9d8e316647b5152df2145e680ffdabfd8720d1b680cf46"
+    static let pinnedDigest = "1993cd2f7f9a536630f7791a48dc9dbe76d9b0709b1dea2d7ef6ad6ff6498e2c"
 
     @Test(arguments: [first, last])
     func anEarlierTextIsReplacedAsOneVersion(_ name: String) throws {

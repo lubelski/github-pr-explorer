@@ -195,35 +195,129 @@ struct PullRequestLabelsLine: View {
 
 // MARK: - Size
 
-/// The size as one total: a small code mark, then files, lines added and lines removed, each in
-/// a slot of its own so the numbers line up down the column (Figma row F.13, "Proposed A").
-/// Drawn quietly, as the row's footnote was, with the softer green and red.
+/// The size, as one total or as a breakdown (Figma row F.13). By default one line: a small code
+/// mark, then files, lines added and lines removed, each in a slot of its own so the numbers line
+/// up down the column ("Proposed A"). With a breakdown on, a line for each kind of file with its
+/// icon, then a thin rule, then the sum with no icon ("Proposed B", from the owner's sketch). One
+/// kind's line is the sum, so it stands alone.
 struct PullRequestTableSizeCell: View {
-    let size: PullRequestSizeTotal
+    let row: PullRequestTableRow
+
+    /// The slots, left to right: the icon, files, lines added, lines removed.
+    static let iconWidth: CGFloat = 16
+    static let filesWidth: CGFloat = 28
+    static let countWidth: CGFloat = 44
 
     var body: some View {
-        HStack(spacing: 0) {
-            Image(systemName: "chevron.left.forwardslash.chevron.right")
-                .font(.system(size: 9, weight: .semibold))
-                .foregroundStyle(.tertiary)
-                .frame(width: 16, alignment: .leading)
-            Text(size.filesText ?? "")
-                .foregroundStyle(.secondary)
-                .frame(minWidth: 28, alignment: .trailing)
-            Text(size.addedText)
-                .foregroundStyle(Style.addedMuted)
-                .frame(minWidth: 44, alignment: .trailing)
-            Text(size.removedText)
-                .foregroundStyle(Style.removedMuted)
-                .frame(minWidth: 44, alignment: .trailing)
+        Group {
+            if row.sizeLines.count > 1 {
+                breakdown
+            } else if let line = row.sizeLines.first {
+                numbers(files: line.filesText, added: line.addedText, removed: line.removedText) {
+                    PullRequestKindIcon(icon: line.icon, name: line.name)
+                }
+            } else {
+                numbers(files: row.size.filesText ?? "", added: row.size.addedText, removed: row.size.removedText) {
+                    Image(systemName: "chevron.left.forwardslash.chevron.right")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(.tertiary)
+                }
+            }
         }
         .font(.system(size: 12).monospacedDigit())
         .lineLimit(1)
         .fixedSize()
-        .frame(height: Metrics.stateLine)
-        .help(size.words)
+        .help(help)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(size.words)
+        .accessibilityLabel(help)
+    }
+
+    /// One line: the icon, then the three numbers.
+    private func numbers(files: String, added: String, removed: String, @ViewBuilder icon: () -> some View) -> some View {
+        HStack(spacing: 0) {
+            icon().frame(width: Self.iconWidth, alignment: .leading)
+            Text(files)
+                .foregroundStyle(.secondary)
+                .frame(minWidth: Self.filesWidth, alignment: .trailing)
+            Text(added)
+                .foregroundStyle(Style.countAdded)
+                .frame(minWidth: Self.countWidth, alignment: .trailing)
+            Text(removed)
+                .foregroundStyle(Style.countRemoved)
+                .frame(minWidth: Self.countWidth, alignment: .trailing)
+        }
+        .frame(height: PullRequestTableMetrics.stateLine)
+    }
+
+    /// A line per kind, the rule, and the sum. A grid, so a number wider than its slot widens
+    /// that slot on every line and the columns still add down.
+    private var breakdown: some View {
+        Grid(alignment: .trailing, horizontalSpacing: 0, verticalSpacing: PullRequestTableMetrics.lineGap) {
+            ForEach(row.sizeLines) { line in
+                GridRow {
+                    PullRequestKindIcon(icon: line.icon, name: line.name)
+                        .frame(width: Self.iconWidth, alignment: .leading)
+                        .gridColumnAlignment(.leading)
+                    count(line.filesText, .secondary, width: Self.filesWidth)
+                    count(line.addedText, Style.countAdded, width: Self.countWidth)
+                    count(line.removedText, Style.countRemoved, width: Self.countWidth)
+                }
+                .frame(height: PullRequestTableMetrics.stateLine)
+            }
+            Rectangle()
+                .fill(Style.hairline)
+                .frame(height: PullRequestTableMetrics.sizeRule)
+                .gridCellColumns(4)
+            GridRow {
+                Color.clear.frame(width: Self.iconWidth, height: 1)
+                count(row.size.filesText ?? "", .secondary, width: Self.filesWidth)
+                count(row.size.addedText, Style.countAdded, width: Self.countWidth)
+                count(row.size.removedText, Style.countRemoved, width: Self.countWidth)
+            }
+            .frame(height: PullRequestTableMetrics.stateLine)
+        }
+    }
+
+    private func count(_ text: String, _ style: some ShapeStyle, width: CGFloat) -> some View {
+        Text(text)
+            .foregroundStyle(style)
+            .frame(minWidth: width, alignment: .trailing)
+    }
+
+    /// The total in words, then each kind's line, or why a breakdown that is on is not shown.
+    private var help: String {
+        var lines = [row.size.words + "."]
+        if row.sizeLines.count > 1 {
+            lines += row.sizeLines.map { $0.words + "." }
+        } else if let line = row.sizeLines.first {
+            lines.append("All of them are \(line.name).")
+        }
+        if let note = row.sizeNote { lines.append(note) }
+        return lines.joined(separator: "\n")
+    }
+}
+
+/// A kind of file's icon in a small rounded tile, as the owner's sketch draws it. A name that is
+/// not an SF Symbol shows the kind's first letter instead, so a mistyped icon still says
+/// something.
+struct PullRequestKindIcon: View {
+    let icon: String
+    let name: String
+
+    var body: some View {
+        Group {
+            if NSImage(systemSymbolName: icon, accessibilityDescription: nil) != nil {
+                Image(systemName: icon)
+                    .font(.system(size: 7.5, weight: .bold))
+            } else {
+                Text(verbatim: String(name.prefix(1)).uppercased())
+                    .font(.system(size: 8.5, weight: .bold))
+            }
+        }
+        .foregroundStyle(.secondary)
+        .frame(width: 14, height: 13)
+        .background(RoundedRectangle(cornerRadius: 3).fill(Color.primary.opacity(0.07)))
+        .accessibilityLabel(name)
     }
 }
 

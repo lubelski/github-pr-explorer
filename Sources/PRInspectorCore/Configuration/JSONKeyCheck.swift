@@ -25,6 +25,7 @@ enum JSONKeyCheck {
         "formatVersion": .value, "appearance": .value,
         "updatesAutomatically": .value, "experiments": .dictionary(.value),
         "pullRequestSource": .value, "syncIntervalSeconds": .value, "watchedRepositories": .array(.value),
+        "sizeBreakdown": .value, "sizeBreakdownByRepository": .dictionary(.value),
     ].merging(ConfigurationSettings.retiredKeys.map { ($0, Shape.value) }) { $1 })
 
     static let shorthandsShape = Shape.object([

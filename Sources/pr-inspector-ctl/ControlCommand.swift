@@ -43,9 +43,14 @@ enum ControlCommand {
                                  organizations: list, set, remove.
           lists                  The lists of the main window's navigation list: list,
                                  show, evaluate, add, change, move, remove.
+          size-breakdowns        What the list's Size column shows: the total alone, or a
+                                 breakdown by kind of file, for every repository or for one:
+                                 list, use, clear, set, remove.
+          file-kinds             The kinds of file, such as Tests and Docs, with their icons
+                                 and path patterns: list, set, remove, match.
           mcp                    Run as an MCP server over standard input and output, with
-                                 the guide, the settings, the history, the lists and the
-                                 shorthands as tools.
+                                 the guide, the settings, the history, the lists, the
+                                 shorthands, the size breakdowns and the kinds of file as tools.
 
         Options:
           --version              Print the version of the app this tool shipped in.
@@ -176,6 +181,10 @@ enum ControlCommand {
             return shorthands(rest, folder: folder)
         case "lists":
             return lists(rest, folder: folder, index: pullRequests)
+        case "size-breakdowns":
+            return sizeBreakdowns(rest, folder: folder)
+        case "file-kinds":
+            return fileKinds(rest, folder: folder)
         case "mcp":
             return .failure("`\(name) mcp` runs an MCP server on standard input and output. Start it from an MCP client.\n\n\(mcpHelp)\n", exitCode: 2)
         case "sync":

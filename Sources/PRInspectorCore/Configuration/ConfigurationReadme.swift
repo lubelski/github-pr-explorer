@@ -40,6 +40,9 @@ enum ConfigurationReadme {
           Requests, with the sort and grouping of Pull Requests itself.
         - `shorthands.json`: short names drawn in place of repositories, people and
           organizations. Missing means none.
+        - `file-kinds.json`: the kinds of file, such as Tests and Docs, with their icons and
+          path patterns, and the size breakdowns the list's Size column can show, made of them.
+          Missing means the ones the app ships. Which breakdown shows is in `settings.json`.
         - `README.md`: this file. Not configuration.
 
         The JSON Schemas for each are in the app's repository, under `schemas/`. A folder made
@@ -100,6 +103,7 @@ enum ConfigurationReadme {
         "95e0588f64302d89e0aa699a1fb6b2f050e80baa71b40a9ac0bd2d66a1b36741",
         "e198ed84aafbc1f522cf993a5ed49add088a5b84f9965d344742316b19db77eb",
         "3264bfc81428464824204180e739de33d2fba79646dd9986d6c64bb0041244b5",
+        "ac07c0e18f9e1a128f9d8e316647b5152df2145e680ffdabfd8720d1b680cf46",
     ]
 
     static func digest(_ data: Data) -> String {

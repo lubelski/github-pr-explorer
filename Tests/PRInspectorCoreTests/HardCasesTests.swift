@@ -172,9 +172,10 @@ import Testing
     @Test func repeatedEditsInTestsAndDocs() throws {
         let pr = try pullRequest(.repeatedEditsInTestsAndDocs)
         #expect(pr.files.count == 97)
-        #expect(pr.files.allSatisfy { [.tests, .docs].contains(PullRequestFileKind(path: $0.path)) })
-        #expect(pr.files.contains { PullRequestFileKind(path: $0.path) == .tests })
-        #expect(pr.files.contains { PullRequestFileKind(path: $0.path) == .docs })
+        let kinds = FileKinds.standard
+        #expect(pr.files.allSatisfy { ["tests", "docs"].contains(kinds.kind(of: $0.path).id) })
+        #expect(pr.files.contains { kinds.kind(of: $0.path).id == "tests" })
+        #expect(pr.files.contains { kinds.kind(of: $0.path).id == "docs" })
         // Most files carry one of three identical patches.
         let sameEdits = Dictionary(grouping: pr.files.compactMap(\.patch), by: { $0 }).values.map(\.count).sorted(by: >)
         #expect(sameEdits.prefix(3) == [70, 14, 8])

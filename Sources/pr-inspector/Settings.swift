@@ -10,6 +10,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
     case general
     case history
     case github
+    case sizeBreakdowns
     case shorthands
     case commandLineTool
     case experiments
@@ -22,6 +23,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .general: "General"
         case .history: "History"
         case .github: "GitHub"
+        case .sizeBreakdowns: "Size Breakdowns"
         case .shorthands: "Shorthands"
         case .commandLineTool: "Command Line Tool"
         case .experiments: "Experiments"
@@ -34,6 +36,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .general: "gearshape"
         case .history: "clock.arrow.circlepath"
         case .github: "arrow.triangle.pull"
+        case .sizeBreakdowns: "chart.bar.doc.horizontal"
         case .shorthands: "character.textbox"
         case .commandLineTool: "terminal"
         case .experiments: "flask"
@@ -68,6 +71,8 @@ struct SettingsSectionView: View {
         case .general: GeneralSettingsView(configuration: configuration, context: context)
         case .history: HistorySettingsView(configuration: configuration)
         case .github: GitHubSettingsView(configuration: configuration, sync: context.sync)
+        case .sizeBreakdowns: SizeBreakdownsSettingsView(configuration: configuration,
+                                                         repositories: ShorthandCandidates(index: context.index?() ?? context.world.index).repositories)
         case .shorthands: ShorthandsSettingsView(configuration: configuration,
                                                  candidates: ShorthandCandidates(index: context.index?() ?? context.world.index))
         case .commandLineTool: CommandLineToolSettingsView(tool: context.commandLineTool)

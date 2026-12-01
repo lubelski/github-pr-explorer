@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/lubelski/pr-inspector/schemas/file-kinds.schema.json",
+  "title": "pr-inspector kinds of file and size breakdowns",
+  "description": "file-kinds.json in the configuration folder (~/Library/Application Support/pr-inspector/config): the kinds of file, such as Tests and Docs, and the size breakdowns made of them. The list's Size column shows a breakdown when settings.json chooses one (sizeBreakdown, sizeBreakdownByRepository), and the pull request window's tabs are the kinds. A missing file means the shipped kinds, tests, docs, code and other, and the shipped breakdowns, total and code-tests-docs. `pr-inspector-ctl file-kinds` and `size-breakdowns`, and their MCP tools, write this file; `pr-inspector-ctl file-kinds list --json` prints it, or the shipped one, to start a hand edit from. A key not listed here makes the file invalid, and the app keeps using the last version that worked. So do two kinds or two breakdowns with one id, a pattern that cannot be read, and a breakdown naming a kind that is not here, which this schema cannot check.",
+  "type": "object",
+  "required": ["formatVersion", "kinds", "breakdowns"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "description": "Optional. A link to this schema, for editors. The app ignores it.",
+      "type": "string"
+    },
+    "formatVersion": {
+      "description": "The version of this file's format. This app reads version 1 only.",
+      "type": "integer",
+      "enum": [1]
+    },
+    "kinds": {
+      "description": "The kinds of file, in the order they are tried. Each file is the first kind, from the top, with a path that matches it. A file no kind matches is the last kind, so the last is usually a catch-all with no paths, such as other.",
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/kind" }
+    },
+    "breakdowns": {
+      "description": "The size breakdowns, in the order Settings lists them.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/breakdown" }
+    }
+  },
+  "$defs": {
+    "id": {
+      "description": "Lowercase letters, digits and hyphens, such as generated.",
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*$",
+      "maxLength": 100
+    },
+    "kind": {
+      "type": "object",
+      "required": ["id", "name", "icon", "paths"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": {
+          "description": "What the app calls the kind, such as Tests.",
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "icon": {
+          "description": "An SF Symbol's name, such as checkmark, drawn beside the kind's line in the Size column. A name that is not a symbol draws the kind's first letter.",
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "description": {
+          "description": "Optional. One line for people saying which files are this kind. The paths decide; this explains.",
+          "type": "string"
+        },
+        "paths": {
+          "description": "Path patterns, read as .gitignore's are: * is any run of characters in one name, ? one character, ** any number of folders, {a,b} either. A pattern with no / matches a file's name in any folder, such as *.md; one with a / matches the whole path from the top, such as docs/**. Letters match whatever their case unless the pattern has a capital letter. A file is the kind when any pattern matches and no kind above matched first.",
+          "type": "array",
+          "items": { "type": "string", "minLength": 1, "pattern": "^\\S(.*\\S)?$" }
+        }
+      }
+    },
+    "breakdown": {
+      "type": "object",
+      "required": ["id", "name", "kinds"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": {
+          "description": "What Settings calls it, such as Code, tests, docs.",
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "kinds": {
+          "description": "Kinds' ids, in the order the Size column draws their lines, then the sum under a rule. None shows the total alone. Each file counts in the first of these kinds, from the top of kinds, with a path that matches it, or else in the last of these, so the lines add up to the sum and a kind another breakdown adds takes no files from this one.",
+          "type": "array",
+          "items": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" }
+        }
+      }
+    }
+  }
+}

@@ -129,9 +129,11 @@ struct ListAndDetailsList: View {
         let omits = model.lists.arrangement.rowOmits
         let shorthands = model.shorthands
         let now = model.now
+        let sizes = model.sizeBreakdowns
         return PullRequestTableItem.items(arranged, isOpen: { windowSelection.isGroupOpen($0) }) { pullRequest in
             PullRequestTableRow(pullRequest: pullRequest, states: model.states(for: pullRequest), now: now,
-                                shorthands: shorthands, omitting: omits)
+                                shorthands: shorthands, omitting: omits,
+                                breakdown: sizes.breakdown(for: pullRequest.repository), kinds: sizes.kinds)
         }
     }
 

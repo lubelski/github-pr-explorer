@@ -24,6 +24,11 @@ final class AppModel {
     /// The short names drawn for repositories and people, from `shorthands.json`. None by
     /// default, and then every label is as it was.
     var shorthands = Shorthands.none
+    /// The kinds of file, from `file-kinds.json`, and which size breakdown each repository's
+    /// Size column shows, from `settings.json`. The total alone by default.
+    var sizeBreakdowns = SizeBreakdownChoice.standard
+    /// The kinds of file the pull request window sorts each folder's files into.
+    var fileKinds: FileKinds { sizeBreakdowns.kinds }
 
     /// The lists, the one chosen, and what is tried on it in the view editor and not saved
     /// (`ListFilterState`). The lists are Everything, then the saved filters from
@@ -110,6 +115,7 @@ final class AppModel {
     /// Takes in a change to the configuration, from Settings, a hand edit or `ctl`.
     func apply(_ configuration: ConfigurationSnapshot, previous: ConfigurationSnapshot?) {
         shorthands = configuration.shorthands
+        sizeBreakdowns = configuration.sizeBreakdownChoice
         applySavedFilters(configuration.filters)
     }
 

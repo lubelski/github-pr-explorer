@@ -18,7 +18,8 @@ struct PullRequestWindowView: View {
     let pullRequest: PullRequest
     @State private var diffs: PullRequestWindowDiffs
     @State private var mode: DiffMode
-    @State private var chosenKinds: [String: PullRequestFileKind]
+    /// The tab chosen in each folder, by the folder's path: a kind of file's id.
+    @State private var chosenKinds: [String: String]
     /// Where the diff mode last chosen is kept for the next window (`DiffMode.remembered`). Nil
     /// in renders, which remember nothing.
     private let windowState: UserDefaults?
@@ -26,7 +27,7 @@ struct PullRequestWindowView: View {
     /// `mode` is what a render draws. Without one, the window opens in the mode last chosen in
     /// any pull request window.
     init(model: AppModel, pullRequest: PullRequest, diffs: PullRequestWindowDiffs = PullRequestWindowDiffs(),
-         mode: DiffMode? = nil, windowState: UserDefaults? = nil, chosenKinds: [String: PullRequestFileKind] = [:]) {
+         mode: DiffMode? = nil, windowState: UserDefaults? = nil, chosenKinds: [String: String] = [:]) {
         self.model = model
         self.pullRequest = pullRequest
         self.windowState = windowState
@@ -48,7 +49,8 @@ struct PullRequestWindowView: View {
     var body: some View {
         GeometryReader { proxy in
             HStack(spacing: 0) {
-                PullRequestWindowDiffSide(pullRequest: pullRequest, diffs: diffs, mode: $mode, chosenKinds: $chosenKinds)
+                PullRequestWindowDiffSide(pullRequest: pullRequest, kinds: model.fileKinds, diffs: diffs, mode: $mode,
+                                          chosenKinds: $chosenKinds)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 Divider()
                 PullRequestWindowDescriptionSide(model: model, pullRequest: pullRequest)
@@ -118,16 +120,18 @@ final class PullRequestWindowDiffs {
 /// and shows the files of the chosen kind.
 struct PullRequestWindowDiffSide: View {
     let pullRequest: PullRequest
+    /// The kinds of file from the configuration, which the tabs are.
+    let kinds: FileKinds
     let diffs: PullRequestWindowDiffs
     @Binding var mode: DiffMode
-    @Binding var chosenKinds: [String: PullRequestFileKind]
+    @Binding var chosenKinds: [String: String]
     @State private var showsFiles = false
     @State private var jump: String?
 
     static let margin: CGFloat = 16
 
     var body: some View {
-        let folders = PullRequestFileFolder.group(pullRequest.files)
+        let folders = PullRequestFileFolder.group(pullRequest.files, kinds: kinds)
         VStack(spacing: 0) {
             bar(folders)
             Divider()
@@ -187,7 +191,7 @@ struct PullRequestWindowDiffSide: View {
             .popover(isPresented: $showsFiles, arrowEdge: .bottom) {
                 PullRequestWindowFilesPopover(folders: folders) { file in
                     let folder = PullRequestFileFolder.folder(of: file.path)
-                    chosenKinds[folder] = PullRequestFileKind(path: file.path)
+                    chosenKinds[folder] = kinds.kind(of: file.path).id
                     showsFiles = false
                     jump = file.path
                 }
@@ -199,17 +203,17 @@ struct PullRequestWindowDiffSide: View {
         .background(Style.surface)
     }
 
-    private func kind(of folder: PullRequestFileFolder) -> PullRequestFileKind {
-        if let chosen = chosenKinds[folder.path], folder.kinds.contains(chosen) { return chosen }
+    private func kind(of folder: PullRequestFileFolder) -> FileKind? {
+        if let chosen = chosenKinds[folder.path], let kind = folder.kinds.first(where: { $0.id == chosen }) { return kind }
         return folder.firstKind
     }
 
     @ViewBuilder
     private func folderSection(_ folder: PullRequestFileFolder, isFirst: Bool, width: CGFloat) -> some View {
         let kind = kind(of: folder)
-        PullRequestWindowFolderHeader(folder: folder, kind: kind) { chosenKinds[folder.path] = $0 }
+        PullRequestWindowFolderHeader(folder: folder, kind: kind) { chosenKinds[folder.path] = $0.id }
             .padding(.top, isFirst ? 0 : 14)
-        ForEach(folder.files(of: kind), id: \.path) { file in
+        ForEach(kind.map { folder.files(of: $0) } ?? [], id: \.path) { file in
             PullRequestWindowFileHeader(file: file, address: GitHubAddress.file(file, in: pullRequest))
                 .cardSides()
                 .id(file.path)
@@ -278,8 +282,8 @@ private struct TrailingIconLabelStyle: LabelStyle {
 /// folder's line counts.
 struct PullRequestWindowFolderHeader: View {
     let folder: PullRequestFileFolder
-    let kind: PullRequestFileKind
-    let choose: (PullRequestFileKind) -> Void
+    let kind: FileKind?
+    let choose: (FileKind) -> Void
 
     var body: some View {
         HStack(spacing: 8) {
@@ -319,9 +323,9 @@ struct PullRequestWindowFolderHeader: View {
     }
 }
 
-/// One kind of file's tab in a folder's card: "App 4".
+/// One kind of file's tab in a folder's card: "Code 4".
 struct PullRequestWindowKindTab: View {
-    let kind: PullRequestFileKind
+    let kind: FileKind
     let count: Int
     let isChosen: Bool
     let action: () -> Void
@@ -329,7 +333,7 @@ struct PullRequestWindowKindTab: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 4) {
-                Text(kind.title)
+                Text(kind.name)
                 Text(verbatim: "\(count)").foregroundStyle(isChosen ? AnyShapeStyle(Style.surface.opacity(0.75)) : AnyShapeStyle(.tertiary))
             }
             .font(.system(size: 11, weight: .medium))
@@ -342,7 +346,7 @@ struct PullRequestWindowKindTab: View {
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .help("Show the \(kind.title.lowercased()) files in this folder")
+        .help("Show the \(kind.name.lowercased()) files in this folder")
         .accessibilityAddTraits(isChosen ? [.isSelected] : [])
     }
 }
@@ -443,7 +447,7 @@ struct PullRequestWindowFilesPopover: View {
                                 Text(PullRequestFileFolder.name(of: file.path))
                                     .lineLimit(1)
                                     .truncationMode(.middle)
-                                Text(PullRequestFileKind(path: file.path).title)
+                                Text(folder.kind(of: file)?.name ?? "")
                                     .font(.system(size: 10.5))
                                     .foregroundStyle(.tertiary)
                                 Spacer(minLength: 8)
@@ -502,7 +506,7 @@ struct PullRequestWindowDescriptionSide: View {
                 PullRequestStatesLine(states: model.states(for: pullRequest), baseBranch: pullRequest.baseBranch,
                                       checksAddress: addresses.checks)
                 PullRequestWindowWrappingRow(spacing: 6) {
-                    ForEach(PullRequestKindTotal.totals(pullRequest.files)) { total in
+                    ForEach(PullRequestKindTotal.totals(pullRequest.files, kinds: model.fileKinds)) { total in
                         PullRequestWindowKindTotal(total: total)
                     }
                 }
@@ -518,13 +522,13 @@ struct PullRequestWindowDescriptionSide: View {
     }
 }
 
-/// "App +210 −180".
+/// "Code +210 −180".
 struct PullRequestWindowKindTotal: View {
     let total: PullRequestKindTotal
 
     var body: some View {
         HStack(spacing: 4) {
-            Text(total.kind.title).foregroundStyle(.secondary)
+            Text(total.kind.name).foregroundStyle(.secondary)
             Text(verbatim: "+\(total.additions)").foregroundStyle(Style.added)
             Text(verbatim: "−\(total.deletions)").foregroundStyle(Style.removed)
         }
@@ -532,7 +536,7 @@ struct PullRequestWindowKindTotal: View {
         .padding(.horizontal, 7)
         .frame(height: 20)
         .background(RoundedRectangle(cornerRadius: 5).strokeBorder(Style.hairline, lineWidth: 1))
-        .help(total.files == 1 ? "1 \(total.kind.title.lowercased()) file" : "\(total.files) \(total.kind.title.lowercased()) files")
+        .help(total.files == 1 ? "1 \(total.kind.name.lowercased()) file" : "\(total.files) \(total.kind.name.lowercased()) files")
     }
 }
 

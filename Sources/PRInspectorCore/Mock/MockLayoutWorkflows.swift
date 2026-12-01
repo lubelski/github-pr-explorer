@@ -182,7 +182,7 @@ public struct LayoutWorkflow: Sendable, Hashable, Identifiable {
                 ]),
             LayoutWorkflow(
                 name: "every-lens-at-least",
-                summary: "Every lens of the pull requests with the most checks, comments and commits, at the window's least width",
+                summary: "Every lens of the pull requests with the most checks, comments and reviewers, at the window's least width",
                 steps: [MockHardCase.dozensOfFailedChecks, .openTenMonths, .manyReviewers].flatMap { hardCase -> [LayoutWorkflowStep] in
                     [.openPullRequestWindow(hardCase.reference, width: .least)]
                         + PullRequestWindowLens.allCases.map { .chooseLens($0) }

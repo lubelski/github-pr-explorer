@@ -2,7 +2,15 @@
 
 The current plan for PR Inspector. It changes as we learn. [VISION.md](VISION.md) holds what does not change, and [planning/decided.md](planning/decided.md) holds what is settled.
 
-Last updated 2026-11-29, after the owner adopted two new windows as the app and the old window was removed.
+Last updated 2026-11-30, after the owner used the app on real pull requests at work and a round of discussion and design followed.
+
+## Now: the inspector round
+
+The owner's first real use produced a round of its own. [planning/inspector-round.md](planning/inspector-round.md) is its plan: what the round is for, what he settled, what is drawn on page F of the Figma file, nine pieces to build in order, and what waits for later. Read it before starting any of the work below.
+
+In short: the main window loses its details pane and its list becomes a table of tall rows. One status badge becomes separate states, all shown. The pull request window becomes lenses with panels that hide, dock and float, and its diff gets four basic helpers. Opening on GitHub is possible from everywhere. Settings becomes a window.
+
+The section below describes the app as it stands until that work lands.
 
 ## Where we are
 
@@ -27,7 +35,7 @@ Experiments now have rules, in `AGENTS.md` under "Experiments" and [planning/exp
 
 ## Next
 
-Not ordered by the owner yet. Each is a ticket.
+The inspector round comes first, in the order its plan gives. Two items below are taken into it: hard cases (MAC-145) and kinds of file as configuration (MAC-150). The rest are not ordered by the owner yet. Each is a ticket.
 
 - **Hard cases.** A set of awkward pull requests and workflows to draw both windows against, from real ones where possible (MAC-145).
 - **Kinds of file as configuration.** Which paths count as application code, tests or docs is fixed in code today. It should be a file a person or their agent can change (MAC-150).

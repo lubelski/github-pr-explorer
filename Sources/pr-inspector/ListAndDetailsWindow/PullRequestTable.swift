@@ -195,6 +195,8 @@ struct PullRequestTable: NSViewRepresentable {
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         commands?.coordinator = context.coordinator
+        // Nil but in the layout workflows, which mark each cell's content (`LayoutProbe`).
+        context.coordinator.probe = context.environment.layoutProbe
         context.coordinator.update(with: self)
     }
 
@@ -205,6 +207,7 @@ struct PullRequestTable: NSViewRepresentable {
         weak var table: PullRequestTableView?
         /// The header's menu of columns, which `menuNeedsUpdate` tells from the rows' menu.
         weak var headerMenu: NSMenu?
+        var probe: LayoutProbe?
         private var items: [PullRequestTableItem] = []
         private(set) var hiddenColumns: Set<PullRequestTableColumn> = []
         private var rowsByID: [PullRequest.ID: Int] = [:]
@@ -504,6 +507,7 @@ struct PullRequestTable: NSViewRepresentable {
                 }
                 let cell = HostingCell.make(in: tableView, identifier: column.rawValue,
                                             leading: PullRequestTable.leading(column), trailing: PullRequestTable.cellTrailing)
+                cell.probeMark = probe.map { ($0, "list.cell:\(column.rawValue):\(pullRequest.id)") }
                 switch column {
                 case .pullRequest:
                     let fit = layout(pullRequest)
@@ -873,17 +877,26 @@ final class HostingCell: NSTableCellView {
 
     required init?(coder: NSCoder) { fatalError("not used") }
 
+    /// Set only in the layout workflows: the probe, and the name the cell's content is marked by.
+    var probeMark: (LayoutProbe, String)?
+
     func show(_ content: some View) {
-        hosting.rootView = AnyView(
-            content
-                .padding(.vertical, PullRequestTableMetrics.rowPadding)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .clipped()
-                .coordinateSpace(.named(ListRowLinks.space))
-                .onPreferenceChange(ListRowLinks.self) { [weak self] links in
-                    MainActor.assumeIsolated { self?.links = links }
-                }
-        )
+        if let (probe, id) = probeMark {
+            hosting.rootView = AnyView(framed(content.layoutProbe(id)).environment(\.layoutProbe, probe))
+        } else {
+            hosting.rootView = AnyView(framed(content))
+        }
+    }
+
+    private func framed(_ content: some View) -> some View {
+        content
+            .padding(.vertical, PullRequestTableMetrics.rowPadding)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .clipped()
+            .coordinateSpace(.named(ListRowLinks.space))
+            .onPreferenceChange(ListRowLinks.self) { [weak self] links in
+                MainActor.assumeIsolated { self?.links = links }
+            }
     }
 
     /// The address of the link at `point`, in the cell's coordinates.

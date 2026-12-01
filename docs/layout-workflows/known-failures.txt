@@ -1,0 +1,14 @@
+# Layout failures the workflows find in today's views, allowed by scripts/check-layout-workflows.sh
+# until a piece of work fixes them. One failure a line: the workflow, the step's number, the check
+# and the view, then after # what was measured. A failure not listed here fails the check.
+#
+# When a change fixes one, the check says "No longer fails"; take its line out, or run
+# scripts/check-layout-workflows.sh --update and review the diff. Never add a line to make a new
+# failure pass without saying why in the pull request.
+
+crowded-repository-grouped 5 selection-hidden main:list   # row 301 of 307 is 2490 points out of view
+crowded-repository-grouped 6 selection-hidden main:list   # row 319 of 319 is 4625 points out of view
+
+narrowing-at-least 2 selection-hidden main:list   # row 2 of 10 is 66 points out of view
+
+stack-step-through 5 selection-hidden main:list   # row 16 of 19 is 204 points out of view

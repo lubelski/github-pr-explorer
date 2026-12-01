@@ -147,22 +147,21 @@ struct PullRequestWindowChangesControls: View {
     let change: ((inout DiffSettings) -> Void) -> Void
 
     var body: some View {
+        // The widest that fits: the totals by kind of file, then the one total, then the helper
+        // buttons as symbols, then without the total.
+        ViewThatFits(in: .horizontal) {
+            row(compact: false) { kindTotals }
+            row(compact: false) { total }
+            row(compact: true) { total }
+            row(compact: true) { EmptyView() }
+        }
+        .controlSize(.small)
+    }
+
+    private func row(compact: Bool, @ViewBuilder _ totals: () -> some View) -> some View {
         HStack(spacing: 10) {
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 6) {
-                    ForEach(PullRequestKindTotal.totals(pullRequest.files, kinds: kinds)) { total in
-                        PullRequestWindowKindTotal(total: total)
-                    }
-                }
-                HStack(spacing: 5) {
-                    Text(verbatim: "+\(pullRequest.additions)").foregroundStyle(Style.added)
-                    Text(verbatim: "\u{2212}\(pullRequest.deletions)").foregroundStyle(Style.removed)
-                }
-                .font(.system(size: 12).monospacedDigit())
-                .fixedSize()
-                .help("\(pullRequest.additions) lines added and \(pullRequest.deletions) removed")
-            }
-            PullRequestWindowDiffHelpers(settings: settings, change: change)
+            totals()
+            PullRequestWindowDiffHelpers(settings: settings, change: change, compact: compact)
             Picker("Diff mode", selection: $mode) {
                 Text("Two-up").tag(DiffMode.sideBySide)
                 Text("Inline").tag(DiffMode.inline)
@@ -172,7 +171,25 @@ struct PullRequestWindowChangesControls: View {
             .fixedSize()
             .help("Show the old and new file side by side, or in one column")
         }
-        .controlSize(.small)
+        .fixedSize()
+    }
+
+    private var kindTotals: some View {
+        HStack(spacing: 6) {
+            ForEach(PullRequestKindTotal.totals(pullRequest.files, kinds: kinds)) { total in
+                PullRequestWindowKindTotal(total: total)
+            }
+        }
+    }
+
+    private var total: some View {
+        HStack(spacing: 5) {
+            Text(verbatim: "+\(pullRequest.additions)").foregroundStyle(Style.added)
+            Text(verbatim: "\u{2212}\(pullRequest.deletions)").foregroundStyle(Style.removed)
+        }
+        .font(.system(size: 12).monospacedDigit())
+        .fixedSize()
+        .help("\(pullRequest.additions) lines added and \(pullRequest.deletions) removed")
     }
 }
 

@@ -7,19 +7,29 @@ import SwiftUI
 
 /// Hide Whitespace and Line Numbers, each a button that stays pressed while it is on, then Aa,
 /// which opens the code's size and spacing and the other two helpers.
+///
+/// Where the lens bar is short of room, `compact` draws the two buttons as symbols, with their
+/// names in their tooltips.
 struct PullRequestWindowDiffHelpers: View {
     let settings: DiffSettings
     let change: ((inout DiffSettings) -> Void) -> Void
+    var compact = false
     @State private var showsOptions = false
 
     var body: some View {
         HStack(spacing: 6) {
-            Toggle("Hide Whitespace", isOn: binding(\.hidesWhitespace))
-                .toggleStyle(.button)
-                .help("Show lines that changed only in spaces and tabs as unchanged. Each file says how many changed lines that leaves.")
-            Toggle("Line Numbers", isOn: binding(\.showsLineNumbers))
-                .toggleStyle(.button)
-                .help("Show each line\u{2019}s old and new line numbers")
+            Toggle(isOn: binding(\.hidesWhitespace)) {
+                if compact { Image(systemName: "text.word.spacing") } else { Text("Hide Whitespace") }
+            }
+            .toggleStyle(.button)
+            .help("Hide Whitespace: show lines that changed only in spaces and tabs as unchanged. Each file says how many changed lines that leaves.")
+            .accessibilityLabel("Hide Whitespace")
+            Toggle(isOn: binding(\.showsLineNumbers)) {
+                if compact { Image(systemName: "list.number") } else { Text("Line Numbers") }
+            }
+            .toggleStyle(.button)
+            .help("Line Numbers: show each line\u{2019}s old and new line numbers")
+            .accessibilityLabel("Line Numbers")
             Button { showsOptions.toggle() } label: {
                 Text(verbatim: "Aa")
                     .font(.system(size: 11.5, weight: .medium))

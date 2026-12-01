@@ -1,4 +1,5 @@
 import AppKit
+import PRInspectorCore
 import SwiftUI
 
 /// The pull request window's title bar: an ordinary title bar with the pull request's
@@ -129,5 +130,23 @@ private struct PullRequestWindowTitleBar: NSViewRepresentable {
             NSLayoutConstraint.activate(constraints)
             self.label = label
         }
+    }
+}
+
+/// Open on GitHub, at the start of the pull request window's title bar's buttons (Figma row
+/// F.16): the words, then an arrow that says it leaves the app. File, Open on GitHub
+/// (Command-Return) does the same while the window is in front.
+struct PullRequestWindowOpenOnGitHubButton: View {
+    let address: URL
+    @Environment(\.gitHubOpener) private var gitHubOpener
+
+    var body: some View {
+        Button { gitHubOpener.open(address) } label: {
+            HStack(spacing: 3) {
+                Text(PullRequestRowMenuItem.openOnGitHub.title(count: 1))
+                Image(systemName: "arrow.up.right").imageScale(.small)
+            }
+        }
+        .help("Open this pull request on GitHub")
     }
 }

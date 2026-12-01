@@ -34,34 +34,86 @@ private struct PullRequestWindowOpening: ViewModifier {
     }
 }
 
-extension FocusedValues {
-    /// The pull request selected in the main window's list, while the main window is the key
-    /// window. Nil while a pull request window is in front, or no pull request is selected.
-    @Entry var mainWindowSelectedPullRequest: PullRequest.ID?
+/// The main window's list, as the File menu sees it while the main window is in front.
+struct MainWindowListFocus {
+    /// The pull request the model has selected.
+    var selected: PullRequest.ID?
+    var keyState: PullRequestTableKeyState
+    let commands: PullRequestTableCommands
+
+    /// What the list has selected, in its order, or else the model's selection, which may be a
+    /// pull request the list does not show now.
+    @MainActor var ids: [PullRequest.ID] {
+        let selection = commands.selection
+        return selection.isEmpty ? [selected].compactMap { $0 } : selection
+    }
+
+    /// Whether the list has the keyboard. Only then is Return the key of File, Open in Window,
+    /// since a menu item answers its key even while it is disabled, and Return must still reach a
+    /// text field, a sheet or a popover.
+    var listHasKeyboard: Bool { keyState.windowIsKey && keyState.listIsFirstResponder }
+
+    /// Return opens the selection only while the list has the keyboard.
+    var opensInWindow: Bool { selected != nil && listHasKeyboard }
+
+    /// Command-Return, while the main window is key.
+    var opensOnGitHub: Bool { selected != nil && keyState.windowIsKey }
 }
 
-/// File, Open in New Window (Command-O), for the pull request selected in the main window's
-/// list. A menu command acts on the window in front, so it is there only while the main window
-/// is: with a pull request window in front, which already shows its pull request, it is
-/// disabled.
+extension FocusedValues {
+    /// The main window's list, while the main window is in front.
+    @Entry var mainWindowList: MainWindowListFocus?
+    /// The pull request's address on GitHub, while its window is in front.
+    @Entry var pullRequestWindowAddress: URL?
+}
+
+/// File, Open in Window (Return) and Open on GitHub (Command-Return), as F.12 proposes: the
+/// pull requests selected in the main window's list, or the pull request whose window is in
+/// front. A menu command acts on the window in front, so Open in Window is disabled while a pull
+/// request window is, since that window already shows its pull request. Open in Window has Return
+/// for its key only while the list has the keyboard.
 struct PullRequestWindowCommands: Commands {
+    let model: AppModel
+
     var body: some Commands {
         CommandGroup(after: .newItem) {
-            PullRequestWindowMenuItem()
+            OpenInWindowMenuItem()
+            OpenOnGitHubMenuItem(model: model)
         }
     }
 }
 
-private struct PullRequestWindowMenuItem: View {
-    @FocusedValue(\.mainWindowSelectedPullRequest) private var selected
+private struct OpenInWindowMenuItem: View {
+    @FocusedValue(\.mainWindowList) private var list
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        Button("Open in New Window") {
-            if let selected { openWindow(id: PullRequestWindows.id, value: selected) }
+        Button(PullRequestRowMenuItem.openInWindow.title(count: 1)) {
+            for id in list?.ids ?? [] { openWindow(id: PullRequestWindows.id, value: id) }
         }
-        .keyboardShortcut("o")
-        .disabled(selected == nil)
+        // Return only while the list has the keyboard: AppKit's menu takes a key it matches
+        // even for an item that is disabled.
+        .keyboardShortcut(list?.listHasKeyboard == true ? KeyboardShortcut(.return, modifiers: []) : nil)
+        .disabled(!(list?.opensInWindow ?? false))
+    }
+}
+
+private struct OpenOnGitHubMenuItem: View {
+    let model: AppModel
+    @FocusedValue(\.mainWindowList) private var list
+    @FocusedValue(\.pullRequestWindowAddress) private var windowAddress
+    @Environment(\.gitHubOpener) private var gitHubOpener
+
+    var body: some View {
+        Button(PullRequestRowMenuItem.openOnGitHub.title(count: 1)) {
+            if let windowAddress {
+                gitHubOpener.open(windowAddress)
+            } else {
+                gitHubOpener.open((list?.ids ?? []).compactMap { model.index.pullRequest(id: $0) }.map { GitHubAddress.pullRequest($0.reference) })
+            }
+        }
+        .keyboardShortcut(.return, modifiers: .command)
+        .disabled(windowAddress == nil && !(list?.opensOnGitHub ?? false))
     }
 }
 

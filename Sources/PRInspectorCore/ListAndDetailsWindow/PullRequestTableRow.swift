@@ -164,6 +164,8 @@ public struct PullRequestReviewer: Sendable, Hashable, Identifiable {
     public var name: DisplayName
     public var state: PullRequestReviewerState
     public var face: PullRequestFace
+    /// The person's profile or the team's page on GitHub.
+    public var address: URL
 
     public var id: String {
         switch who {
@@ -213,7 +215,7 @@ public struct PullRequestReviewer: Sendable, Hashable, Identifiable {
 
         func person(_ person: Person, _ state: PullRequestReviewerState) -> PullRequestReviewer {
             PullRequestReviewer(who: .person(person), name: shorthands.name(forLogin: person.login), state: state,
-                                face: PullRequestFace(person: person))
+                                face: PullRequestFace(person: person), address: GitHubAddress.person(person))
         }
         let haveReviewed = order.compactMap { reviewed[$0] }.map { person($0.person, $0.state) }
         let ranked = [PullRequestReviewerState.changesRequested, .approved, .commented].flatMap { state in
@@ -222,7 +224,7 @@ public struct PullRequestReviewer: Sendable, Hashable, Identifiable {
         return ranked
             + askedPeople.filter { $0.login.lowercased() != author }.map { person($0, .requested) }
             + askedTeams.map { PullRequestReviewer(who: .team($0), name: DisplayName($0.handle), state: .requested,
-                                                   face: PullRequestFace(team: $0)) }
+                                                   face: PullRequestFace(team: $0), address: GitHubAddress.team($0)) }
     }
 
     /// "14 people · 6 teams", "1 team", "2 people", or nil when there is no one.
@@ -325,6 +327,11 @@ extension PullRequest {
 /// Everything one row of the list shows, cell by cell (Figma rows F.7 and F.13).
 public struct PullRequestTableRow: Sendable, Hashable, Identifiable {
     public var id: PullRequest.ID
+    /// `acme/api#4826`, for Copy Number.
+    public var reference: PullRequestReference
+    /// Where on GitHub each thing the row names leads, for a Command-click on it and the row's
+    /// menu (Figma row F.12).
+    public var addresses: PullRequestAddresses
 
     // Pull Request: the repository and number, the title, the branch and its target, labels.
     /// The repository as the shorthands name it, or nil in a list grouped by repository, whose
@@ -381,6 +388,8 @@ public struct PullRequestTableRow: Sendable, Hashable, Identifiable {
     public init(pullRequest pr: PullRequest, states: PullRequestStates, now: Date, shorthands: Shorthands = .none,
                 omitting omitted: Omitted = .nothing) {
         id = pr.id
+        reference = pr.reference
+        addresses = PullRequestAddresses(pr)
         repository = omitted == .repository ? nil : shorthands.name(for: pr.repository)
         number = "#\(pr.number)"
         title = pr.title

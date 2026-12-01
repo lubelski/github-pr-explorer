@@ -84,8 +84,9 @@ struct PRInspectorApp: App {
                 .onAppear { AppAppearance.apply(configuration.snapshot.settings.appearance) }
                 // How the main window opens a pull request's own window.
                 .pullRequestWindowOpening()
-                // What File, Open in New Window opens while this window is in front.
-                .focusedSceneValue(\.mainWindowSelectedPullRequest, model.selection)
+                // What File, Open in Window and Open on GitHub open while this window is in front.
+                .focusedSceneValue(\.mainWindowList, MainWindowListFocus(selected: model.selection, keyState: windowSelection.listKeyState,
+                                                                         commands: windowSelection.tableCommands))
         }
         .defaultSize(ListAndDetailsWindowView.defaultSize)
         .windowResizability(.contentMinSize)
@@ -106,8 +107,8 @@ struct PRInspectorApp: App {
                 }
                 .keyboardShortcut("s", modifiers: [.control, .command])
             }
-            // File, Open in New Window.
-            PullRequestWindowCommands()
+            // File, Open in Window and Open on GitHub.
+            PullRequestWindowCommands(model: model)
         }
         // A window of its own for each pull request opened.
         PullRequestWindows(model: model)

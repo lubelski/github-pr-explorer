@@ -224,7 +224,7 @@ enum SettingsPreviews {
             },
             // Size Breakdowns (MAC-184): as shipped, and with a breakdown chosen for every
             // repository, one of a repository's own, and a breakdown made in the file.
-            State(name: "settings-size-breakdowns", size: CGSize(width: 900, height: 1100)) {
+            State(name: "settings-size-breakdowns", size: CGSize(width: 900, height: 1220)) {
                 let store = store()
                 _ = try? store.prepare(author: .app)
                 return window(model(store), .sizeBreakdowns)

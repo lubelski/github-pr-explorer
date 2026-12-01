@@ -1,7 +1,11 @@
 import PRInspectorCore
 import SwiftUI
 
-/// The Changes lens: every folder's files in one scrolling column, each folder a card. The
+/// The Changes lens: every folder's files in one scrolling column. Each file is a rounded card of
+/// its own, with a gap before the next, and each folder a bar above its files; files at the top
+/// level of the pull request have no bar. A file folds by the triangle on its header, which then
+/// says how many lines are folded, and a folder by the one on its bar (Figma row G.2;
+/// `PullRequestWindowFolds`). The
 /// Changes toolbar above it (`PullRequestWindowLensToolbar`) filters the files by kind and opens
 /// the diff's settings, and the Files panel jumps to a file (`jump`). What the filter hides says
 /// so on a line above the folders, with a button that shows every kind again (lean 6).
@@ -22,11 +26,18 @@ struct PullRequestWindowChangesLens: View {
     let hidden: PullRequestKindFilter.Hidden?
     /// A file to scroll to, by path. Cleared once there.
     @Binding var jump: String?
+    /// The files and folders folded: window state, kept by the window so a lens chosen in
+    /// between leaves them as they were.
+    @Binding var folds: PullRequestWindowFolds
     /// Files whose whitespace shows again while whitespace is hidden, by path. Window state, not
     /// a setting: it lasts while the window is open.
     @State private var whitespaceShownIn: Set<String> = []
 
     static let margin: CGFloat = 16
+    /// The gap between two files' cards, and between a folder's bar and its first file.
+    static let cardGap: CGFloat = 10
+    /// The gap above a folder's bar, after the files of the folder before.
+    static let folderGap: CGFloat = 22
 
     var body: some View {
         GeometryReader { proxy in
@@ -65,15 +76,28 @@ struct PullRequestWindowChangesLens: View {
     @ViewBuilder
     private func folderSection(_ folder: PullRequestFileFolder, isFirst: Bool, width: CGFloat) -> some View {
         let files = folder.files(shownBy: filter)
-        PullRequestWindowFolderHeader(folder: folder, shown: files, hidden: folder.files.count - files.count)
-            .padding(.top, isFirst ? 0 : 14)
-        ForEach(files, id: \.path) { file in
-            PullRequestWindowFileHeader(file: file, address: GitHubAddress.file(file, in: pullRequest))
-                .cardSides()
-                .id(file.path)
-            fileRows(file, width: width - 2)
+        let hasBar = !folder.path.isEmpty
+        let folderIsFolded = folds.isFolded(folder: folder.path)
+        if hasBar {
+            PullRequestWindowFolderBar(folder: folder, shown: files, hidden: folder.files.count - files.count,
+                                       isFolded: folderIsFolded) { folds.toggle(folder: folder.path) }
+                .padding(.top, isFirst ? 0 : Self.folderGap)
         }
-        PullRequestWindowCardFoot()
+        if !folderIsFolded {
+            ForEach(Array(files.enumerated()), id: \.element.path) { position, file in
+                let isFolded = folds.isFolded(file: file.path)
+                PullRequestWindowFileHeader(file: file, address: GitHubAddress.file(file, in: pullRequest), isFolded: isFolded,
+                                            foldedLines: diffs.document(for: file)?.lineCount) {
+                    folds.toggle(file: file.path)
+                }
+                .padding(.top, hasBar || position > 0 ? Self.cardGap : (isFirst ? 0 : Self.folderGap))
+                .id(file.path)
+                if !isFolded {
+                    fileRows(file, width: width - 2)
+                    PullRequestWindowCardFoot()
+                }
+            }
+        }
     }
 
     @ViewBuilder
@@ -136,26 +160,31 @@ struct PullRequestWindowChangesLens: View {
     }
 }
 
-/// A folder's card top: its path, how many of its files show, and how many the filter hides,
-/// and the lines added and removed in the files that show.
-struct PullRequestWindowFolderHeader: View {
+/// A folder's bar, standing apart above its files: a triangle that folds them, its path, how
+/// many of its files show and how many the toolbar's kind filter hides, and the lines added and
+/// removed in the files that show. Folded, the count says so: "3 files folded, 1 hidden", where
+/// "folded" is the fold's and "hidden" the filter's.
+struct PullRequestWindowFolderBar: View {
     let folder: PullRequestFileFolder
     let shown: [ChangedFile]
     let hidden: Int
+    let isFolded: Bool
+    let toggle: () -> Void
 
     var body: some View {
         HStack(spacing: 8) {
+            PullRequestWindowDisclosure(isFolded: isFolded, what: "the files in \(folder.title)", toggle: toggle)
             Text(folder.title)
                 .font(.system(size: 12.5, weight: .semibold))
                 .lineLimit(1)
                 .truncationMode(.head)
                 .layoutPriority(1)
                 .textSelection(.enabled)
-            Text(verbatim: (shown.count == 1 ? "1 file" : "\(shown.count) files") + (hidden > 0 ? ", \(hidden) hidden" : ""))
+            Text(verbatim: PullRequestWindowFolds.folderFiles(shown: shown.count, hidden: hidden, folded: isFolded))
                 .font(.system(size: 11))
                 .foregroundStyle(.tertiary)
                 .fixedSize()
-                .help(hidden > 0 ? "\(hidden) of this folder\u{2019}s files are of kinds the toolbar hides" : "Files in this folder")
+                .help(help)
             Spacer(minLength: 8)
             HStack(spacing: 4) {
                 Text(verbatim: "+\(shown.reduce(0) { $0 + $1.additions })").foregroundStyle(Style.added)
@@ -164,30 +193,73 @@ struct PullRequestWindowFolderHeader: View {
             .font(.system(size: 12).monospacedDigit())
             .fixedSize()
         }
-        .padding(.horizontal, 12)
-        .frame(height: 38)
+        .padding(.leading, 6)
+        .padding(.trailing, 12)
+        .frame(height: 34)
         .background(
-            UnevenRoundedRectangle(topLeadingRadius: Style.cornerRadius, topTrailingRadius: Style.cornerRadius)
-                .fill(Color.primary.opacity(0.04))
-                .background(UnevenRoundedRectangle(topLeadingRadius: Style.cornerRadius, topTrailingRadius: Style.cornerRadius).fill(Style.surface))
+            RoundedRectangle(cornerRadius: Style.cornerRadius)
+                .fill(Color.primary.opacity(0.05))
+                .background(RoundedRectangle(cornerRadius: Style.cornerRadius).fill(Style.surface))
+                .contentShape(Rectangle())
+                .onTapGesture(perform: toggle)
         )
-        .overlay(
-            UnevenRoundedRectangle(topLeadingRadius: Style.cornerRadius, topTrailingRadius: Style.cornerRadius)
-                .strokeBorder(Style.hairline, lineWidth: 1)
-                .mask(Rectangle().padding(.bottom, -1))
-        )
-        .overlay(alignment: .bottom) { Rectangle().fill(Style.hairline).frame(height: 1) }
+        .overlay(RoundedRectangle(cornerRadius: Style.cornerRadius).strokeBorder(Style.hairline, lineWidth: 1))
+    }
+
+    private var help: String {
+        let filtered = "\(hidden) of this folder\u{2019}s files are of kinds the toolbar hides"
+        switch (isFolded, hidden > 0) {
+        case (true, true): return "This folder is folded. \(filtered)."
+        case (true, false): return "This folder is folded"
+        case (false, true): return filtered
+        case (false, false): return "Files in this folder"
+        }
     }
 }
 
-/// A file's line inside its folder's card: its name, what happened to it, its counts, and a ↗
-/// that opens it on GitHub at the pull request's last commit, or, removed, in its changes there.
+/// The triangle that folds a file or a folder: pointing right while folded, down while open. It
+/// turns in place, so nothing beside it moves.
+struct PullRequestWindowDisclosure: View {
+    let isFolded: Bool
+    /// What it folds, for its help and its spoken label: "the lines of totals.ts".
+    let what: String
+    let toggle: () -> Void
+
+    var body: some View {
+        Button(action: toggle) {
+            Image(systemName: "chevron.right")
+                .font(.system(size: 9.5, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .rotationEffect(.degrees(isFolded ? 0 : 90))
+                .frame(width: 18, height: 18)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(isFolded ? "Show \(what)" : "Fold \(what)")
+        .accessibilityLabel(isFolded ? "Show \(what)" : "Fold \(what)")
+        .accessibilityValue(isFolded ? "Folded" : "Open")
+    }
+}
+
+/// The top of a file's card: a triangle that folds the file, its name, what happened to it, its
+/// counts, and a ↗ that opens it on GitHub at the pull request's last commit, or, removed, in its
+/// changes there. Folded, it is the whole card, rounded at every corner, and says how many lines
+/// are folded.
 struct PullRequestWindowFileHeader: View {
     let file: ChangedFile
     let address: URL
+    let isFolded: Bool
+    /// How many lines the file shows unfolded, once its diff is read.
+    let foldedLines: Int?
+    let toggle: () -> Void
 
     var body: some View {
+        let radius = Style.cornerRadius
+        let top = UnevenRoundedRectangle(topLeadingRadius: radius, topTrailingRadius: radius)
         HStack(spacing: 8) {
+            PullRequestWindowDisclosure(isFolded: isFolded, what: "the lines of \(PullRequestFileFolder.name(of: file.path))",
+                                        toggle: toggle)
+                .padding(.trailing, -4)
             Group {
                 if let previous = file.previousPath, file.changeKind == .renamed {
                     Text("\(Text(previous).foregroundStyle(.secondary)) → \(Text(PullRequestFileFolder.name(of: file.path)))")
@@ -205,6 +277,12 @@ struct PullRequestWindowFileHeader: View {
             case .renamed: Tag(text: "renamed", color: .blue)
             case .modified: EmptyView()
             }
+            if isFolded, let foldedLines {
+                Text(PullRequestWindowFolds.foldedLines(foldedLines))
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
             Spacer(minLength: 8)
             FileCounts(file: file).font(.system(size: 11.5))
             GitHubLink(address: address) {
@@ -218,11 +296,31 @@ struct PullRequestWindowFileHeader: View {
                   : "Open this file on GitHub as it is at the pull request\u{2019}s last commit")
             .accessibilityLabel("Open \(PullRequestFileFolder.name(of: file.path)) on GitHub")
         }
-        .padding(.horizontal, 12)
-        .frame(height: 30)
+        .padding(.leading, 6)
+        .padding(.trailing, 12)
+        .frame(height: 32)
         .frame(maxWidth: .infinity)
-        .background(Style.surface)
-        .overlay(alignment: .bottom) { Rectangle().fill(Style.hairline.opacity(0.6)).frame(height: 1) }
+        .background {
+            Group {
+                if isFolded {
+                    RoundedRectangle(cornerRadius: radius).fill(Style.surface)
+                } else {
+                    top.fill(Style.surface)
+                }
+            }
+            .contentShape(Rectangle())
+            .onTapGesture(perform: toggle)
+        }
+        .overlay {
+            if isFolded {
+                RoundedRectangle(cornerRadius: radius).strokeBorder(Style.hairline, lineWidth: 1)
+            } else {
+                top.strokeBorder(Style.hairline, lineWidth: 1).mask(Rectangle().padding(.bottom, -1))
+            }
+        }
+        .overlay(alignment: .bottom) {
+            if !isFolded { Rectangle().fill(Style.hairline.opacity(0.6)).frame(height: 1).padding(.horizontal, 1) }
+        }
         .help(file.path)
     }
 }
@@ -256,7 +354,7 @@ struct PullRequestWindowFilterNote: View {
     }
 }
 
-/// The bottom of a folder's card.
+/// The bottom of a file's card.
 struct PullRequestWindowCardFoot: View {
     var body: some View {
         UnevenRoundedRectangle(bottomLeadingRadius: Style.cornerRadius, bottomTrailingRadius: Style.cornerRadius)
@@ -266,12 +364,12 @@ struct PullRequestWindowCardFoot: View {
                     .strokeBorder(Style.hairline, lineWidth: 1)
                     .mask(Rectangle().padding(.top, -1))
             )
-            .frame(height: 8)
+            .frame(height: 6)
     }
 }
 
 extension View {
-    /// The card's left and right edges, drawn on each line of it, so a folder's card can be a
+    /// The card's left and right edges, drawn on each line of it, so a file's card can be a
     /// run of lazily drawn lines.
     fileprivate func cardSides() -> some View {
         self

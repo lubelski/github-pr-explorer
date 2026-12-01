@@ -260,21 +260,33 @@ struct MarkdownTextBuilder {
                 block.setWidth(after, type: .absoluteValueType, for: .margin, edge: .maxY)
                 style.textBlocks = [block]
                 line = styled(paragraph.text, font: body, color: .secondaryLabelColor)
-            case .tableCell(let row, let column, let rows, let columns):
+            case .tableCell(let row, let column, let rows, _):
                 let parts = tables[paragraph.block] ?? tableParts(for: paragraph.block, in: paragraphs)
                 tables[paragraph.block] = parts
                 let cell = NSTextTableBlock(table: parts.table, startingRow: row, rowSpan: 1, startingColumn: column, columnSpan: 1)
                 if let widths = parts.contentWidths {
                     cell.setValue(widths[column], type: .absoluteValueType, for: .width)
                 }
-                if column < columns - 1 { cell.setWidth(16, type: .absoluteValueType, for: .padding, edge: .maxX) }
+                // Each cell has room on every side, as Figma row G.2 draws a table: "this figma is
+                // more what the intent is" (the owner, on G.1). The line under the header runs
+                // from one side of the table's border to the other.
+                // A table too wide for the view keeps its columns closer, as before, so its words
+                // break less.
+                let inset = Self.tableCellInset
+                let side = parts.contentWidths == nil ? Self.crowdedTableCellInset : inset.width
+                cell.setWidth(side, type: .absoluteValueType, for: .padding, edge: .minX)
+                cell.setWidth(side, type: .absoluteValueType, for: .padding, edge: .maxX)
+                // The header and the table's ends get the full room; between two body rows, a
+                // little less, so the rows still read as one table.
+                // The table's frame holds the room above the header and below the last row.
+                let top: CGFloat = row == 0 ? 0 : inset.height - 2
+                let bottom: CGFloat = row == 0 ? inset.height : row == rows - 1 ? lineSpacing : inset.height - 2
+                cell.setWidth(top, type: .absoluteValueType, for: .padding, edge: .minY)
+                cell.setWidth(max(bottom - lineSpacing, 0), type: .absoluteValueType, for: .padding, edge: .maxY)
                 if row == 0, rows > 1 {
-                    // The line under the header, with 4 points on each side, as the Grid's Divider had.
-                    cell.setWidth(4 - lineSpacing, type: .absoluteValueType, for: .padding, edge: .maxY)
                     cell.setWidth(1, type: .absoluteValueType, for: .border, edge: .maxY)
                     cell.setBorderColor(.separatorColor, for: .maxY)
                 }
-                if row > 0 { cell.setWidth(row == 1 ? 4 : 4 - lineSpacing, type: .absoluteValueType, for: .padding, edge: .minY) }
                 style.textBlocks = [parts.frame, cell]
                 line = styled(paragraph.text, font: row == 0 ? semibold : body, weight: row == 0 ? .semibold : .regular,
                               color: .labelColor)
@@ -427,8 +439,14 @@ struct MarkdownTextBuilder {
         let contentWidths: [CGFloat]?
     }
 
-    /// The table and its rounded border. A table is as wide as its content, as the Grid was,
-    /// unless that is wider than the view.
+    /// The room inside a table's cell: on its left and right, and above and below its text.
+    static let tableCellInset = CGSize(width: 10, height: 8)
+    /// The room on a cell's left and right in a table too wide for the view.
+    static let crowdedTableCellInset: CGFloat = 6
+
+    /// The table and its rounded border. A table is as wide as the text, as Figma row G.2 draws
+    /// it. When its content fits, each column gets its content's width and a share of the room
+    /// left in proportion to it; when not, the columns share out the width.
     private func tableParts(for block: Int, in paragraphs: [MarkdownDocument.Paragraph]) -> TableParts {
         let cells = paragraphs.filter { $0.block == block }
         var widths: [CGFloat] = []
@@ -438,28 +456,27 @@ struct MarkdownTextBuilder {
             let text = styled(cell.text, font: row == 0 ? semibold : body, weight: row == 0 ? .semibold : .regular, color: .labelColor)
             widths[column] = max(widths[column], ceil(text.size().width))
         }
-        let spacing = CGFloat(max(widths.count - 1, 0)) * 16
-        // The border is drawn inside the padding, as SwiftUI's strokeBorder was, so it takes no room.
-        let framePadding: CGFloat = 8
-        let natural = widths.reduce(0, +) + spacing
-        let fits = natural + 2 * framePadding <= width
-
+        // The border is drawn on the frame's edge, and the cells' padding keeps the text off it.
         let frame = TableFrameBlock()
-        frame.setWidth(framePadding, type: .absoluteValueType, for: .padding)
-        frame.setWidth(framePadding - lineSpacing, type: .absoluteValueType, for: .padding, edge: .maxY)
+        frame.setValue(100, type: .percentageValueType, for: .width)
+        frame.setWidth(Self.tableCellInset.height, type: .absoluteValueType, for: .padding, edge: .minY)
+        frame.setWidth(Self.tableCellInset.height - lineSpacing, type: .absoluteValueType, for: .padding, edge: .maxY)
         let table = NSTextTable()
         table.numberOfColumns = widths.count
         table.hidesEmptyCells = false
-        if fits {
-            frame.setValue(natural, type: .absoluteValueType, for: .width)
-            table.layoutAlgorithm = .fixedLayoutAlgorithm
-            table.setValue(natural, type: .absoluteValueType, for: .width)
-        } else {
-            frame.setValue(100, type: .percentageValueType, for: .width)
+        table.setValue(100, type: .percentageValueType, for: .width)
+        let natural = widths.reduce(0, +)
+        // The text's room: the view's width less each cell's padding on both sides.
+        let room = width - 2 * Self.tableCellInset.width * CGFloat(widths.count)
+        guard natural > 0, natural <= room else {
             table.layoutAlgorithm = .automaticLayoutAlgorithm
-            table.setValue(100, type: .percentageValueType, for: .width)
+            return TableParts(frame: frame, table: table, contentWidths: nil)
         }
-        return TableParts(frame: frame, table: table, contentWidths: fits ? widths : nil)
+        table.layoutAlgorithm = .fixedLayoutAlgorithm
+        var spread = widths.map { ($0 + (room - natural) * $0 / natural).rounded(.down) }
+        // What rounding left over goes to the last column, so the header's line meets the border.
+        spread[spread.count - 1] += room - spread.reduce(0, +)
+        return TableParts(frame: frame, table: table, contentWidths: spread)
     }
 }
 

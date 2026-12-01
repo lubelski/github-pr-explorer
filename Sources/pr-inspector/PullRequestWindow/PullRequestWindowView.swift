@@ -32,6 +32,9 @@ struct PullRequestWindowView: View {
     @State private var chosenFile: String?
     /// The file the Changes lens is to scroll to, set by the Files panel and cleared once there.
     @State private var jump: String?
+    /// The files and folders folded in the Changes lens. Window state, like the kind filter: it
+    /// lasts while the window is open, and each window opens with everything unfolded.
+    @State private var folds: PullRequestWindowFolds
     /// Where the diff mode and the arrangement last chosen are kept for the next window. Nil in
     /// renders, which remember nothing.
     private let windowState: UserDefaults?
@@ -40,7 +43,7 @@ struct PullRequestWindowView: View {
     /// last pull request window was left.
     init(model: AppModel, pullRequest: PullRequest, diffs: PullRequestWindowDiffs = PullRequestWindowDiffs(),
          mode: DiffMode? = nil, arrangement: PullRequestWindowArrangement? = nil, windowState: UserDefaults? = nil,
-         kindFilter: PullRequestKindFilter = .everything) {
+         kindFilter: PullRequestKindFilter = .everything, folds: PullRequestWindowFolds = PullRequestWindowFolds()) {
         self.model = model
         self.pullRequest = pullRequest
         self.windowState = windowState
@@ -49,6 +52,7 @@ struct PullRequestWindowView: View {
         _arrangement = State(initialValue: arrangement ?? windowState.map(PullRequestWindowArrangement.remembered(in:))
                              ?? PullRequestWindowArrangement.firstChoice)
         _kindFilter = State(initialValue: kindFilter)
+        _folds = State(initialValue: folds)
     }
 
     static let minimumSize = CGSize(width: 900, height: 520)
@@ -141,7 +145,8 @@ struct PullRequestWindowView: View {
         let lens = arrangement.lens
         ZStack {
             PullRequestWindowChangesLens(pullRequest: pullRequest, folders: folders, diffs: diffs, mode: mode,
-                                         settings: model.diffSettings, filter: $kindFilter, hidden: hidden, jump: $jump)
+                                         settings: model.diffSettings, filter: $kindFilter, hidden: hidden, jump: $jump,
+                                         folds: $folds)
                 .opacity(lens == .changes ? 1 : 0)
                 .allowsHitTesting(lens == .changes)
                 .accessibilityHidden(lens != .changes)
@@ -174,6 +179,8 @@ struct PullRequestWindowView: View {
                 // A file of a kind the toolbar hides turns its kind back on, so it can be shown.
                 kindFilter = kindFilter.showing(model.fileKinds.kind(of: file.path))
                 chosenFile = file.path
+                // A folded file, or a file in a folded folder, unfolds, so the jump lands on its lines.
+                folds.reveal(file: file.path)
                 arrangement = arrangement.choosing(.changes)
                 jump = file.path
             }

@@ -143,8 +143,30 @@ import Testing
 }
 
 @Suite struct SyntaxTintTests {
-    func kinds(_ line: String, _ language: SyntaxTint.Language = .cLike) -> [String] {
-        SyntaxTint.runs(line, language: language).compactMap { run in run.kind.map { "\($0):\(run.text)" } }
+    /// The runs with a kind, punctuation left out unless asked for.
+    func kinds(_ line: String, _ language: SyntaxTint.Language = .cLike, punctuation: Bool = false) -> [String] {
+        SyntaxTint.runs(line, language: language).compactMap { run in
+            guard let kind = run.kind, punctuation || kind != .punctuation else { return nil }
+            return "\(kind):\(run.text)"
+        }
+    }
+
+    @Test func punctuationOutsideStringsAndComments() {
+        #expect(kinds("foo({ a: 'x' }); // b", punctuation: true) ==
+                ["punctuation:({", "punctuation::", "string:'x'", "punctuation:});", "comment:// b"])
+        // A run of symbols stops where a comment or string starts.
+        #expect(kinds("a =// b", punctuation: true) == ["punctuation:=", "comment:// b"])
+        #expect(kinds("x=\"y\"", punctuation: true) == ["punctuation:=", "string:\"y\""])
+        #expect(kinds("key: value # note", .hashComments, punctuation: true) == ["punctuation::", "comment:# note"])
+        #expect(kinds("a + b", .plain, punctuation: true) == [])
+    }
+
+    @Test func eachKindHasAStep() {
+        #expect(SyntaxTint.Kind.keyword.step == .keyword)
+        #expect(SyntaxTint.Kind.string.step == .string)
+        #expect(SyntaxTint.Kind.number.step == .string)
+        #expect(SyntaxTint.Kind.comment.step == .string)
+        #expect(SyntaxTint.Kind.punctuation.step == .punctuation)
     }
 
     @Test func runsCoverTheWholeLine() {

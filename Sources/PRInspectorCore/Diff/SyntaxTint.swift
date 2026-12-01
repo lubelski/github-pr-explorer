@@ -1,6 +1,7 @@
 import Foundation
 
-/// Best-effort coloring for one line of code: strings, comments, keywords and numbers.
+/// Best-effort coloring for one line of code: strings, comments, keywords, numbers and
+/// punctuation.
 ///
 /// It reads one line at a time with no memory of the lines before, so a comment or string that
 /// spans lines is only colored where its opening is on the same line. That keeps it cheap enough
@@ -36,6 +37,31 @@ public enum SyntaxTint {
         case string
         case comment
         case number
+        /// Brackets, operators and separators outside strings and comments: `{ } ( ) ; , . = :`.
+        case punctuation
+
+        /// The step of its line's color the kind is drawn in.
+        public var step: Step {
+            switch self {
+            case .keyword: .keyword
+            // Literals read with strings. A comment is prose, so it takes the string's step,
+            // lighter than code but still easy to read, not the faint step of punctuation.
+            case .string, .number, .comment: .string
+            case .punctuation: .punctuation
+            }
+        }
+    }
+
+    /// The four steps of lightness a diff line's one hue comes in (Figma row G.3): its text, its
+    /// keywords a step stronger, its strings and other literals a step softer, and its
+    /// punctuation softest. A line keeps one hue, green added, red removed, gray unchanged, and
+    /// the language shows only in lightness: "muted syntax colors using lightness and
+    /// saturation, not hue" (the owner, on G.2).
+    public enum Step: Sendable, Hashable, CaseIterable {
+        case text
+        case keyword
+        case string
+        case punctuation
     }
 
     /// A run of the line. Runs cover the whole line in order, and `kind` is nil for plain text.
@@ -74,6 +100,14 @@ public enum SyntaxTint {
 
         var index = 0
         let count = characters.count
+        func startsCommentOrString(at position: Int) -> Bool {
+            let character = characters[position]
+            let next: Character? = position + 1 < count ? characters[position + 1] : nil
+            if character == "\"" || character == "'" || (character == "`" && language == .cLike) { return true }
+            if language == .cLike && character == "/" && (next == "/" || next == "*") { return true }
+            if language == .hashComments && character == "#" { return true }
+            return false
+        }
         while index < count {
             let character = characters[index]
             let next: Character? = index + 1 < count ? characters[index + 1] : nil
@@ -140,6 +174,19 @@ public enum SyntaxTint {
                 var end = index + 1
                 while end < count && (characters[end].isNumber || characters[end] == "." || characters[end] == "_") { end += 1 }
                 add(index..<end, .number)
+                index = end
+                continue
+            }
+
+            // Punctuation: a run of symbols outside a string or comment. A `/` or `#` that
+            // starts a comment was taken above.
+            if character.isPunctuation || character.isSymbol {
+                var end = index + 1
+                while end < count && (characters[end].isPunctuation || characters[end].isSymbol)
+                    && !startsCommentOrString(at: end) {
+                    end += 1
+                }
+                add(index..<end, .punctuation)
                 index = end
                 continue
             }

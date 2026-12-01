@@ -8,7 +8,7 @@ import Testing
 
     var blockedInAPI: SavedFilter {
         SavedFilter(id: "blocked-in-api", name: "Blocked in api",
-                    filter: PullRequestFilter([FilterCondition(field: .status, values: ["mergeConflicts", "checkFailed"]),
+                    filter: PullRequestFilter([FilterCondition(field: .merge, values: ["conflicts"]),
                                                FilterCondition(field: .repository, values: ["acme/api"])]))
     }
 
@@ -64,7 +64,7 @@ import Testing
         // Alone, the list keeps every open pull request.
         #expect(filters["only-starred"] == PullRequestFilter.everything)
         #expect(filters["only-starred"]?.matchesEverything == true)
-        #expect(filters["not-starred"] == PullRequestFilter([FilterCondition(field: .draft, values: ["false"])]))
+        #expect(filters["not-starred"] == PullRequestFilter([FilterCondition(field: .status, .isNot, values: ["draft"])]))
         // The file is left as it was until the list is next saved.
         #expect(try config.read("lists.json").contains("repositoryStarred"))
         try config.store.changeSavedFilter(id: "beside-another", author: .mainWindow) { $0.name = "API" }
@@ -132,17 +132,33 @@ import Testing
         #expect(store.snapshot.savedFilters.map(\.id) == ["needs-my-review", "mine", "blocked-in-api"])
     }
 
-    /// A file saved before "blocked" and "waiting" were each split in two still loads, with no
-    /// problem, and each means either status it was split into.
-    @Test func aFileWithFormerStatusValuesStillLoads() throws {
+    /// A file saved before the four states still loads, with no problem: each former status
+    /// value, and the fields reviewState and draft, read as the conditions closest to them. The
+    /// file is not rewritten when it is read, only when a change is made to it.
+    @Test func aFileWithFormerStatusValuesStillLoadsAndIsLeftAsItIs() throws {
         let store = config.store
         try store.prepare(author: .app)
-        try config.write(#"{"formatVersion": 1, "lists": [{"id": "stuck", "name": "Stuck", "filter": {"sets": [{"conditions": [{"field": "status", "values": ["blocked", "waiting"]}]}]}}]}"#,
-                         to: "lists.json")
+        let old = #"{"formatVersion": 1, "lists": [{"id": "stuck", "name": "Stuck", "filter": {"sets": [{"conditions": [{"field": "status", "values": ["blocked", "waiting"]}, {"field": "draft", "values": ["false"]}]}]}}, {"id": "mine-to-review", "name": "Mine to review", "filter": {"sets": [{"conditions": [{"field": "reviewState", "values": ["waitingOnMe", "noDecision"]}]}]}}]}"#
+        try config.write(old, to: "lists.json")
         let snapshot = store.reload(committingAs: .editedOnDisk)
         #expect(snapshot.problems.isEmpty, "\(snapshot.problems)")
         let stuck = try #require(snapshot.savedFilters.first { $0.id == "stuck" })
-        #expect(stuck.filter == PullRequestFilter([FilterCondition(field: .status, values: ["mergeConflicts", "checkFailed", "waitingOnReview", "needsReviewer"])]))
+        let notDraft = FilterCondition(field: .status, .isNot, values: ["draft"])
+        #expect(stuck.filter == PullRequestFilter(sets: [
+            FilterConditionSet([FilterCondition(field: .merge, values: ["conflicts"]), notDraft]),
+            FilterConditionSet([FilterCondition(field: .checks, values: ["failed"]), notDraft]),
+            FilterConditionSet([FilterCondition(field: .review, values: ["reviewRequired"]), notDraft]),
+        ]))
+        let review = try #require(snapshot.savedFilters.first { $0.id == "mine-to-review" })
+        #expect(review.filter == PullRequestFilter([FilterCondition(field: .review, values: ["waitingOnMe", "noRule"])]))
+        // Reading it left the file as the person wrote it.
+        #expect(try config.read("lists.json") == old)
+        // A change to it writes the conditions it reads as.
+        try store.changeSavedFilter(id: "stuck", author: .mainWindow) { $0.name = "Stuck work" }
+        let written = try config.read("lists.json")
+        #expect(!written.contains("blocked") && !written.contains("reviewState") && !written.contains("noDecision"))
+        #expect(written.contains("conflicts") && written.contains("noRule"))
+        #expect(store.reload().savedFilters.first { $0.id == "stuck" }?.filter == stuck.filter)
     }
 
     @Test func aBrokenFileKeepsTheLastGoodVersionAndRefusesChanges() throws {

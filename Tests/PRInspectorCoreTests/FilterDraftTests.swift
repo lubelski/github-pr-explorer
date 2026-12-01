@@ -7,13 +7,13 @@ import Testing
 @Suite struct FilterDraftTests {
     let world = MockWorld.standard
     var open: [PullRequest] { world.pullRequests.filter { $0.state == .open } }
-    var context: FilterContext { FilterContext(viewer: world.viewer, now: world.now) }
+    var context: FilterContext { FilterContext(viewer: world.viewer) }
 
     var twoSets: PullRequestFilter {
         PullRequestFilter(sets: [
-            FilterConditionSet([FilterCondition(field: .status, values: ["mergeConflicts", "checkFailed", "changesRequested"]),
+            FilterConditionSet([FilterCondition(field: .merge, values: ["conflicts", "behind"]),
                                 FilterCondition(field: .author, .isNot, values: ["dependabot"])]),
-            FilterConditionSet([FilterCondition(field: .reviewState, values: [FilterValues.waitingOnMe])]),
+            FilterConditionSet([FilterCondition(field: .review, values: [FilterValues.waitingOnMe])]),
         ])
     }
 
@@ -41,7 +41,7 @@ import Testing
     @Test func addingAConditionPicksAFieldTheSetDoesNotUseYet() {
         var draft = FilterDraft(twoSets)
         let id = draft.addCondition(toSet: draft.sets[0].id)
-        #expect(draft.condition(id)?.field == .organization)
+        #expect(draft.condition(id)?.field == .status)
         var empty = FilterDraft()
         let started = empty.addCondition(toSet: nil)
         #expect(empty.sets.count == 1)
@@ -61,13 +61,13 @@ import Testing
         #expect(draft.filter.sets[0].conditions[0].operator == .isNot)
     }
 
-    @Test func draftTakesOneValueAndAFieldChangeDropsValues() {
+    @Test func aFieldChangeDropsValues() {
         var draft = FilterDraft()
-        let id = draft.addSet(field: .draft)
-        draft.addValue("true", to: id)
-        draft.addValue("false", to: id)
-        #expect(draft.condition(id)?.values == ["false"])
-        draft.setField(.status, of: id)
+        let id = draft.addSet(field: .status)
+        draft.addValue("draft", to: id)
+        draft.addValue("open", to: id)
+        #expect(draft.condition(id)?.values == ["draft", "open"])
+        draft.setField(.merge, of: id)
         #expect(draft.condition(id)?.values == [])
         #expect(draft.isEmpty)
     }
@@ -86,14 +86,20 @@ import Testing
 
     // MARK: Values offered
 
-    @Test func statusesAreOfferedInTheBadgesOrderWithCounts() {
+    @Test func eachStatesValuesAreOfferedInTheirOrderWithCounts() {
         let choices = FilterValueChoices(field: .status, pullRequests: world.pullRequests, context: context, names: FilterValueNames())
-        #expect(choices.choices.map(\.value) == StatusSentence.Badge.allCases.map(\.rawValue))
-        let total = choices.choices.map(\.count).reduce(0, +)
-        #expect(total == open.count)
-        let blocked = choices.choices.first { $0.value == "checkFailed" }!
-        #expect(blocked.count == PullRequestFilter([FilterCondition(field: .status, values: ["checkFailed"])]).pullRequests(in: open, context: context).count)
-        #expect(blocked.title == "Check failed")
+        #expect(choices.choices.map(\.value) == PullRequestStates.Status.allCases.map(\.rawValue))
+        // Only open pull requests are counted, and each has one status.
+        #expect(choices.choices.map(\.count).reduce(0, +) == open.count)
+        let merge = FilterValueChoices(field: .merge, pullRequests: world.pullRequests, context: context, names: FilterValueNames())
+        #expect(merge.choices.map(\.value) == PullRequestStates.Merge.allCases.map(\.rawValue))
+        let conflicts = merge.choices.first { $0.value == "conflicts" }!
+        #expect(conflicts.count == PullRequestFilter([FilterCondition(field: .merge, values: ["conflicts"])]).pullRequests(in: open, context: context).count)
+        #expect(conflicts.title == "Conflicts")
+        let checks = FilterValueChoices(field: .checks, pullRequests: world.pullRequests, context: context, names: FilterValueNames())
+        #expect(checks.choices.map(\.title) == ["Running", "Failed", "Passed", "No checks"])
+        let review = FilterValueChoices(field: .review, pullRequests: world.pullRequests, context: context, names: FilterValueNames())
+        #expect(review.choices.last?.title == "Review requested from me")
     }
 
     @Test func authorsOfferMeFirstThenTheMostUsed() {
@@ -117,14 +123,15 @@ import Testing
         #expect(repositories.accepts(typed: "acme/new-service"))
         #expect(!repositories.accepts(typed: "not a repository"))
         let statuses = FilterValueChoices(field: .status, pullRequests: world.pullRequests, context: context, names: FilterValueNames())
-        #expect(!statuses.accepts(typed: "checkFailed"))
+        #expect(!statuses.accepts(typed: "open"))
     }
 
     @Test func valuesAreNamedInWords() {
         let names = FilterValueNames(pullRequests: world.pullRequests)
-        #expect(names.title("changesRequested", field: .status) == StatusSentence.Badge.changesRequested.name)
-        #expect(names.title(FilterValues.waitingOnMe, field: .reviewState) == "Review requested from me")
-        #expect(names.title("false", field: .draft) == "No")
+        #expect(names.title("changesRequested", field: .review) == "Changes requested")
+        #expect(names.title(FilterValues.waitingOnMe, field: .review) == "Review requested from me")
+        #expect(names.title("inMergeQueue", field: .status) == "In merge queue")
+        #expect(names.title("none", field: .checks) == "No checks")
         #expect(names.title(MockCast.adaPark.login, field: .author) == MockCast.adaPark.displayName)
         #expect(names.title("someone-unknown", field: .author) == "someone-unknown")
     }

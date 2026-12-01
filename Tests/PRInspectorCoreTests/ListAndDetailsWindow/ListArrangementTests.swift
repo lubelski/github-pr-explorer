@@ -20,7 +20,7 @@ import Testing
                     additions: size / 2, deletions: size - size / 2, provenance: .uniform(.mock, fetchedAt: base))
     }
 
-    // Updated: d, a, b=c (tie), e. Created: e newest. Sizes differ. Statuses set by hand.
+    // Updated: d, a, b=c (tie), e. Created: e newest. Sizes differ. States set by hand.
     static let a = pr("acme/api", 1, author: ada, created: 10, updated: 2, size: 40)
     static let b = pr("acme/web", 2, author: sam, created: 30, updated: 5, size: 300)
     static let c = pr("acme/api", 3, author: lee, created: 20, updated: 5, size: 40)
@@ -28,18 +28,16 @@ import Testing
     static let e = pr("acme/docs", 5, author: sam, created: 1, updated: 8, size: 1000)
     static let all = [a, b, c, d, e]
 
-    static let statuses: [String: StatusSentence.Badge] = [
-        a.id: .ready, b.id: .mergeConflicts, c.id: .ready, d.id: .draft, e.id: .waitingOnReview,
+    static let states: [String: PullRequestStates] = [
+        a.id: PullRequestStates(status: .open, merge: .clean, review: .approved, checks: .init(passed: 3)),
+        b.id: PullRequestStates(status: .open, merge: .conflicts, review: .reviewRequired, checks: .init(failed: 1, passed: 2)),
+        c.id: PullRequestStates(status: .open, merge: .clean, review: .approved, checks: .init(passed: 3)),
+        d.id: PullRequestStates(status: .draft, merge: .clean, review: .noRule, checks: .init()),
+        e.id: PullRequestStates(status: .open, merge: .behind, review: .reviewRequired, checks: .init(running: 2, passed: 1)),
     ]
 
-    static func badge(_ pr: PullRequest) -> StatusSentence.Badge { statuses[pr.id] ?? .ready }
-
     var filterContext: FilterContext {
-        FilterContext(viewer: Self.viewer) { pr in
-            var sentence = pr.statusSentence(for: Self.viewer, now: Self.base)
-            sentence.state = Self.badge(pr).states[0]
-            return sentence
-        }
+        FilterContext(viewer: Self.viewer) { pr in Self.states[pr.id] ?? pr.states(for: Self.viewer) }
     }
 
     var context: ListArrangementContext { ListArrangementContext(filter: filterContext) }
@@ -66,21 +64,29 @@ import Testing
         // Size: a and c tie at 40 and fall back to updated (equal) then reference: acme/api#1, #3.
         #expect(numbers(ListArrangement(sortLevels: [ListSortLevel(.size)])) == [5, 2, 1, 3, 4])
         #expect(numbers(ListArrangement(sortLevels: [ListSortLevel(.size, .ascending)])) == [4, 1, 3, 2, 5])
-        // Status, most urgent first, in the order of urgency, not the precedence: conflicts,
-        // waiting on review, the two ready ones, which fall back to updated, then the draft.
-        #expect(numbers(ListArrangement(sortLevels: [ListSortLevel(.status)])) == [2, 5, 1, 3, 4])
-        #expect(numbers(ListArrangement(sortLevels: [ListSortLevel(.status, .ascending)])) == [4, 1, 3, 5, 2])
+        // Each state in the order of its values, ties falling back to updated: the draft before
+        // the open ones for status.
+        #expect(numbers(ListArrangement(sortLevels: [ListSortLevel(.status)])) == [4, 1, 3, 2, 5])
+        #expect(numbers(ListArrangement(sortLevels: [ListSortLevel(.status, .ascending)])) == [1, 3, 2, 5, 4])
+        // Merge: clean, conflicts, behind.
+        #expect(numbers(ListArrangement(sortLevels: [ListSortLevel(.merge)])) == [4, 1, 3, 2, 5])
+        #expect(numbers(ListArrangement(sortLevels: [ListSortLevel(.merge, .ascending)])) == [5, 2, 4, 1, 3])
+        // Review: approved, changes requested, review required, no rule.
+        #expect(numbers(ListArrangement(sortLevels: [ListSortLevel(.review)])) == [1, 3, 2, 5, 4])
+        // Checks: running first, then failed, then passed, then none.
+        #expect(numbers(ListArrangement(sortLevels: [ListSortLevel(.checks)])) == [5, 2, 1, 3, 4])
+        #expect(numbers(ListArrangement(sortLevels: [ListSortLevel(.checks, .ascending)])) == [4, 1, 3, 2, 5])
     }
 
     @Test func laterLevelsBreakTies() {
-        // Status first: a and c are both ready. Then size, smallest first: a and c tie at 40.
-        // Then created, oldest first: c (20 h) before a (10 h).
-        let arrangement = ListArrangement(sortLevels: [ListSortLevel(.status), ListSortLevel(.size, .ascending),
+        // Merge first: a, c and d are clean. Then size, smallest first: d, then a and c tie at
+        // 40. Then created, oldest first: c (20 h) before a (10 h).
+        let arrangement = ListArrangement(sortLevels: [ListSortLevel(.merge), ListSortLevel(.size, .ascending),
                                                        ListSortLevel(.created, .ascending)])
-        #expect(numbers(arrangement) == [2, 5, 3, 1, 4])
+        #expect(numbers(arrangement) == [4, 3, 1, 2, 5])
         // Without the third level the fallback decides, and it is the same every time.
-        let two = ListArrangement(sortLevels: [ListSortLevel(.status), ListSortLevel(.size, .ascending)])
-        #expect(numbers(two) == [2, 5, 1, 3, 4])
+        let two = ListArrangement(sortLevels: [ListSortLevel(.merge), ListSortLevel(.size, .ascending)])
+        #expect(numbers(two) == [4, 1, 3, 2, 5])
     }
 
     @Test func theFallbackIsStableWhateverTheInputOrder() {
@@ -134,12 +140,27 @@ import Testing
         #expect(counted.map(\.0) == ["You", "Ada Park", "Lee Chen"])
     }
 
-    @Test func byStatus() {
-        let ordered = groups(ListGrouping(by: .status))
-        #expect(ordered.map(\.0) == ["Merge conflicts", "Waiting on review", "Ready to merge", "Draft"])
-        #expect(ordered[2].1 == [1, 3])
-        #expect(groups(ListGrouping(by: .status, order: .name)).map(\.0) == ["Draft", "Merge conflicts", "Ready to merge", "Waiting on review"])
-        #expect(groups(ListGrouping(by: .status, order: .count)).map(\.0) == ["Ready to merge", "Draft", "Merge conflicts", "Waiting on review"])
+    @Test func byEachState() {
+        #expect(groups(ListGrouping(by: .status)).map(\.0) == ["Draft", "Open"])
+        #expect(groups(ListGrouping(by: .status)).map(\.1) == [[4], [1, 3, 2, 5]])
+        let merge = groups(ListGrouping(by: .merge))
+        #expect(merge.map(\.0) == ["Clean", "Conflicts", "Behind"])
+        #expect(merge[0].1 == [4, 1, 3])
+        #expect(groups(ListGrouping(by: .merge, order: .name)).map(\.0) == ["Behind", "Clean", "Conflicts"])
+        #expect(groups(ListGrouping(by: .merge, order: .count)).map(\.0) == ["Clean", "Behind", "Conflicts"])
+        #expect(groups(ListGrouping(by: .review)).map(\.0) == ["Approved", "Review required", "No rule"])
+        // Checks group by which counts are not zero, so each group says all its checks have.
+        #expect(groups(ListGrouping(by: .checks)).map(\.0) == ["Running, passed", "Failed, passed", "Passed", "No checks"])
+        let ids = ListArrangement(grouping: ListGrouping(by: .checks)).arranged(Self.all, context: context).groups?.map(\.id)
+        #expect(ids == ["checks:running-passed", "checks:failed-passed", "checks:passed", "checks:none"])
+    }
+
+    @Test func mergedAndClosedGroupLastByMerge() {
+        var merged = Self.pr("acme/api", 9, created: 50, updated: 3)
+        merged.state = .merged
+        let arranged = ListArrangement(grouping: ListGrouping(by: .merge)).arranged(Self.all + [merged], context: context)
+        #expect(arranged.groups?.last?.title == "Not open")
+        #expect(arranged.groups?.last?.id == "merge:none")
     }
 
     @Test func theCountIsOfPullRequestsNotGroups() {
@@ -151,15 +172,16 @@ import Testing
     }
 
     @Test func aRowLeavesOutWhatItsHeadingSays() {
-        let status = StatusSentence(pullRequest: Self.a, viewer: Self.viewer, now: Self.base)
+        let states = Self.a.states(for: Self.viewer)
         func line(_ grouping: ListGroupKey) -> String {
-            ListAndDetailsRow(pullRequest: Self.a, status: status, now: Self.base,
+            ListAndDetailsRow(pullRequest: Self.a, states: states, now: Self.base,
                               omitting: ListArrangement(grouping: ListGrouping(by: grouping)).rowOmits).whoAndWhere
         }
         #expect(line(.none) == "acme/api #1 \u{00B7} Ada Park")
         #expect(line(.repository) == "#1 \u{00B7} Ada Park")
         #expect(line(.author) == "acme/api #1")
         #expect(line(.status) == "acme/api #1 \u{00B7} Ada Park")
+        #expect(line(.checks) == "acme/api #1 \u{00B7} Ada Park")
     }
 
     // MARK: Which groups are open
@@ -203,19 +225,21 @@ import Testing
         #expect(ListArrangement.standard.words == "Sorted most recently updated first. Not grouped.")
         let arranged = ListArrangement(sortLevels: [ListSortLevel(.status), ListSortLevel(.updated, .ascending)],
                                        grouping: ListGrouping(by: .repository, order: .count, startsOpen: false))
-        #expect(arranged.words == "Sorted by Status, most urgent first, then Updated, oldest first. Grouped by Repository, the most pull requests first, starting closed.")
+        #expect(arranged.words == "Sorted by Status, draft first, then Updated, oldest first. Grouped by Repository, the most pull requests first, starting closed.")
         #expect(ListSortLevel(.size).words == "Size of Change, largest first")
         #expect(ListSortLevel(.size, .ascending).words == "Size of Change, smallest first")
         #expect(ListSortLevel(.created).words == "Created, newest first")
-        #expect(ListSortLevel(.status, .ascending).words == "Status, least urgent first")
-        #expect(ListGrouping(by: .status).words == "Grouped by Status, in status order, starting open")
+        #expect(ListSortLevel(.status, .ascending).words == "Status, closed first")
+        #expect(ListSortLevel(.checks).words == "Checks, running first")
+        #expect(ListSortLevel(.merge, .ascending).words == "Merge, not open first")
+        #expect(ListGrouping(by: .status).words == "Grouped by Status, in the order of their values, starting open")
         #expect(ListGrouping(by: .author).words == "Grouped by Author, in name order, starting open")
     }
 
     @Test func eachGroupingHasItsOrdersAndADefault() {
         for key in ListGroupKey.allCases where key != .none {
             #expect(key.orders.contains(key.defaultOrder))
-            #expect(key.orders.contains(.status) == (key == .status))
+            #expect(key.orders.contains(.natural) == key.isState)
         }
         #expect(ListGroupKey.none.orders.isEmpty)
     }
@@ -239,25 +263,5 @@ import Testing
         state.apply(PullRequestFilter([FilterCondition(field: .author, values: ["@me"])]))
         #expect(state.headerLine(matching: 12, open: 218) == "12 of 218 pull requests")
         #expect(state.arrangement.sortLevels == [ListSortLevel(.size)])
-    }
-}
-
-/// The order of urgency that sorting and grouping by status use, apart from the precedence.
-@Suite struct StatusUrgencyOrderTests {
-    @Test func everyStatusHasOnePlace() {
-        // A new status fails here until it is given a place in the order.
-        let order = StatusSentence.Badge.urgencyOrder
-        #expect(order.count == StatusSentence.Badge.allCases.count)
-        #expect(Set(order) == Set(StatusSentence.Badge.allCases))
-    }
-
-    @Test func blockedFirstThenWaitingThenFineOrParked() {
-        #expect(StatusSentence.Badge.urgencyOrder == [
-            .mergeConflicts, .checkFailed, .changesRequested, .threads, .failing, .behind,
-            .needsReviewer, .waitingOnReview, .running, .ready, .merging, .draft, .merged, .closed,
-        ])
-        #expect(StatusSentence.Badge.mergeConflicts.urgencyRank == 0)
-        // The precedence, which picks the one status shown, is left as it was.
-        #expect(StatusSentence.Badge.allCases.first == .draft)
     }
 }

@@ -8,7 +8,7 @@ import Testing
     let world = MockWorld.standard
     var viewer: Viewer { world.viewer }
     var open: [PullRequest] { world.pullRequests.filter { $0.state == .open } }
-    var context: FilterContext { FilterContext(viewer: viewer, now: world.now) }
+    var context: FilterContext { FilterContext(viewer: viewer) }
 
     enum View: CaseIterable { case needsMyReview, mine, everythingOpen }
 

@@ -6,8 +6,8 @@ import Testing
     let world = MockWorld.standard
     var open: [PullRequest] { world.pullRequests.filter { $0.state == .open } }
 
-    func status(_ pr: PullRequest) -> StatusSentence {
-        pr.statusSentence(for: world.viewer, now: world.now)
+    func states(_ pr: PullRequest) -> PullRequestStates {
+        pr.states(for: world.viewer)
     }
 
     // MARK: Size and shape
@@ -63,23 +63,23 @@ import Testing
     }
 
     @Test(arguments: [
-        ("acme/api#4831", "● CI running 6 min. Review requested from you."),
-        ("acme/api#4819", "✓ Ready to merge"),
-        ("acme/api#4790", "◐ Waiting on 1 reviewer. Review requested from you."),
-        ("acme/api#4774", "○ Draft"),
-        ("acme/api#4768", "◐ Waiting on 1 reviewer. Review requested from you."),
-        ("acme/api#4835", "● CI running 3 min. Review requested from you."),
-        ("acme/web#1301", "● CI running 7 min"),
-        ("acme/web#1290", "✕ Changes requested"),
-        ("acme/web#1172", "✓ Ready to merge"),
-        ("acme/web#1180", "◐ 2 threads unresolved"),
-        ("acme/infra#318", "● CI running 12 min"),
-        ("acme/docs#92", "✓ Ready to merge"),
+        ("acme/api#4831", "Open · Clean · Review required, requested from you · 3 running, 10 passed"),
+        ("acme/api#4819", "Open · Clean · Approved · 13 passed"),
+        ("acme/api#4790", "Open · Clean · Review required, requested from you · 13 passed"),
+        ("acme/api#4774", "Draft · Clean · Changes requested, requested from you · 1 failed, 12 passed"),
+        ("acme/api#4768", "Open · Clean · Review required, requested from you · 13 passed"),
+        ("acme/api#4835", "Open · Clean · Review required, requested from you · 7 running, 6 passed"),
+        ("acme/web#1301", "Open · Clean · Approved · 1 running, 10 passed"),
+        ("acme/web#1290", "Open · Behind · Changes requested · 11 passed"),
+        ("acme/web#1172", "Open · Clean · Approved · 11 passed"),
+        ("acme/web#1180", "Open · Clean · Approved · 11 passed"),
+        ("acme/infra#318", "Open · Clean · Approved · 1 running, 6 passed"),
+        ("acme/docs#92", "Open · Clean · Approved · 4 passed"),
     ])
-    func handWrittenStatus(reference: String, expected: String) throws {
+    func handWrittenStates(reference: String, expected: String) throws {
         let parsed = try #require(PullRequestReference(parsing: reference))
         let pr = try #require(world.index.pullRequest(parsed))
-        #expect(status(pr).text == expected)
+        #expect(states(pr).text == expected)
     }
 
     @Test func handWrittenDetails() throws {
@@ -217,17 +217,18 @@ import Testing
         #expect(world.pullRequests.allSatisfy { pr in PullRequestSection.allCases.allSatisfy { pr.provenance[$0].fetchedAt <= world.now } })
     }
 
-    // MARK: Every status
+    // MARK: Every state
 
-    @Test(arguments: StatusSentence.State.allCases)
-    func everyStatusStateAppears(state: StatusSentence.State) {
-        #expect(world.pullRequests.contains { status($0).state == state })
-    }
-
-    @Test func everyStatusAppearsOpen() {
-        for badge in StatusSentence.Badge.allCases where badge != .merged && badge != .closed {
-            #expect(open.contains { status($0).badge == badge }, "\(badge)")
+    @Test func everyValueOfEachStateAppearsOpen() {
+        let all = open.map(states)
+        for status in PullRequestStates.Status.allCases where status != .merged && status != .closed {
+            #expect(all.contains { $0.status == status }, "\(status)")
         }
+        #expect(Set(all.compactMap(\.merge)) == Set(PullRequestStates.Merge.allCases))
+        // Every repository in the mock world has a review rule, so no rule is built in the
+        // tests that need it (`PullRequestStatesTests`).
+        #expect(Set(all.map(\.review)) == Set(PullRequestStates.Review.allCases).subtracting([.noRule]))
+        #expect(Set(all.flatMap(\.checks.values)) == Set(PullRequestStates.Checks.Value.allCases))
     }
 
     @Test func aDraftWithMergeConflictsAppears() {
@@ -235,7 +236,7 @@ import Testing
     }
 
     @Test func aPullRequestNobodyWasAskedToReviewAppears() {
-        #expect(open.contains { status($0).badge == .needsReviewer && $0.reviewRequests.isEmpty })
+        #expect(open.contains { states($0).review == .reviewRequired && $0.reviewRequests.isEmpty })
     }
 
     @Test func approvedAndAllChecksPassedAppear() {
@@ -248,7 +249,7 @@ import Testing
     }
 
     @Test func reviewRequestedFromTheViewerAppearsOften() {
-        #expect(open.count { status($0).isReviewRequestedFromViewer } >= 20)
+        #expect(open.count { states($0).isReviewRequestedFromViewer } >= 20)
     }
 
     // MARK: Awkward cases, each found by a property

@@ -7,16 +7,17 @@ import Foundation
 
 // MARK: - Time in status
 
-/// How long a pull request has had its current status, and what that time is counted from.
+/// How long a pull request has had its status, the first of its four states, and what that time
+/// is counted from.
 ///
-/// The index keeps no history of statuses, so the start is worked out from the facts that
-/// make the status: the failed check's finish, the oldest pending review request, the latest
-/// approval, and so on. Where no fact dates the status, such as merge conflicts, it counts from
-/// the last push, and `isEstimate` says so.
+/// The index keeps no history, so the start is worked out from the timeline: when it was
+/// opened, became a draft, was marked ready for review, joined the merge queue, merged or
+/// closed. Where nothing dates the status, it counts from the last push, and `isEstimate` says
+/// so.
 public struct ListAndDetailsTimeInStatus: Sendable, Hashable {
     /// When the status began, as far as the facts say. Never after `now`.
     public var since: Date
-    /// What `since` is: "since e2e-chrome failed".
+    /// What `since` is: "since it was marked ready for review".
     public var basis: String
     /// True when no fact dates the status itself and `since` is the last push or update.
     public var isEstimate: Bool
@@ -31,7 +32,7 @@ public struct ListAndDetailsTimeInStatus: Sendable, Hashable {
     public func seconds(now: Date) -> TimeInterval { max(0, now.timeIntervalSince(since)) }
 
     /// Works out when `status` began for `pullRequest`.
-    public static func of(_ pullRequest: PullRequest, status: StatusSentence, now: Date) -> ListAndDetailsTimeInStatus {
+    public static func of(_ pullRequest: PullRequest, status: PullRequestStates.Status, now: Date) -> ListAndDetailsTimeInStatus {
         let pr = pullRequest
         func clamp(_ date: Date) -> Date { min(date, now) }
         func lastEvent(_ kinds: Set<TimelineEventKind>) -> Date? {
@@ -44,9 +45,8 @@ public struct ListAndDetailsTimeInStatus: Sendable, Hashable {
             }
             return ListAndDetailsTimeInStatus(since: clamp(pr.updatedAt), basis: "since it was last updated", isEstimate: true)
         }
-        let opened = ListAndDetailsTimeInStatus(since: clamp(pr.createdAt), basis: "since it was opened")
 
-        switch status.badge {
+        switch status {
         case .merged:
             return pr.mergedAt.map { .init(since: clamp($0), basis: "since it was merged") } ?? lastPush()
         case .closed:
@@ -56,57 +56,18 @@ public struct ListAndDetailsTimeInStatus: Sendable, Hashable {
                 return .init(since: clamp(converted), basis: "since it became a draft")
             }
             return .init(since: clamp(pr.createdAt), basis: "since it was opened as a draft")
-        case .merging:
+        case .inMergeQueue:
             return lastEvent([.addedToMergeQueue]).map { .init(since: clamp($0), basis: "since it joined the merge queue") } ?? lastPush()
-        case .checkFailed, .failing:
-            let required = status.badge == .checkFailed
-            let failed = pr.checks.filter { $0.state == .failed && $0.isRequired == required }
-            if let first = failed.compactMap({ check in check.finishedAt.map { (check, $0) } }).min(by: { $0.1 < $1.1 }) {
-                return .init(since: clamp(first.1), basis: "since \(first.0.name) failed")
+        case .open:
+            if let ready = lastEvent([.readyForReview]) {
+                return .init(since: clamp(ready), basis: "since it was marked ready for review")
             }
-            return lastPush()
-        case .running:
-            let waiting = pr.checks.filter { !$0.state.isFinished }
-            if let started = waiting.compactMap(\.startedAt).min() {
-                return .init(since: clamp(started), basis: "since the first check started")
-            }
-            return lastPush()
-        case .changesRequested:
-            if let review = pr.reviews.filter({ $0.state == .changesRequested }).max(by: { $0.submittedAt < $1.submittedAt }) {
-                return .init(since: clamp(review.submittedAt), basis: "since \(review.reviewer.displayName) asked for changes")
-            }
-            return lastPush()
-        case .threads:
-            let started = pr.reviewThreads.filter { !$0.isResolved }.compactMap { $0.comments.first?.createdAt }.min()
-            return started.map { .init(since: clamp($0), basis: "since the oldest open thread started") } ?? lastPush()
-        case .waitingOnReview:
-            if let asked = pr.reviewRequests.map(\.requestedAt).min() {
-                return .init(since: clamp(asked), basis: "since the first review was asked for")
-            }
-            return lastPush()
-        case .needsReviewer:
-            return lastEvent([.readyForReview]).map { .init(since: clamp($0), basis: "since it was marked ready for review") } ?? opened
-        case .ready:
-            // Ready from the last of what made it ready: an approval, a check finishing, or
-            // being marked ready for review.
-            var latest: (Date, String)?
-            func consider(_ date: Date?, _ basis: String) {
-                guard let date else { return }
-                if latest == nil || date > latest!.0 { latest = (date, basis) }
-            }
-            let approval = pr.reviews.filter { $0.state == .approved }.max { $0.submittedAt < $1.submittedAt }
-            consider(approval?.submittedAt, "since \(approval?.reviewer.displayName ?? "a reviewer") approved")
-            consider(pr.checks.compactMap(\.finishedAt).max(), "since the last check finished")
-            consider(lastEvent([.readyForReview]), "since it was marked ready for review")
-            if let latest { return .init(since: clamp(latest.0), basis: latest.1) }
-            return opened
-        case .mergeConflicts, .behind:
-            return lastPush()
+            return .init(since: clamp(pr.createdAt), basis: "since it was opened")
         }
     }
 }
 
-/// A length of time as the badge's hover readout and the details pane write it: "under 1 min", "12 min", "5 h", "3 d", "2 w".
+/// A length of time as the states' hover readout and the details pane write it: "under 1 min", "12 min", "5 h", "3 d", "2 w".
 public enum ListAndDetailsDuration {
     public static func text(_ seconds: TimeInterval) -> String {
         let minutes = Int(seconds / 60)
@@ -117,23 +78,6 @@ public enum ListAndDetailsDuration {
         let days = hours / 24
         if days < 14 { return "\(days) d" }
         return "\(days / 7) w"
-    }
-}
-
-// MARK: - The badge
-
-/// The status badge on a row: the status only, such as "Ready" or "Conflicts". The time in
-/// the status is in the badge's hover readout and the details pane, not on the badge: the owner
-/// found it did not work there (2026-11-29). Most names are the status's full name
-/// (`StatusSentence.Badge.name`). Three are shorter, where the short one reads as well alone.
-public enum ListAndDetailsBadge {
-    public static func shortName(_ badge: StatusSentence.Badge) -> String {
-        switch badge {
-        case .mergeConflicts: "Conflicts"
-        case .needsReviewer: "No reviewer"
-        case .ready: "Ready"
-        default: badge.name
-        }
     }
 }
 
@@ -194,20 +138,19 @@ public struct ListAndDetailsPillSegment: Sendable, Hashable, Identifiable {
 
 // MARK: - A row of the list
 
-/// Everything one row of the list shows, always three lines: the title with its badge, who and
-/// where, and the lines changed by kind of file.
+/// Everything one row of the list shows, always three lines: the title, who and where, and the
+/// lines changed by kind of file, with the four states at the right where the status badge was.
 public struct ListAndDetailsRow: Sendable, Hashable, Identifiable {
     public var id: PullRequest.ID
     /// Line one: the title, which the row cuts at one line.
     public var title: String
-    public var badge: StatusSentence.Badge
-    /// "Ready".
-    public var badgeText: String
-    /// "5 h", for the badge's hover readout.
+    /// Status, merge, review and checks.
+    public var states: PullRequestStates
+    /// "5 h", how long it has had its status, for the states' hover readout.
     public var timeText: String
     public var timeInStatus: ListAndDetailsTimeInStatus
-    /// That GitHub has not said yet whether it can merge, for the badge's hover readout.
-    public var mergeabilityNote: String?
+    /// The target branch, for the hover readout's word on merge: "Behind main".
+    public var baseBranch: String
     /// Line two: "acme/api #4790 · Lee Chen".
     public var whoAndWhere: String
     /// Line three. Empty when no lines changed, and the row says so in its place.
@@ -225,16 +168,15 @@ public struct ListAndDetailsRow: Sendable, Hashable, Identifiable {
         case author
     }
 
-    public init(pullRequest pr: PullRequest, status: StatusSentence, now: Date, repositoryName: String? = nil,
+    public init(pullRequest pr: PullRequest, states: PullRequestStates, now: Date, repositoryName: String? = nil,
                 authorName: String? = nil, omitting omitted: Omitted = .nothing) {
-        let time = ListAndDetailsTimeInStatus.of(pr, status: status, now: now)
+        let time = ListAndDetailsTimeInStatus.of(pr, status: states.status, now: now)
         id = pr.id
         title = pr.title
-        badge = status.badge
+        self.states = states
         timeInStatus = time
-        badgeText = ListAndDetailsBadge.shortName(status.badge)
-        mergeabilityNote = status.mergeabilityNote
         timeText = ListAndDetailsDuration.text(time.seconds(now: now))
+        baseBranch = pr.baseBranch
         let repository = repositoryName ?? pr.repository.fullName
         let author = ListAndDetailsRow.author(pr, name: authorName)
         whoAndWhere = switch omitted {
@@ -351,56 +293,38 @@ public struct ListAndDetailsCodeChange: Sendable, Hashable {
     }
 }
 
-/// The Status card's lines: the status with its time, the checks, and the review.
+/// The Status card's lines: the four states, each with a name and its value, as the row shows
+/// them, with what the row leaves to its hover readout.
 public struct ListAndDetailsStatusCard: Sendable, Hashable {
-    /// The status's full name, such as "Ready to merge".
-    public var name: String
-    /// "5 h".
-    public var time: String
-    /// "19 passed", "2 failed, 17 passed", "3 running", "None".
-    public var checks: String
-    /// The checks' tone: failed, running, or all well.
-    public var checksTone: Tone
-    /// "Approved by Ada Park", "Changes requested", "Waiting on 2", "Nobody yet".
+    public var states: PullRequestStates
+    /// "In merge queue, position 2 for 5 h", "Open for 3 d".
+    public var status: String
+    /// "Conflicts with main", "Behind main", or "Not open" for a merged or closed one.
+    public var merge: String
+    /// "Review required, requested from you".
     public var review: String
-    public var reviewTone: Tone
-    /// That GitHub has not said yet whether it can merge, or nil.
-    public var mergeabilityNote: String?
+    /// "2 running, 1 failed, 107 passed".
+    public var checks: String
+    /// "3 skipped, 1 cancelled", or nil.
+    public var otherChecks: String?
 
-    public enum Tone: String, Sendable, Hashable {
-        case positive, negative, progress, neutral
+    public init(pullRequest pr: PullRequest, states: PullRequestStates, now: Date) {
+        self.states = states
+        let time = ListAndDetailsDuration.text(ListAndDetailsTimeInStatus.of(pr, status: states.status, now: now).seconds(now: now))
+        status = "\(states.statusText) for \(time)"
+        merge = states.merge.map { ListAndDetailsStatusCard.mergeWords($0, base: pr.baseBranch) } ?? PullRequestStates.noMergeName
+        review = states.reviewText
+        checks = states.checks.text
+        otherChecks = states.checks.otherText
     }
 
-    public init(pullRequest pr: PullRequest, status: StatusSentence, now: Date) {
-        name = status.badge.name
-        mergeabilityNote = status.mergeabilityNote
-        time = ListAndDetailsDuration.text(ListAndDetailsTimeInStatus.of(pr, status: status, now: now).seconds(now: now))
-
-        let failed = pr.checks.count { $0.state == .failed }
-        let running = pr.checks.count { !$0.state.isFinished }
-        let passed = pr.checks.count { $0.state == .passed }
-        var parts: [String] = []
-        if failed > 0 { parts.append("\(failed) failed") }
-        if running > 0 { parts.append("\(running) running") }
-        if passed > 0 { parts.append("\(passed) passed") }
-        checks = parts.isEmpty ? "None" : parts.joined(separator: ", ")
-        checksTone = failed > 0 ? .negative : running > 0 ? .progress : passed > 0 ? .positive : .neutral
-
-        // The latest review of each reviewer counts, as GitHub counts them.
-        var latest: [String: Review] = [:]
-        for review in pr.reviews.sorted(by: { $0.submittedAt < $1.submittedAt }) where review.state != .commented {
-            latest[review.reviewer.login] = review
-        }
-        let approvals = latest.values.filter { $0.state == .approved }.sorted { $0.submittedAt < $1.submittedAt }
-        if latest.values.contains(where: { $0.state == .changesRequested }) {
-            (review, reviewTone) = ("Changes requested", .negative)
-        } else if let first = approvals.first {
-            let more = approvals.count - 1
-            (review, reviewTone) = ("Approved by \(first.reviewer.displayName)" + (more > 0 ? " +\(more)" : ""), .positive)
-        } else if !pr.reviewRequests.isEmpty {
-            (review, reviewTone) = ("Waiting on \(pr.reviewRequests.count)", .progress)
-        } else {
-            (review, reviewTone) = ("Nobody yet", .neutral)
+    /// The merge state with the branch it is about: "Conflicts with main", "Behind main",
+    /// "Clean", "Unknown".
+    public static func mergeWords(_ merge: PullRequestStates.Merge, base: String) -> String {
+        switch merge {
+        case .conflicts: "Conflicts with \(base)"
+        case .behind: "Behind \(base)"
+        case .clean, .unknown: merge.name
         }
     }
 }

@@ -99,7 +99,7 @@ public struct SavedFilter: Codable, Sendable, Hashable, Identifiable {
     /// "Needs my review", the same pull requests as the list's fixed view of that name.
     public static let needsMyReview = SavedFilter(
         id: "needs-my-review", name: "Needs my review",
-        filter: PullRequestFilter([FilterCondition(field: .reviewState, values: [FilterValues.waitingOnMe])]))
+        filter: PullRequestFilter([FilterCondition(field: .review, values: [FilterValues.waitingOnMe])]))
 
     /// "Mine", the same pull requests as the list's fixed view of that name.
     public static let mine = SavedFilter(

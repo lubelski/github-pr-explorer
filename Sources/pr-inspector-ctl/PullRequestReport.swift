@@ -5,13 +5,15 @@ import PRInspectorCore
 enum PullRequestReport {
     static func text(for pr: PullRequest, viewer: Viewer, now: Date) -> String {
         var out: [String] = []
-        let status = pr.statusSentence(for: viewer, now: now)
+        let states = pr.states(for: viewer)
         func section(_ title: String) { out.append(""); out.append(title) }
         func row(_ label: String, _ value: String) { out.append("  \(label.padding(toLength: 11, withPad: " ", startingAt: 0)) \(value)") }
 
         out.append("\(pr.reference)  \(pr.title)")
-        out.append(status.text)
-        if !status.reasons.isEmpty { out.append("Reasons: " + status.reasons.joined(separator: "; ")) }
+        out.append("Status: \(states.statusText)")
+        out.append("Merge: \(states.merge.map(\.name) ?? PullRequestStates.noMergeName)")
+        out.append("Review: \(states.reviewText)")
+        out.append("Checks: \(states.checks.text)" + (states.checks.otherText.map { " (\($0))" } ?? ""))
 
         section("Summary")
         row("Author", person(pr.author))

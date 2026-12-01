@@ -168,7 +168,7 @@ struct ListAndDetailsList: View {
     private func row(_ pullRequest: PullRequest, omitting omitted: ListAndDetailsRow.Omitted = .nothing) -> ListAndDetailsRow {
         let shorthands = model.shorthands
         let author = model.index.viewer.isViewer(pullRequest.author) ? "you" : shorthands.name(for: pullRequest.author).text
-        return ListAndDetailsRow(pullRequest: pullRequest, status: model.status(for: pullRequest), now: model.now,
+        return ListAndDetailsRow(pullRequest: pullRequest, states: model.states(for: pullRequest), now: model.now,
                                  repositoryName: shorthands.name(for: pullRequest.repository).text, authorName: author,
                                  omitting: omitted)
     }
@@ -305,8 +305,11 @@ struct ListAndDetailsHeaderButtons: View {
 
 // MARK: - A row
 
-/// One row: always three lines. The title cut at one line with the status badge at its right,
-/// who and where, and the lines changed by kind of file, drawn quietly as a footnote.
+/// One row: always three lines. The title cut at one line, who and where, and the lines changed
+/// by kind of file, drawn quietly as a footnote. The four states sit at the right, where the
+/// status badge was until 2026-11-30: status and merge beside the title, the review beside who
+/// and where, and the checks beside the lines changed. Each gives way to nothing: the text at
+/// the left is cut first. The list as a table of columns (Figma row F.7) comes later.
 struct ListAndDetailsRowView: View {
     let row: ListAndDetailsRow
 
@@ -322,75 +325,42 @@ struct ListAndDetailsRowView: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                ListAndDetailsBadgeView(row: row)
+                states {
+                    HStack(spacing: 8) {
+                        row.states.statusLabel
+                        row.states.mergeLabel
+                    }
+                }
             }
-            Text(row.whoAndWhere)
-                .font(.system(size: 11.5))
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .truncationMode(.middle)
-            ListAndDetailsLineCounts(segments: row.segments)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(row.whoAndWhere)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                states { PullRequestStateLabel(text: row.states.reviewWords, tone: row.states.review.tone) }
+            }
+            HStack(alignment: .center, spacing: 8) {
+                ListAndDetailsLineCounts(segments: row.segments)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                states { PullRequestChecksLabel(checks: row.states.checks) }
+            }
         }
         .padding(.horizontal, 6)
         .frame(maxWidth: .infinity, minHeight: Self.height, maxHeight: Self.height, alignment: .leading)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
-}
 
-/// The badge: the status's name, in the status's tone. Resting the pointer on it shows the
-/// status and how long it has had it, and what the time is counted from, in a hover readout
-/// that appears and goes with no animation.
-struct ListAndDetailsBadgeView: View {
-    let row: ListAndDetailsRow
-
-    var body: some View {
-        let color = row.badge.tone.color
-        Text(row.badgeText)
-            .font(.system(size: 10.5, weight: .semibold))
-            .foregroundStyle(color)
-            .lineLimit(1)
-            .fixedSize()
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
-            .background(RoundedRectangle(cornerRadius: 4).fill(color.opacity(row.badge.tone == .neutral ? 0.12 : 0.15)))
-            .hoverReadout { ListAndDetailsStatusReadout(row: row) }
-            .accessibilityLabel("\(row.badge.name), for \(row.timeText)")
-    }
-}
-
-/// What the badge's hover readout says. The index keeps no history of statuses, so it shows the status
-/// now, how long, and what that is counted from.
-struct ListAndDetailsStatusReadout: View {
-    let row: ListAndDetailsRow
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
-                StatusBadge(badge: row.badge)
-                Text(row.timeText)
-                    .font(.system(size: 12, weight: .semibold))
-                    .monospacedDigit()
+    /// A state at the right of a line, with the states' hover readout.
+    private func states(@ViewBuilder _ content: () -> some View) -> some View {
+        content()
+            .layoutPriority(1)
+            .hoverReadout {
+                PullRequestStatesReadout(states: row.states, time: "For \(row.timeText), \(row.timeInStatus.basis)",
+                                         baseBranch: row.baseBranch)
             }
-            Text(row.badge.meaning)
-                .font(.system(size: 12))
-            Text("For \(row.timeText), \(row.timeInStatus.basis).")
-                .font(.system(size: 12))
-                .foregroundStyle(.secondary)
-            if row.timeInStatus.isEstimate {
-                Text("Nothing dates this status itself, so the time is counted from the last change.")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.tertiary)
-            }
-            if let note = row.mergeabilityNote {
-                Text(note)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(width: 260, alignment: .leading)
-        .padding(12)
     }
 }
 

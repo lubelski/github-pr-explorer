@@ -16,8 +16,8 @@ enum SavedFilterPreviews {
     // MARK: Sample saved filters, placeholder names only
 
     static let blockedInAPI = SavedFilter(
-        id: "blocked-in-api", name: "Blocked in api",
-        filter: PullRequestFilter([FilterCondition(field: .status, values: ["mergeConflicts", "checkFailed"]),
+        id: "conflicts-in-api", name: "Conflicts in api",
+        filter: PullRequestFilter([FilterCondition(field: .merge, values: ["conflicts"]),
                                    FilterCondition(field: .repository, values: ["acme/api"])]))
     static let agents = SavedFilter(
         id: "agent-pull-requests", name: "Agent pull requests",
@@ -28,31 +28,33 @@ enum SavedFilterPreviews {
         filter: PullRequestFilter([FilterCondition(field: .organization, values: ["globex"])]),
         showsAsTab: false)
     static let readyToMerge = SavedFilter(
-        id: "ready-to-merge", name: "Ready to merge",
-        filter: PullRequestFilter([FilterCondition(field: .status, values: ["ready"]),
-                                   FilterCondition(field: .draft, values: ["false"])]))
+        id: "approved-and-clean", name: "Approved and clean",
+        filter: PullRequestFilter([FilterCondition(field: .status, values: ["open"]),
+                                   FilterCondition(field: .merge, values: ["clean"]),
+                                   FilterCondition(field: .review, values: ["approved"])]))
 
-    /// The filter Figma row 11 draws: blocked or changes requested in api or web, not by a bot,
-    /// or with a review requested from me and not a draft.
+    /// The shape of the filter Figma row 11 draws: conflicts or behind in api or web, not by a
+    /// bot, or with a review requested from me and not a draft.
     static let figmaFilter = PullRequestFilter(sets: [
-        FilterConditionSet([FilterCondition(field: .status, values: ["mergeConflicts", "checkFailed", "changesRequested"]),
+        FilterConditionSet([FilterCondition(field: .merge, values: ["conflicts", "behind"]),
                             FilterCondition(field: .repository, values: ["acme/api", "acme/web"]),
                             FilterCondition(field: .author, .isNot, values: [MockCast.deployPreviewBot.login])]),
-        FilterConditionSet([FilterCondition(field: .reviewState, values: [FilterValues.waitingOnMe]),
-                            FilterCondition(field: .draft, values: ["false"])]),
+        FilterConditionSet([FilterCondition(field: .review, values: [FilterValues.waitingOnMe]),
+                            FilterCondition(field: .status, .isNot, values: ["draft"])]),
     ])
 
     /// A filter far longer than anyone writes, to show the middle scrolls and the top and
     /// bottom stay put.
     static let longFilter = PullRequestFilter(sets: figmaFilter.sets + [
         FilterConditionSet([FilterCondition(field: .organization, values: ["globex"]),
-                            FilterCondition(field: .status, .isNot, values: ["draft", "ready"])]),
+                            FilterCondition(field: .status, .isNot, values: ["draft"]),
+                            FilterCondition(field: .merge, .isNot, values: ["clean"])]),
         FilterConditionSet([FilterCondition(field: .author, values: [MockCast.samRivera.login, MockCast.maxChen.login,
                                                                      MockCast.joLindqvist.login, MockCast.lenaOkafor.login,
                                                                      MockCast.tomasReyes.login, MockCast.miraHolm.login]),
-                            FilterCondition(field: .reviewState, values: ["changesRequested", "reviewRequired"])]),
+                            FilterCondition(field: .review, values: ["changesRequested", "reviewRequired"])]),
         FilterConditionSet([FilterCondition(field: .repository, values: ["acme/infra", "acme/docs", "globex/billing"]),
-                            FilterCondition(field: .status, values: ["failing", "running"])]),
+                            FilterCondition(field: .checks, values: ["failed", "running"])]),
     ])
 
     /// A configuration whose saved filters are the defaults and four more.
@@ -111,15 +113,14 @@ enum SavedFilterPreviews {
         return list
     }()
 
-    /// What row E.8 has tried on it: a second set, mine with changes requested or a check
-    /// failed, sorted by status then updated, and grouped by repository with the most pull
-    /// requests first.
+    /// What row E.8 has tried on it: a second set, mine with a check failed, sorted by checks
+    /// then updated, and grouped by repository with the most pull requests first.
     static let drawnFilter = PullRequestFilter(sets: [
-        FilterConditionSet([FilterCondition(field: .reviewState, values: [FilterValues.waitingOnMe])]),
+        FilterConditionSet([FilterCondition(field: .review, values: [FilterValues.waitingOnMe])]),
         FilterConditionSet([FilterCondition(field: .author, values: [FilterValues.me]),
-                            FilterCondition(field: .status, values: ["changesRequested", "checkFailed"])]),
+                            FilterCondition(field: .checks, values: ["failed"])]),
     ])
-    static let drawnArrangement = ListArrangement(sortLevels: [ListSortLevel(.status), ListSortLevel(.updated)],
+    static let drawnArrangement = ListArrangement(sortLevels: [ListSortLevel(.checks), ListSortLevel(.updated)],
                                                   grouping: ListGrouping(by: .repository, order: .count))
 
     /// The window with the drawn list chosen and row E.8's changes tried on it.
@@ -191,7 +192,8 @@ enum SavedFilterPreviews {
                 let app = app { $0.applyFilter(figmaFilter) }
                 let draft = FilterDraft(figmaFilter)
                 let line = draft.sets[0].conditions[0].id
-                let picker = ValuePicker(draft: .constant(draft), conditionID: line, choices: app.valueChoices(for: .status))
+                let picker = ValuePicker(draft: .constant(draft), conditionID: line,
+                                         choices: app.valueChoices(for: draft.sets[0].conditions[0].field))
                 return window(app, popover: ViewEditor(model: app, draft: draft), at: viewEditorOrigin,
                               second: (AnyView(picker), CGPoint(x: 640, y: 150)))
             },
@@ -218,9 +220,9 @@ enum SavedFilterPreviews {
                 window(app { app in
                     app.chooseFilter(SavedFilter.mine.id)
                     var draft = FilterDraft(app.currentFilter)
-                    let line = draft.addCondition(toSet: draft.sets.first?.id, field: .status)
-                    draft.addValue("checkFailed", to: line)
-                    draft.addValue("changesRequested", to: line)
+                    let line = draft.addCondition(toSet: draft.sets.first?.id, field: .checks)
+                    draft.addValue("failed", to: line)
+                    draft.addValue("running", to: line)
                     app.applyFilter(draft.filter)
                 })
             },
@@ -228,7 +230,7 @@ enum SavedFilterPreviews {
                 window(app { app in
                     app.chooseFilter(SavedFilter.mine.id)
                     app.applyFilter(PullRequestFilter([FilterCondition(field: .organization, values: ["globex"]),
-                                                       FilterCondition(field: .status, values: ["merging"])]))
+                                                       FilterCondition(field: .status, values: ["inMergeQueue"])]))
                 })
             },
             // A saved list renamed, described and grouped in the view editor and not saved: the
@@ -259,9 +261,9 @@ enum SavedFilterPreviews {
                 window(app { app in
                     app.chooseFilter(SavedFilter.mine.id)
                     var draft = FilterDraft(app.currentFilter)
-                    let line = draft.addCondition(toSet: draft.sets.first?.id, field: .status)
-                    draft.addValue("checkFailed", to: line)
-                    draft.addValue("changesRequested", to: line)
+                    let line = draft.addCondition(toSet: draft.sets.first?.id, field: .checks)
+                    draft.addValue("failed", to: line)
+                    draft.addValue("running", to: line)
                     app.applyFilter(draft.filter)
                 }, selection: MainWindowSelection(listID: SavedFilter.mine.id))
             },

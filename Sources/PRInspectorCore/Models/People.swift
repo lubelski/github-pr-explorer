@@ -94,3 +94,16 @@ public struct Viewer: Codable, Sendable, Hashable {
         other.login == person.login
     }
 }
+
+extension Viewer {
+    /// The order the list puts people in, wherever it lists them: the viewer first, then by
+    /// display name, then by login. The filter editor's authors and the list's author sections
+    /// both use it.
+    public func listsBefore(_ lhs: Person, _ rhs: Person) -> Bool {
+        let lhsViewer = isViewer(lhs), rhsViewer = isViewer(rhs)
+        if lhsViewer != rhsViewer { return lhsViewer }
+        let order = lhs.displayName.localizedStandardCompare(rhs.displayName)
+        if order != .orderedSame { return order == .orderedAscending }
+        return lhs.login < rhs.login
+    }
+}

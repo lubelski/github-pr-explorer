@@ -33,7 +33,7 @@ enum ControlCommand {
         Commands:
           configuration-guide    How to configure the app: files, filter language, sort,
                                  grouping, settings, and the command for each. --json for JSON.
-          pull-requests list     One line per pull request: reference, status, title.
+          pull-requests list     One line per pull request: reference, states, title.
           pull-request show      Every section of one pull request.
           sync                   GitHub: run one sync, check the gh login, or report status.
           mock-data export       Write the mock world to JSON files.
@@ -63,7 +63,8 @@ enum ControlCommand {
                                    [--source mock|github]
 
         Prints one line per pull request, most recently updated first:
-        the reference, the status symbol and sentence, and the title, separated by tabs.
+        the reference, the four states (status · merge · review · checks), and the title,
+        separated by tabs.
 
         Options:
           --repo <owner/name>   Only this repository, such as acme/api.
@@ -223,7 +224,7 @@ enum ControlCommand {
     }
 
     static func listLine(_ pr: PullRequest, viewer: Viewer, now: Date) -> String {
-        "\(pr.reference)\t\(pr.statusSentence(for: viewer, now: now).text)\t\(pr.title)"
+        "\(pr.reference)\t\(pr.states(for: viewer).text)\t\(pr.title)"
     }
 
     // MARK: pull-request show

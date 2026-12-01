@@ -6,7 +6,7 @@ import Testing
 /// description. Each is a trial on a saved list until Save, Revert drops them all, and on Pull
 /// Requests the sort and grouping are kept at once and only the filter is a trial.
 @Suite struct ListFilterStateViewEditorTests {
-    let blocked = PullRequestFilter([FilterCondition(field: .status, values: ["mergeConflicts", "checkFailed"]),
+    let blocked = PullRequestFilter([FilterCondition(field: .merge, values: ["conflicts", "behind"]),
                                      FilterCondition(field: .repository, values: ["acme/api"])])
     let byStatus = ListArrangement(sortLevels: [ListSortLevel(.status), ListSortLevel(.updated)],
                                    grouping: ListGrouping(by: .repository, order: .count))
@@ -267,8 +267,8 @@ import Testing
         #expect(ListSortKey.created.directionTitle(.ascending) == "Oldest on Top")
         #expect(ListSortKey.size.directionTitle(.descending) == "Largest on Top")
         #expect(ListSortKey.size.directionTitle(.ascending) == "Smallest on Top")
-        #expect(ListSortKey.status.directionTitle(.descending) == "Most Urgent on Top")
-        #expect(ListSortKey.status.directionTitle(.ascending) == "Least Urgent on Top")
+        #expect(ListSortKey.status.directionTitle(.descending) == "Draft on Top")
+        #expect(ListSortKey.status.directionTitle(.ascending) == "Closed on Top")
         for key in ListSortKey.allCases {
             #expect(Set(ListSortDirection.allCases.map(key.directionTitle)).count == ListSortDirection.allCases.count)
         }
@@ -276,8 +276,8 @@ import Testing
 
     @Test func sortLevelsOfferOnlyUnusedKeys() {
         let arrangement = ListArrangement(sortLevels: [ListSortLevel(.status), ListSortLevel(.updated)])
-        #expect(arrangement.sortKeys(forLevel: 0) == [.status, .created, .size])
-        #expect(arrangement.sortKeys(forLevel: 1) == [.updated, .created, .size])
+        #expect(arrangement.sortKeys(forLevel: 0) == [.status, .created, .size, .merge, .review, .checks])
+        #expect(arrangement.sortKeys(forLevel: 1) == [.updated, .created, .size, .merge, .review, .checks])
         #expect(arrangement.nextSortKey == .created)
         let full = ListArrangement(sortLevels: ListSortKey.allCases.map { ListSortLevel($0) })
         #expect(full.nextSortKey == nil)
@@ -290,7 +290,7 @@ import Testing
         #expect(grouping == ListGrouping(by: .author, order: .count, startsOpen: false))
         grouping.choose(.status)
         #expect(grouping.order == .count)
-        grouping.order = .status
+        grouping.order = .natural
         grouping.choose(.repository)
         #expect(grouping.order == .name)
         grouping.choose(.none)

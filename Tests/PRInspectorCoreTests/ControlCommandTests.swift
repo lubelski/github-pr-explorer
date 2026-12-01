@@ -4,7 +4,7 @@ import Testing
 @testable import PRInspectorCore
 
 @Suite struct ControlCommandTests {
-    static let workedExampleLine = "acme/api#4826\t✕ e2e-chrome failed, 3 threads unresolved. Review requested from you.\tMove session refresh into the auth middleware"
+    static let workedExampleLine = "acme/api#4826\tOpen · Clean · Review required, requested from you · 1 running, 1 failed, 12 passed\tMove session refresh into the auth middleware"
 
     @Test func listShowsTheWorkedExample() {
         let result = ControlCommand.run(["pull-requests", "list", "--repo", "acme/api", "--state", "open"])
@@ -36,7 +36,8 @@ import Testing
         let output = result.output
         let lines = output.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
         #expect(lines[0] == "acme/api#4826  Move session refresh into the auth middleware")
-        #expect(lines[1] == "✕ e2e-chrome failed, 3 threads unresolved. Review requested from you.")
+        #expect(Array(lines[1...4]) == ["Status: Open", "Merge: Clean", "Review: Review required, requested from you",
+                                         "Checks: 1 running, 1 failed, 12 passed"])
         for expected in [
             "  Author      Sam Rivera (sam-rivera)",
             "  Branches    session-refresh-middleware → main",

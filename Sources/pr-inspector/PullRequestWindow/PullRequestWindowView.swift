@@ -7,7 +7,7 @@ import SwiftUI
 /// hides on scroll.
 ///
 /// It draws with views the rest of the app shares: the diff's rows (`InlineDiffRow`,
-/// `SideBySideDiffRow`), the description (`PullRequestDescription`), the status badge, tags and
+/// `SideBySideDiffRow`), the description (`PullRequestDescription`), the four states, tags and
 /// counts, and `Style`.
 struct PullRequestWindowView: View {
     let model: AppModel
@@ -447,8 +447,8 @@ struct PullRequestWindowFilesPopover: View {
 
 // MARK: - The description
 
-/// The right side: the title, where it is and who wrote it, the line counts by kind of file and
-/// the status, then the whole description, never cut short.
+/// The right side: the title, where it is and who wrote it, the four states, the line counts by
+/// kind of file, then the whole description, never cut short.
 struct PullRequestWindowDescriptionSide: View {
     let model: AppModel
     let pullRequest: PullRequest
@@ -469,11 +469,12 @@ struct PullRequestWindowDescriptionSide: View {
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
+                // The four states, where the status badge was until 2026-11-30.
+                PullRequestStatesLine(states: model.states(for: pullRequest), baseBranch: pullRequest.baseBranch)
                 PullRequestWindowWrappingRow(spacing: 6) {
                     ForEach(PullRequestKindTotal.totals(pullRequest.files)) { total in
                         PullRequestWindowKindTotal(total: total)
                     }
-                    StatusBadge(badge: model.status(for: pullRequest).badge)
                 }
                 PullRequestDescription(pullRequest: pullRequest)
                     .font(Style.body)

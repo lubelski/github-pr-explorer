@@ -124,17 +124,22 @@ struct ListAndDetailsRail: View {
         }
     }
 
+    /// The four states, one to a line, where the badge's reasons were until 2026-11-30.
     private var status: some View {
-        let card = ListAndDetailsStatusCard(pullRequest: pullRequest, status: model.status(for: pullRequest), now: model.now)
+        let card = ListAndDetailsStatusCard(pullRequest: pullRequest, states: model.states(for: pullRequest), now: model.now)
+        let states = card.states
         return ListAndDetailsCard(title: "Status") {
-            ListAndDetailsValueRow(name: card.name, value: card.time, tone: nil)
-            ListAndDetailsValueRow(name: "Checks", value: card.checks, tone: card.checksTone)
-            ListAndDetailsValueRow(name: "Review", value: card.review, tone: card.reviewTone)
-            if let note = card.mergeabilityNote {
-                Text(note)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+            ListAndDetailsStateRow(name: "Status", help: states.status.meaning) {
+                PullRequestStateLabel(text: card.status, tone: states.status.tone, size: 12)
+            }
+            ListAndDetailsStateRow(name: "Merge", help: states.merge?.meaning ?? "") {
+                PullRequestStateLabel(text: card.merge, tone: states.merge?.tone ?? .neutral, size: 12)
+            }
+            ListAndDetailsStateRow(name: "Review", help: states.review.meaning) {
+                PullRequestStateLabel(text: card.review, tone: states.review.tone, size: 12)
+            }
+            ListAndDetailsStateRow(name: "Checks", help: card.otherChecks.map { "Also \($0)" } ?? "Checks on the latest commit") {
+                PullRequestChecksLabel(checks: states.checks, size: 12)
             }
         }
     }
@@ -231,11 +236,11 @@ struct ListAndDetailsLinesRow: View {
     }
 }
 
-/// "Checks   19 passed": a name and a value, the value in its tone.
-struct ListAndDetailsValueRow: View {
+/// "Checks   ● 19 passed": a state's name and its value, the value at the right.
+struct ListAndDetailsStateRow<Value: View>: View {
     let name: String
-    let value: String
-    let tone: ListAndDetailsStatusCard.Tone?
+    let help: String
+    @ViewBuilder let value: Value
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -243,21 +248,9 @@ struct ListAndDetailsValueRow: View {
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
             Spacer(minLength: 4)
-            Text(value)
-                .foregroundStyle(color)
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .help(value)
+            value
+                .help(help)
         }
         .font(.system(size: 12))
-    }
-
-    private var color: Color {
-        switch tone {
-        case .positive?: .green
-        case .negative?: .red
-        case .progress?: .blue
-        case .neutral?, nil: .primary
-        }
     }
 }

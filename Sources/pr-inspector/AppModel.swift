@@ -67,7 +67,7 @@ final class AppModel {
     /// The version, build and commit shown at the right end of the title bar.
     let build: BuildInfo
 
-    @ObservationIgnored private var statusByID: [PullRequest.ID: StatusSentence] = [:]
+    @ObservationIgnored private var statesByID: [PullRequest.ID: PullRequestStates] = [:]
 
     init(index: any PullRequestIndex, now: Date, selection: PullRequestReference? = nil,
          build: BuildInfo = .current) {
@@ -78,16 +78,16 @@ final class AppModel {
         self.selection = selection.flatMap { index.pullRequest($0)?.id }
     }
 
-    /// What a filter needs to match: who "me" is and each pull request's status, from the
-    /// statuses this model has worked out already.
+    /// What a filter needs to match: who "me" is and each pull request's states, from the
+    /// states this model has worked out already.
     var filterContext: FilterContext {
-        // Every open pull request's status is worked out once and kept, so the closure reads
+        // Every open pull request's states are worked out once and kept, so the closure reads
         // a plain dictionary and needs nothing from the main actor.
-        for pr in index.allPullRequests where pr.state == .open && statusByID[pr.id] == nil {
-            statusByID[pr.id] = pr.statusSentence(for: index.viewer, now: now)
+        for pr in index.allPullRequests where pr.state == .open && statesByID[pr.id] == nil {
+            statesByID[pr.id] = pr.states(for: index.viewer)
         }
-        let known = statusByID, viewer = index.viewer, now = now
-        return FilterContext(viewer: viewer) { known[$0.id] ?? $0.statusSentence(for: viewer, now: now) }
+        let known = statesByID, viewer = index.viewer
+        return FilterContext(viewer: viewer) { known[$0.id] ?? $0.states(for: viewer) }
     }
 
     /// Whether Sync Now means anything: only when pull requests come from GitHub.
@@ -132,20 +132,20 @@ final class AppModel {
     /// Moves the clock on, so ages read right while nothing new is synced.
     func setNow(_ now: Date, summary: SyncStatusSummary?) {
         self.now = now
-        statusByID = [:]
+        statesByID = [:]
         syncSummary = summary
     }
 
     private func replaceIndex(_ new: any PullRequestIndex, now: Date) {
         index = new
         self.now = now
-        statusByID = [:]
+        statesByID = [:]
     }
 
-    func status(for pr: PullRequest) -> StatusSentence {
-        if let known = statusByID[pr.id] { return known }
-        let status = pr.statusSentence(for: index.viewer, now: now)
-        statusByID[pr.id] = status
-        return status
+    func states(for pr: PullRequest) -> PullRequestStates {
+        if let known = statesByID[pr.id] { return known }
+        let states = pr.states(for: index.viewer)
+        statesByID[pr.id] = states
+        return states
     }
 }

@@ -3,16 +3,26 @@ import SwiftUI
 
 /// The Changes lens: every folder's files in one scrolling column. Each folder is a card with a
 /// tab for each kind of file it has, and shows the files of the chosen kind. Its controls, the
-/// line counts and the diff mode, sit at the end of the lens bar
-/// (`PullRequestWindowChangesControls`), and the Files panel jumps to a file (`jump`).
+/// line counts, the diff's helpers, the size of its code and the diff mode, sit at the end of the
+/// lens bar (`PullRequestWindowChangesControls`), and the Files panel jumps to a file (`jump`).
+///
+/// The diff is drawn as `settings` says (`DiffSettings`, from `settings.json`): whitespace hidden
+/// or not, changed words marked inside one line, unchanged lines gray, line numbers, and the
+/// code's size and spacing. What a helper hides says so (lean 6 of the inspector round): with
+/// whitespace hidden, a file that had lines changed only in whitespace says how many changed
+/// lines that left, with a button that shows its whitespace again.
 struct PullRequestWindowChangesLens: View {
     let pullRequest: PullRequest
     let folders: [PullRequestFileFolder]
     let diffs: PullRequestWindowDiffs
     let mode: DiffMode
+    let settings: DiffSettings
     @Binding var chosenKinds: [String: String]
     /// A file to scroll to, by path. Cleared once there.
     @Binding var jump: String?
+    /// Files whose whitespace shows again while whitespace is hidden, by path. Window state, not
+    /// a setting: it lasts while the window is open.
+    @State private var whitespaceShownIn: Set<String> = []
 
     static let margin: CGFloat = 16
 
@@ -26,7 +36,8 @@ struct PullRequestWindowChangesLens: View {
                             folderSection(folder, isFirst: folder.path == folders.first?.path, width: width)
                         }
                     }
-                    .font(DiffRowMetrics.font)
+                    .font(DiffRowMetrics(settings: settings).font)
+                    .environment(\.diffSettings, settings)
                     .padding(.horizontal, Self.margin)
                     .padding(.top, 14)
                     .padding(.bottom, 24)
@@ -66,23 +77,35 @@ struct PullRequestWindowChangesLens: View {
 
     @ViewBuilder
     private func fileRows(_ file: ChangedFile, width: CGFloat) -> some View {
-        let rowHeight = DiffRowMetrics.rowHeight
+        let rowHeight = DiffRowMetrics(settings: settings).rowHeight
         if let document = diffs.document(for: file) {
             let language = SyntaxTint.Language(path: document.path)
+            let showsWhitespace = whitespaceShownIn.contains(file.path)
+            let options = DiffLayout.Options(hidesWhitespace: settings.hidesWhitespace && !showsWhitespace,
+                                             marksChangedWords: settings.marksChangedWords)
+            if settings.hidesWhitespace, let whitespace = PullRequestWindowWhitespaceNote.Kind(document: document, options: options,
+                                                                                               isShownAgain: showsWhitespace) {
+                PullRequestWindowWhitespaceNote(kind: whitespace) {
+                    if showsWhitespace { whitespaceShownIn.remove(file.path) } else { whitespaceShownIn.insert(file.path) }
+                }
+                .cardSides()
+            }
             switch document.body {
             case .lines:
-                switch mode {
-                case .inline:
-                    ForEach(document.rows) { row in
-                        InlineDiffRow(row: row, language: language, shift: 0)
-                            .frame(width: width, height: rowHeight, alignment: .leading)
-                            .cardSides()
-                    }
-                case .sideBySide:
-                    ForEach(document.sideBySideRows) { row in
-                        SideBySideDiffRow(row: row, half: (width - 1) / 2, language: language, shift: 0)
-                            .frame(width: width, height: rowHeight, alignment: .leading)
-                            .cardSides()
+                if let layout = document.layout(options) {
+                    switch mode {
+                    case .inline:
+                        ForEach(layout.lines) { line in
+                            InlineDiffRow(line: line, language: language, shift: 0)
+                                .frame(width: width, height: rowHeight, alignment: .leading)
+                                .cardSides()
+                        }
+                    case .sideBySide:
+                        ForEach(layout.sideBySideRows) { row in
+                            SideBySideDiffRow(row: row, half: (width - 1) / 2, language: language, shift: 0)
+                                .frame(width: width, height: rowHeight, alignment: .leading)
+                                .cardSides()
+                        }
                     }
                 }
             case .binary:
@@ -90,9 +113,11 @@ struct PullRequestWindowChangesLens: View {
             case .renamedWithoutChanges:
                 note("Renamed from \(document.previousPath ?? "another path") without changes")
             case .noPatch:
-                note("No changes to show")
+                note(document.patchIsMissing ? "GitHub sent no patch for this file, as it does for a very large one, so its lines cannot be shown"
+                     : "No changes to show")
             case .unreadable(let problem):
-                note("The patch for this file could not be read: \(problem)")
+                note(document.patchEndsInsideAHunk ? "GitHub cut this file\u{2019}s patch short in the middle of a change, so it could not be read"
+                     : "The patch for this file could not be read: \(problem)")
             }
         } else {
             note("Loading\u{2026}")
@@ -111,11 +136,15 @@ struct PullRequestWindowChangesLens: View {
 }
 
 /// The Changes lens's controls at the end of the lens bar: the lines added and removed by kind
-/// of file where they fit, or else in all, then the diff mode.
+/// of file where they fit, or else in all, then Hide Whitespace and Line Numbers, the Aa button
+/// for the code's size and spacing and the other two helpers, and the diff mode (Figma row
+/// F.14). The helpers and the size are settings: they write `settings.json`, through `change`.
 struct PullRequestWindowChangesControls: View {
     let pullRequest: PullRequest
     let kinds: FileKinds
     @Binding var mode: DiffMode
+    let settings: DiffSettings
+    let change: ((inout DiffSettings) -> Void) -> Void
 
     var body: some View {
         HStack(spacing: 10) {
@@ -133,6 +162,7 @@ struct PullRequestWindowChangesControls: View {
                 .fixedSize()
                 .help("\(pullRequest.additions) lines added and \(pullRequest.deletions) removed")
             }
+            PullRequestWindowDiffHelpers(settings: settings, change: change)
             Picker("Diff mode", selection: $mode) {
                 Text("Two-up").tag(DiffMode.sideBySide)
                 Text("Inline").tag(DiffMode.inline)

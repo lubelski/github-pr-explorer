@@ -43,6 +43,13 @@ import Testing
         #expect(diff.readsAsOneLine)
     }
 
+    /// A lone insertion stays at the word boundary the comparison found, when moving it would
+    /// meet no other change.
+    @Test func aLoneInsertionStaysAtItsWordBoundary() throws {
+        let diff = try #require(WordDiff.compare("  items: 500,", "  items: plan.large ? 5000 : 500,"))
+        #expect(Self.describe(diff.runs) == "  items: {+plan.large ? 5000 : +}500,")
+    }
+
     @Test func anAddedArgumentIsOneInsertion() throws {
         let diff = try #require(WordDiff.compare("export function build(files: string[]): string[] {",
                                                  "export function build(files: string[], arch: Arch): string[] {"))
@@ -121,6 +128,23 @@ import Testing
         #expect(!layout.lines.contains { $0.kind == .changed || $0.kind == .whitespaceOnly })
         #expect(layout.changedLinesShown == 24)
         #expect(layout.linesFoldedAsWhitespace == 0)
+    }
+
+    /// A block moved in by indentation with one line changed inside it stays two whole blocks
+    /// while whitespace shows, rather than being cut in pieces around the one pair. Hiding
+    /// whitespace folds the rest and leaves that line changed.
+    @Test func anIndentedBlockWithOneChangeStaysWholeUntilWhitespaceIsHidden() throws {
+        let lines = ["-export const limits = {", "-  items: 500,", "-  notes: 2000,", "-};",
+                     "+export function limitsFor(plan: Plan) {", "+  return {", "+    items: plan.large ? 5000 : 500,",
+                     "+    notes: 2000,", "+  };", "+}"]
+        let shown = try Self.layout(lines)
+        #expect(shown.lines.dropFirst().map(\.kind) == Array(repeating: .removed, count: 4) + Array(repeating: .added, count: 6))
+        let hidden = try Self.layout(lines, hidesWhitespace: true)
+        #expect(hidden.lines.filter { $0.kind == .changed }.map(\.text) == ["    items: plan.large ? 5000 : 500,"])
+        #expect(hidden.lines.filter { $0.kind == .whitespaceOnly }.map(\.text) == ["    notes: 2000,", "  };"])
+        // The changed indent is not one of the changes counted.
+        let words = try #require(WordDiff.compare("  items: 500,", "    items: plan.large ? 5000 : 500,"))
+        #expect(words.changeCount == 1)
     }
 
     // MARK: Whitespace hidden

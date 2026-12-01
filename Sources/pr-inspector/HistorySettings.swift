@@ -76,6 +76,7 @@ extension ConfigurationVersion {
         // Kept in the history as "Settings window", from when Settings had a window of its own.
         case ChangeAuthor.settingsWindow.rawValue: "Settings"
         case ChangeAuthor.mainWindow.rawValue: "The main window"
+        case ChangeAuthor.pullRequestWindow.rawValue: "A pull request window"
         default: author
         }
     }
@@ -85,7 +86,7 @@ extension ConfigurationVersion {
         case ChangeAuthor.settingsWindow.rawValue: "gearshape"
         case ChangeAuthor.editedOnDisk.rawValue: "doc.text"
         case ChangeAuthor.commandLine.rawValue: "terminal"
-        case ChangeAuthor.mainWindow.rawValue: "macwindow"
+        case ChangeAuthor.mainWindow.rawValue, ChangeAuthor.pullRequestWindow.rawValue: "macwindow"
         default: "app"
         }
     }

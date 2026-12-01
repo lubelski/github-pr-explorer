@@ -70,7 +70,8 @@ struct PullRequestWindowView: View {
                 PullRequestWindowLensBar(pullRequest: pullRequest, lens: arrangement.lens,
                                          choose: { arrangement = arrangement.choosing($0) }) {
                     if arrangement.lens == .changes {
-                        PullRequestWindowChangesControls(pullRequest: pullRequest, kinds: model.fileKinds, mode: $mode)
+                        PullRequestWindowChangesControls(pullRequest: pullRequest, kinds: model.fileKinds, mode: $mode,
+                                                         settings: model.diffSettings) { model.changeDiffSettings($0) }
                     }
                 }
                 Divider()
@@ -135,7 +136,7 @@ struct PullRequestWindowView: View {
         let lens = arrangement.lens
         ZStack {
             PullRequestWindowChangesLens(pullRequest: pullRequest, folders: folders, diffs: diffs, mode: mode,
-                                         chosenKinds: $chosenKinds, jump: $jump)
+                                         settings: model.diffSettings, chosenKinds: $chosenKinds, jump: $jump)
                 .opacity(lens == .changes ? 1 : 0)
                 .allowsHitTesting(lens == .changes)
                 .accessibilityHidden(lens != .changes)

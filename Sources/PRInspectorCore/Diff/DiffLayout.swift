@@ -234,7 +234,7 @@ extension DiffLayout {
         /// Removed and added lines with nothing in common but what the words show.
         mutating func changes(_ removed: [DiffRow], _ added: [DiffRow]) {
             guard !removed.isEmpty || !added.isEmpty else { return }
-            guard options.marksChangedWords, !removed.isEmpty, !added.isEmpty else {
+            guard options.marksChangedWords, !removed.isEmpty, !added.isEmpty, !Self.hasIndentedTwins(removed, added) else {
                 // Old above new, in the patch's own order.
                 for row in (removed + added).sorted(by: { $0.id < $1.id }) {
                     items.append(row.kind == .removed ? .removed(row) : .added(row))
@@ -257,21 +257,11 @@ extension DiffLayout {
         /// Which removed lines pair with which added ones as one changed line: in order, each
         /// pair reading well on one line (`WordDiff.readsAsOneLine`), as many pairs as can be,
         /// and among those the most alike.
-        ///
-        /// A line with a twin on the other side, the same once spaces are set aside, is not
-        /// paired with anything: it was moved by indentation, and pairing it with a line it
-        /// only resembles would mark changes that are not there. So a block that was only
-        /// indented stays a block removed whole and a block added whole while whitespace shows.
         static func pairs(_ removed: [DiffRow], _ added: [DiffRow]) -> [(Int, Int, WordDiff)] {
             let rows = removed.count
             let columns = added.count
-            let removedKeys = removed.map { withoutWhitespace($0.text) }
-            let addedKeys = added.map { withoutWhitespace($0.text) }
-            let removedKeySet = Set(removedKeys)
-            let addedKeySet = Set(addedKeys)
             func words(_ i: Int, _ j: Int) -> WordDiff? {
-                guard !addedKeySet.contains(removedKeys[i]), !removedKeySet.contains(addedKeys[j]),
-                      let diff = WordDiff.compare(removed[i].text, added[j].text), diff.readsAsOneLine else { return nil }
+                guard let diff = WordDiff.compare(removed[i].text, added[j].text), diff.readsAsOneLine else { return nil }
                 return diff
             }
             guard rows * columns <= mostCellsForPairing else {
@@ -308,6 +298,16 @@ extension DiffLayout {
                 }
             }
             return result
+        }
+
+        /// Whether some removed line has a twin among the added ones, the same once spaces are
+        /// set aside: the run was moved by indentation. While whitespace shows, such a run stays
+        /// a block removed whole and a block added whole, as F.18 draws it, since pairing a line
+        /// or two inside it would cut both blocks in pieces. Hiding whitespace folds the twins,
+        /// and the lines left between them are paired.
+        static func hasIndentedTwins(_ removed: [DiffRow], _ added: [DiffRow]) -> Bool {
+            let removedKeys = Set(removed.map { withoutWhitespace($0.text) })
+            return added.contains { removedKeys.contains(withoutWhitespace($0.text)) }
         }
 
         static func worth(_ diff: WordDiff) -> Int {

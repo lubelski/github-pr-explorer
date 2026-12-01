@@ -22,6 +22,9 @@ public struct WordDiff: Sendable, Hashable {
             self.text = text
             self.kind = kind
         }
+
+        /// Only spaces and tabs. A change of only these is drawn as the new text, unmarked.
+        public var isWhitespace: Bool { text.allSatisfy(\.isWhitespace) }
     }
 
     /// The old and new line merged, in reading order: within one change, the removed words come
@@ -38,16 +41,18 @@ public struct WordDiff: Sendable, Hashable {
     public var newRuns: [Run] { runs.filter { $0.kind != .removed } }
 
     /// How many separate places changed: a run of removed and added words with nothing kept
-    /// between them counts once.
+    /// between them counts once. A place where only spaces changed does not count, since it is
+    /// not marked.
     public var changeCount: Int {
         var count = 0
         var inChange = false
+        var counted = false
         for run in runs {
             if run.kind == .same {
                 inChange = false
-            } else if !inChange {
-                count += 1
-                inChange = true
+            } else {
+                if !inChange { inChange = true; counted = false }
+                if !counted, !run.isWhitespace { count += 1; counted = true }
             }
         }
         return count
@@ -146,9 +151,10 @@ public struct WordDiff: Sendable, Hashable {
     }
 
     /// Moves a run that is only added, or only removed, to the left past kept tokens that end it
-    /// the same way, so `new Set(getDeps(arch))` reads as one added `getDeps(arch)` rather than
-    /// an added `getDeps(arch` and, after a kept `)`, an added `)`. This is git's own way of
-    /// choosing among equal diffs.
+    /// the same way, when that brings it up against another change, so `new Set(getDeps(arch))`
+    /// reads as one added `getDeps(arch)` rather than an added `getDeps(arch` and, after a kept
+    /// `)`, an added `)`. A run that would meet no other change stays where it is, at the word
+    /// boundary the comparison found.
     static func slideLeft(_ ops: [(String, Run.Kind)]) -> [(String, Run.Kind)] {
         var ops = ops
         var index = 0
@@ -161,21 +167,25 @@ public struct WordDiff: Sendable, Hashable {
             let followedByOther = end + 1 < ops.count && ops[end + 1].1 != .same
             let precededByOther = index > 0 && ops[index - 1].1 != .same
             if !followedByOther && !precededByOther {
+                var moved = ops
                 var start = index
-                while start > 0, ops[start - 1].1 == .same, ops[start - 1].0 == ops[end].0 {
+                var last = end
+                while start > 0, moved[start - 1].1 == .same, moved[start - 1].0 == moved[last].0 {
                     // The kept token before the run becomes part of it, and the run's last token
                     // becomes the kept one after it.
-                    let kept = ops[start - 1].0
-                    ops.remove(at: end)
-                    ops.insert((kept, .same), at: end)
-                    ops[start - 1].1 = kind
+                    let kept = moved[start - 1].0
+                    moved.remove(at: last)
+                    moved.insert((kept, .same), at: last)
+                    moved[start - 1].1 = kind
                     start -= 1
-                    end -= 1
+                    last -= 1
                 }
-                index = end + 1
-            } else {
-                index = end + 1
+                if start < index, start > 0, moved[start - 1].1 != .same {
+                    ops = moved
+                    end = last
+                }
             }
+            index = end + 1
         }
         return ops
     }

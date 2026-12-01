@@ -25,13 +25,15 @@ enum PullRequestWindowPreviews {
 
         var states: [SettingsPreviews.State] = []
         func add(_ name: String, _ pullRequest: PullRequest?, size: CGSize = size, mode: DiffMode = .sideBySide,
-                 chooseTests: Bool = false, arrangement: PullRequestWindowArrangement = .firstChoice) {
+                 chooseTests: Bool = false, arrangement: PullRequestWindowArrangement = .firstChoice,
+                 diff: DiffSettings = .standard, world: MockWorld = .standard, showsDiffOptions: Bool = false) {
             guard let pullRequest else {
                 FileHandle.standardError.write(Data("No mock pull request for \(name)\n".utf8))
                 return
             }
             states.append(SettingsPreviews.State(name: name, size: size) {
-                window(pullRequest, mode: mode, chooseTests: chooseTests, arrangement: arrangement)
+                window(pullRequest, mode: mode, chooseTests: chooseTests, world: world, arrangement: arrangement, diff: diff,
+                       showsDiffOptions: showsDiffOptions)
             })
         }
         add("pull-request-window-small", small)
@@ -53,14 +55,142 @@ enum PullRequestWindowPreviews {
         add("pull-request-window-checks-lens-files-floating", example, arrangement: first.choosing(.checks).floating(.files))
         add("pull-request-window-large-files-floating", manyFiles.map { large($0, in: pullRequests) },
             arrangement: first.floating(.files).floating(.description))
+
+        // The diff's basic helpers (Figma rows F.14, F.16 to F.18), on the hard set's list
+        // wrapped in a function and on a pull request made for them, `diffHelpers`. Description
+        // is hidden, so the diff has the room.
+        let wrapped = MockWorld.hardCases.index.pullRequest(MockHardCase.listWrappedInFunction.reference)
+        let roomy = first.hiding(.description)
+        add("pull-request-window-whitespace-shown", wrapped, mode: .inline, arrangement: roomy, world: .hardCases)
+        add("pull-request-window-whitespace-hidden", wrapped, mode: .inline, arrangement: roomy,
+            diff: DiffSettings(hidesWhitespace: true), world: .hardCases)
+        add("pull-request-window-whitespace-hidden-two-up", wrapped, arrangement: roomy,
+            diff: DiffSettings(hidesWhitespace: true), world: .hardCases)
+        let helpers = example.map(diffHelpers)
+        add("pull-request-window-diff-helpers", helpers, mode: .inline, arrangement: roomy)
+        add("pull-request-window-diff-helpers-two-up", helpers, arrangement: roomy)
+        add("pull-request-window-diff-helpers-whitespace-hidden", helpers, mode: .inline, arrangement: roomy,
+            diff: DiffSettings(hidesWhitespace: true))
+        add("pull-request-window-diff-helpers-old-above-new", helpers, mode: .inline, arrangement: roomy,
+            diff: DiffSettings(marksChangedWords: false))
+        add("pull-request-window-diff-helpers-full-color", helpers, mode: .inline, arrangement: roomy,
+            diff: DiffSettings(graysUnchangedLines: false))
+        add("pull-request-window-diff-helpers-line-numbers", helpers, mode: .inline, arrangement: roomy,
+            diff: DiffSettings(showsLineNumbers: true))
+        add("pull-request-window-diff-helpers-line-numbers-two-up", helpers, arrangement: roomy,
+            diff: DiffSettings(showsLineNumbers: true))
+        // Whitespace hidden over patches GitHub cut short or left out: each file says so.
+        let patches = helpers.map { pullRequest in
+            var some = pullRequest
+            some.files = pullRequest.files.filter { $0.path.hasSuffix("limits.ts") || $0.path.hasPrefix("billing/reports/") }
+            return some
+        }
+        add("pull-request-window-whitespace-hidden-patches", patches, mode: .inline, arrangement: roomy,
+            diff: DiffSettings(hidesWhitespace: true))
+        // How small code can go, and the other end: 9 points compact, 14 points roomy.
+        add("pull-request-window-code-smallest", helpers, mode: .inline, arrangement: roomy,
+            diff: DiffSettings(codeSize: DiffSettings.codeSizeRange.lowerBound, lineSpacing: .compact))
+        add("pull-request-window-code-10", helpers, mode: .inline, arrangement: roomy, diff: DiffSettings(codeSize: 10))
+        add("pull-request-window-code-14-roomy", helpers, mode: .inline, arrangement: roomy,
+            diff: DiffSettings(codeSize: 14, lineSpacing: .roomy))
+        // Aa's popover open under its button.
+        add("pull-request-window-diff-options", helpers, mode: .inline, arrangement: roomy, showsDiffOptions: true)
         return states
+    }
+
+    /// A pull request made for the diff's helpers, for renders only: the worked example's header
+    /// with files that show each one. A few words changed in a line; a line with more changes
+    /// than read well on one line, which shows old above new; a block removed whole and one
+    /// added whole; a block only indented; and two files whose patches GitHub cut short or left
+    /// out. Placeholder code, in the mock world's own style.
+    static func diffHelpers(_ example: PullRequest) -> PullRequest {
+        var pullRequest = example
+        func file(_ path: String, _ hunks: [PatchWriter.Hunk], additions: Int? = nil, deletions: Int? = nil) -> ChangedFile {
+            let lines = hunks.flatMap(\.lines)
+            return ChangedFile(path: path, changeKind: .modified, additions: additions ?? lines.count { $0.hasPrefix("+") },
+                               deletions: deletions ?? lines.count { $0.hasPrefix("-") }, patch: PatchWriter.write(hunks))
+        }
+        pullRequest.files = [
+            file("billing/invoices/totals.ts", [
+                PatchWriter.Hunk(oldStart: 1, lines: [
+                    " import { Money } from \"../money\";",
+                    "-import { roundCents } from \"./rounding\";",
+                    "+import { roundToCents } from \"./rounding\";",
+                    " import type { Invoice, LineItem } from \"./types\";",
+                ]),
+                PatchWriter.Hunk(oldStart: 12, section: "export function invoiceTotal(invoice: Invoice): Money {", lines: [
+                    " export function invoiceTotal(invoice: Invoice): Money {",
+                    "-  const subtotal = sum(invoice.items);",
+                    "+  const subtotal = sum(invoice.items, invoice.currency);",
+                    "   const tax = taxFor(subtotal, invoice.region);",
+                    "-  return roundCents(subtotal + tax);",
+                    "+  return roundToCents(subtotal.plus(tax), invoice.currency);",
+                    " }",
+                    " ",
+                    "-// Discounts are applied before tax, as finance asked in March.",
+                    "-export const discountOrder = \"beforeTax\";",
+                    "+export function discountOrder(region: Region): DiscountOrder {",
+                    "+  return region.taxIncluded ? \"afterTax\" : \"beforeTax\";",
+                    "+}",
+                    " ",
+                    " function sum(items: LineItem[]): Money {",
+                    "-  return items.reduce((total, item) => total + item.amount, 0);",
+                    "+  return items.reduce((total, line) => total.plus(line.amount), Money.zero(currency));",
+                    " }",
+                ]),
+            ]),
+            file("billing/invoices/limits.ts", [
+                PatchWriter.Hunk(oldStart: 4, lines: [
+                    " ",
+                    "-export const limits = {",
+                    "-  lineItems: 500,",
+                    "-  attachments: 20,",
+                    "-  notesLength: 2000,",
+                    "-};",
+                    "+export function limitsFor(plan: Plan) {",
+                    "+  return {",
+                    "+    lineItems: plan.isEnterprise ? 5000 : 500,",
+                    "+    attachments: 20,",
+                    "+    notesLength: 2000,",
+                    "+  };",
+                    "+}",
+                    " ",
+                ]),
+            ]),
+            file("billing/invoices/legacy-export.ts", [
+                PatchWriter.Hunk(oldStart: 30, section: "export class InvoiceExport {", lines: [
+                    "   }",
+                    " ",
+                    "-  // The CSV export from before the reports page. Nothing calls it.",
+                    "-  toLegacyCSV(invoice: Invoice): string {",
+                    "-    return invoice.items.map((item) => [item.sku, item.amount].join(\",\")).join(\"\\n\");",
+                    "-  }",
+                    " }",
+                ]),
+            ]),
+            file("billing/reports/large-fixture.json", [
+                PatchWriter.Hunk(oldStart: 1, lines: [
+                    " {",
+                    "-  \"generatedAt\": \"2026-10-01\",",
+                    "+  \"generatedAt\": \"2026-11-01\",",
+                    "   \"accounts\": [",
+                ]),
+            ], additions: 812, deletions: 790),
+            ChangedFile(path: "billing/reports/snapshot.json", changeKind: .modified, additions: 4_210, deletions: 3_988, patch: nil),
+        ]
+        pullRequest.additions = pullRequest.files.reduce(0) { $0 + $1.additions }
+        pullRequest.deletions = pullRequest.files.reduce(0) { $0 + $1.deletions }
+        pullRequest.reviewThreads = []
+        return pullRequest
     }
 
     /// The window for a render, with every diff built before it is drawn, over the standard mock
     /// world unless another is given.
     static func window(_ pullRequest: PullRequest, mode: DiffMode, chooseTests: Bool, world: MockWorld = .standard,
-                       arrangement: PullRequestWindowArrangement = .firstChoice) -> AnyView {
+                       arrangement: PullRequestWindowArrangement = .firstChoice, diff: DiffSettings = .standard,
+                       showsDiffOptions: Bool = false) -> AnyView {
         let model = AppModel(index: world.index, now: world.now, build: .preview)
+        model.diffSettings = diff
         let diffs = PullRequestWindowDiffs()
         diffs.buildNow(pullRequest)
         var kinds: [String: String] = [:]
@@ -69,9 +199,21 @@ enum PullRequestWindowPreviews {
                 kinds[folder.path] = "tests"
             }
         }
-        return AnyView(PullRequestWindowView(model: model, pullRequest: pullRequest, diffs: diffs, mode: mode,
-                                             arrangement: arrangement, chosenKinds: kinds))
+        let window = PullRequestWindowView(model: model, pullRequest: pullRequest, diffs: diffs, mode: mode,
+                                           arrangement: arrangement, chosenKinds: kinds)
+        guard showsDiffOptions else { return AnyView(window) }
+        // Aa's popover, drawn where it opens under its button near the lens bar's end.
+        return AnyView(ZStack(alignment: .topTrailing) {
+            window
+            PullRequestWindowDiffOptions(settings: diff) { _ in }
+                .modifier(PopoverChrome())
+                .offset(x: -diffOptionsTrailing, y: diffOptionsTop)
+        })
     }
+
+    /// Where Aa's popover is drawn: its trailing edge from the window's, and its top.
+    static let diffOptionsTrailing: CGFloat = 10
+    static let diffOptionsTop: CGFloat = 146
 
     /// The pull request with the most files, given a long description: the mock world's longest
     /// bodies one after another, images and all. The mock world has no one pull request with

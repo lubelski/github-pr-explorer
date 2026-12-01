@@ -127,6 +127,12 @@ extension SchemaTests {
         // The former order status is still accepted, as the app reads it as natural.
         #expect(groupingProperties["order"]?["enum"] as? [String] == ListGroupOrder.allCases.map(\.rawValue) + ListGroupOrder.formerNames.keys.sorted())
         #expect(groupingProperties["startsOpen"]?["default"] as? Bool == ListGrouping.none.startsOpen)
+        // The columns a list can turn off are the table's, less the Pull Request column, each
+        // described by its title.
+        #expect(definitions["column"]?["enum"] as? [String] == PullRequestTableColumn.canBeTurnedOff.map(\.rawValue))
+        let columnDescription = try #require(definitions["column"]?["description"] as? String)
+        for column in PullRequestTableColumn.allCases { #expect(columnDescription.contains("\(column.rawValue): \(column.title)") || !column.canBeTurnedOff) }
+        #expect(columnDescription.contains("pullRequest, always shows"))
         // The states' values the sort keys describe are the app's, in their order.
         let byDescription = try #require(levelProperties["by"]?["description"] as? String)
         for names in [PullRequestStates.Status.allCases.map(\.name), PullRequestStates.Merge.allCases.map(\.name),

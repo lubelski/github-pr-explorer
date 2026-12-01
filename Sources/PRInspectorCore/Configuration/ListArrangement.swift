@@ -1,12 +1,13 @@
 import Foundation
 
-// How a list's pull requests are put in order and grouped: its sort levels and its grouping.
-// A saved list keeps one (`SavedFilter.arrangement`) and so does Pull Requests
-// (`ListsFile.pullRequestsList`). The view editor, Figma row E.8, sets them, and so do the
-// configuration file, `pr-inspector-ctl filters change` and MCP.
+// How a list's pull requests are put in order and grouped, and which of the table's columns
+// it shows: its sort levels, its grouping and the columns it turns off. A saved list keeps one
+// (`SavedFilter.arrangement`) and so does Pull Requests (`ListsFile.pullRequestsList`). The
+// view editor, Figma row E.8, sets them, the table's header sets the first sort level and the
+// columns, and so do the configuration file, `pr-inspector-ctl lists change` and MCP.
 //
-// The names in the file are `sortLevels` and `grouping`, with `by`, `direction`, `order` and
-// `startsOpen` inside. They are new on purpose: `groupBy`, `groupOrder` and `starredOnTop`
+// The names in the file are `sortLevels`, `grouping` and `hiddenColumns`, with `by`,
+// `direction`, `order` and `startsOpen` inside the first two. They are new on purpose: `groupBy`, `groupOrder` and `starredOnTop`
 // held other meanings once, and are still read and ignored (`SavedFilter.retiredKeys`), so an
 // old value is never taken for a new setting.
 //
@@ -289,18 +290,28 @@ public struct ListGrouping: Codable, Sendable, Hashable {
     }
 }
 
-/// A list's sort levels and grouping. With no sort levels and no grouping, the list is in the
-/// order it has always had: the most recently updated first, ungrouped.
+/// A list's sort levels, grouping and the columns it turns off. With no sort levels, no
+/// grouping and no column off, the list is as it has always been: the most recently updated
+/// first, ungrouped, with every column.
 public struct ListArrangement: Codable, Sendable, Hashable {
     public var sortLevels: [ListSortLevel]
     public var grouping: ListGrouping
-
-    public init(sortLevels: [ListSortLevel] = [], grouping: ListGrouping = .none) {
-        self.sortLevels = sortLevels
-        self.grouping = grouping
+    /// The table's columns the list turns off, `hiddenColumns` in the file. Empty shows every
+    /// column, as a list saved before columns could be turned off does. It never holds the Pull
+    /// Request column, which always shows (`PullRequestTableColumn.canBeTurnedOff`). A column
+    /// added to the app later shows on every list until it is turned off.
+    public var hiddenColumns: Set<PullRequestTableColumn> {
+        didSet { hiddenColumns = hiddenColumns.filter(\.canBeTurnedOff) }
     }
 
-    /// No sort levels and no grouping.
+    public init(sortLevels: [ListSortLevel] = [], grouping: ListGrouping = .none,
+                hiddenColumns: Set<PullRequestTableColumn> = []) {
+        self.sortLevels = sortLevels
+        self.grouping = grouping
+        self.hiddenColumns = hiddenColumns.filter(\.canBeTurnedOff)
+    }
+
+    /// No sort levels, no grouping and every column.
     public static let standard = ListArrangement()
 
     public var isStandard: Bool { self == .standard }
@@ -318,30 +329,46 @@ public struct ListArrangement: Codable, Sendable, Hashable {
         return "Sorted by " + sortLevels.map(\.words).joined(separator: ", then ")
     }
 
-    /// The sort and the grouping, as two sentences.
-    public var words: String { "\(sortWords). \(grouping.words)." }
+    /// "Columns turned off: Size and Status · Merge", or nil when every column shows.
+    public var columnWords: String? {
+        hiddenColumns.isEmpty ? nil : "Columns turned off: " + PullRequestTableColumn.words(hiddenColumns)
+    }
+
+    /// The sort and the grouping, as two sentences, and a third for the columns turned off
+    /// when there are any.
+    public var words: String {
+        "\(sortWords). \(grouping.words)." + (columnWords.map { " \($0)." } ?? "")
+    }
 
     // MARK: The file
 
-    enum CodingKeys: String, CodingKey { case sortLevels, grouping }
+    enum CodingKeys: String, CodingKey { case sortLevels, grouping, hiddenColumns }
 
     /// Pull Requests' own arrangement, `pullRequestsList` in the file, is read the same lenient
     /// way as a saved list's (`read`).
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        self = try Self.read(container, sortLevels: .sortLevels, grouping: .grouping).arrangement
+        self = try Self.read(container, sortLevels: .sortLevels, grouping: .grouping, hiddenColumns: .hiddenColumns).arrangement
     }
 
     /// Leaves out what is the default: no `sortLevels` when there are none, no `grouping` when
-    /// not grouped.
+    /// not grouped, no `hiddenColumns` when every column shows.
     public func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
-        try encode(into: &container, sortLevels: .sortLevels, grouping: .grouping)
+        try encode(into: &container, sortLevels: .sortLevels, grouping: .grouping, hiddenColumns: .hiddenColumns)
     }
 
-    func encode<Key: CodingKey>(into container: inout KeyedEncodingContainer<Key>, sortLevels sortKey: Key, grouping groupingKey: Key) throws {
+    func encode<Key: CodingKey>(into container: inout KeyedEncodingContainer<Key>, sortLevels sortKey: Key, grouping groupingKey: Key,
+                                hiddenColumns columnsKey: Key) throws {
         if !sortLevels.isEmpty { try container.encode(sortLevels, forKey: sortKey) }
         if grouping.isGrouped { try container.encode(grouping, forKey: groupingKey) }
+        if !hiddenColumns.isEmpty { try container.encode(hiddenColumnNames, forKey: columnsKey) }
+    }
+
+    /// The columns turned off, by name, in the table's order, so the same choice is the same
+    /// bytes.
+    public var hiddenColumnNames: [String] {
+        PullRequestTableColumn.allCases.filter(hiddenColumns.contains).map(\.rawValue)
     }
 
     /// A sort level as the file has it, before its values are checked.
@@ -365,20 +392,23 @@ public struct ListArrangement: Codable, Sendable, Hashable {
         public var message: String
     }
 
-    /// Reads `sortLevels` and `grouping` from an object, leniently. A value this app does not
-    /// have does not refuse the file: a sort level whose key or direction is unknown is left
-    /// out, an unknown grouping leaves the list ungrouped, and an unknown order, or one that
-    /// does not fit the grouping, is replaced by the grouping's default. Each is a `Note`. A
-    /// value of the wrong type, such as a number for a key, is an error as anywhere else in
-    /// the file.
+    /// Reads `sortLevels`, `grouping` and `hiddenColumns` from an object, leniently. A value
+    /// this app does not have does not refuse the file: a sort level whose key or direction is
+    /// unknown is left out, an unknown grouping leaves the list ungrouped, an unknown order, or
+    /// one that does not fit the grouping, is replaced by the grouping's default, and a column
+    /// that is unknown, or that cannot be turned off, is left out, so it shows. Each is a
+    /// `Note`. A value of the wrong type, such as a number for a key, is an error as anywhere
+    /// else in the file.
     static func read<Key: CodingKey>(_ container: KeyedDecodingContainer<Key>, sortLevels sortKey: Key,
-                                     grouping groupingKey: Key) throws -> (arrangement: ListArrangement, notes: [Note]) {
+                                     grouping groupingKey: Key, hiddenColumns columnsKey: Key) throws -> (arrangement: ListArrangement, notes: [Note]) {
         let levels = try container.decodeIfPresent([WrittenLevel].self, forKey: sortKey)
         let grouping = try container.decodeIfPresent(WrittenGrouping.self, forKey: groupingKey)
-        return read(levels: levels ?? [], grouping: grouping)
+        let columns = try container.decodeIfPresent([String].self, forKey: columnsKey)
+        return read(levels: levels ?? [], grouping: grouping, hiddenColumns: columns ?? [])
     }
 
-    static func read(levels written: [WrittenLevel], grouping writtenGrouping: WrittenGrouping?) -> (arrangement: ListArrangement, notes: [Note]) {
+    static func read(levels written: [WrittenLevel], grouping writtenGrouping: WrittenGrouping?,
+                     hiddenColumns writtenColumns: [String] = []) -> (arrangement: ListArrangement, notes: [Note]) {
         var notes: [Note] = []
         var levels: [ListSortLevel] = []
         for (position, level) in written.enumerated() {
@@ -418,7 +448,22 @@ public struct ListArrangement: Codable, Sendable, Hashable {
                                   message: "\"\(writtenGrouping.by)\" is not something a list can be grouped by. Groupings: \(ListGroupKey.allCases.map(\.rawValue).joined(separator: ", ")). The list is not grouped until the file is fixed."))
             }
         }
-        return (ListArrangement(sortLevels: levels, grouping: grouping), notes)
+
+        var hidden: Set<PullRequestTableColumn> = []
+        for (position, name) in writtenColumns.enumerated() {
+            guard let column = PullRequestTableColumn(rawValue: name) else {
+                notes.append(Note(path: "hiddenColumns[\(position)]",
+                                  message: "\"\(name)\" is not a column. Columns that can be turned off: \(PullRequestTableColumn.turnedOffNames). It is left out until the file is fixed."))
+                continue
+            }
+            guard column.canBeTurnedOff else {
+                notes.append(Note(path: "hiddenColumns[\(position)]",
+                                  message: "the \(column.title) column cannot be turned off, so it shows. Columns that can: \(PullRequestTableColumn.turnedOffNames)."))
+                continue
+            }
+            hidden.insert(column)
+        }
+        return (ListArrangement(sortLevels: levels, grouping: grouping, hiddenColumns: hidden), notes)
     }
 
     /// What is wrong, or nil.
@@ -426,31 +471,36 @@ public struct ListArrangement: Codable, Sendable, Hashable {
         grouping.problem()
     }
 
-    /// The key check's shapes for `sortLevels` and `grouping`.
+    /// The key check's shapes for `sortLevels`, `grouping` and `hiddenColumns`.
     static let shapes: [String: JSONKeyCheck.Shape] = [
         "sortLevels": .array(.object(["by": .value, "direction": .value])),
         "grouping": .object(["by": .value, "order": .value, "startsOpen": .value]),
+        "hiddenColumns": .array(.value),
     ]
 }
 
 // MARK: - Changing from the command line and MCP
 
 extension ListArrangement {
-    /// A change to an arrangement, as `filters change` and MCP's `saved_filter_change` take it.
-    /// Each part left nil stays as it is.
+    /// A change to an arrangement, as `lists change` and MCP's `list_change` take it. Each part
+    /// left nil stays as it is.
     public struct Change: Sendable, Hashable {
         /// The new sort levels. Empty clears them.
         public var sortLevels: [ListSortLevel]?
         public var groupBy: ListGroupKey?
         public var groupOrder: ListGroupOrder?
         public var groupsStartOpen: Bool?
+        /// The columns to turn off, all of them: those left out show. Empty shows every column.
+        public var hiddenColumns: Set<PullRequestTableColumn>?
 
         public init(sortLevels: [ListSortLevel]? = nil, groupBy: ListGroupKey? = nil,
-                    groupOrder: ListGroupOrder? = nil, groupsStartOpen: Bool? = nil) {
+                    groupOrder: ListGroupOrder? = nil, groupsStartOpen: Bool? = nil,
+                    hiddenColumns: Set<PullRequestTableColumn>? = nil) {
             self.sortLevels = sortLevels
             self.groupBy = groupBy
             self.groupOrder = groupOrder
             self.groupsStartOpen = groupsStartOpen
+            self.hiddenColumns = hiddenColumns
         }
 
         public var isEmpty: Bool { self == Change() }
@@ -483,6 +533,12 @@ extension ListArrangement {
                     throw ConfigurationError("The list is not grouped, so it has no groups to start open or closed. Group it too, by \(Self.groupKeyList).")
                 }
                 result.grouping.startsOpen = groupsStartOpen
+            }
+            if let hiddenColumns {
+                if let always = hiddenColumns.first(where: { !$0.canBeTurnedOff }) {
+                    throw ConfigurationError("The \(always.title) column always shows, so it cannot be turned off. Columns that can: \(PullRequestTableColumn.turnedOffNames).")
+                }
+                result.hiddenColumns = hiddenColumns
             }
             if !result.grouping.isGrouped { result.grouping = .none }
             return result
@@ -541,6 +597,34 @@ extension ListArrangement {
             throw ConfigurationError("\"\(text)\" is not an order for groups. Orders: \(ListGroupOrder.allCases.map(\.rawValue).joined(separator: ", ")) (natural only for groups by status, merge, review or checks).")
         }
         return order
+    }
+
+    /// Reads the columns to turn off as the command line writes them: names separated by
+    /// commas, such as `size,statusAndMerge`. `none` turns every column on.
+    public static func hiddenColumns(fromArgument text: String) throws(ConfigurationError) -> Set<PullRequestTableColumn> {
+        let trimmed = text.trimmingCharacters(in: .whitespaces)
+        if trimmed.lowercased() == "none" || trimmed.isEmpty { return [] }
+        return try hiddenColumns(named: trimmed.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) })
+    }
+
+    /// The columns to turn off, by name, as MCP gives them. The Pull Request column cannot be.
+    public static func hiddenColumns(named names: [String]) throws(ConfigurationError) -> Set<PullRequestTableColumn> {
+        var columns: Set<PullRequestTableColumn> = []
+        for name in names {
+            guard let column = PullRequestTableColumn(rawValue: name) else {
+                throw ConfigurationError("\"\(name)\" is not a column. Columns that can be turned off: \(PullRequestTableColumn.turnedOffNames). none turns every column on.")
+            }
+            guard column.canBeTurnedOff else {
+                throw ConfigurationError("The \(column.title) column always shows, so it cannot be turned off. Columns that can: \(PullRequestTableColumn.turnedOffNames).")
+            }
+            columns.insert(column)
+        }
+        return columns
+    }
+
+    /// "size (Size), opened (Opened), …", for help text and the configuration guide.
+    public static var columnExplanation: String {
+        PullRequestTableColumn.canBeTurnedOff.map { "\($0.rawValue) (\($0.title))" }.joined(separator: ", ")
     }
 
     /// `open` or `closed`.

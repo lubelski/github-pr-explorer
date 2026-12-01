@@ -80,7 +80,8 @@ struct ListAndDetailsWindowView: View {
 /// opens it on GitHub, and a Command-click on something a row names on GitHub opens that. A
 /// right-click offers the opens, the copies and the row's other places on GitHub. A click on
 /// empty space clears nothing. A click on a column's header that sorts changes the list's one
-/// sort, as the view editor does, so a saved list says Edited until it is saved.
+/// sort, as the view editor does, so a saved list says Edited until it is saved. A right-click
+/// on the header turns columns on and off, the same way.
 ///
 /// A grouped list puts a heading before each group, with the group's name and count, that opens
 /// and closes it. The arrow keys pass over the headings. Closing the group that holds the
@@ -108,6 +109,7 @@ struct ListAndDetailsList: View {
                     items: items(arranged),
                     selectedID: windowSelection.selection.pullRequestID,
                     firstSortLevel: model.lists.arrangement.sortLevels.first,
+                    hiddenColumns: model.lists.arrangement.hiddenColumns,
                     revealKey: windowSelection.selection.listID,
                     selectionLooksFocused: selectionLooksFocused,
                     commands: windowSelection.tableCommands,
@@ -151,6 +153,9 @@ struct ListAndDetailsList: View {
             },
             sortByHeader: { [model] key in
                 model.setArrangement(model.lists.arrangement.sortedFromHeader(by: key))
+            },
+            showColumn: { [model] column, isShown in
+                model.setArrangement(model.lists.arrangement.showing(column, isShown))
             })
     }
 

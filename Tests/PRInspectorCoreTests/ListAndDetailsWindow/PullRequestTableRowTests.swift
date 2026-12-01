@@ -255,6 +255,10 @@ import Testing
         checked.lastPushAt = ago(minutes: 1)
         #expect(M.rowHeight(checked, titleLines: 1) == M.checksCell(countLines: 3, hasLastPush: true) + M.rowPadding * 2)
         #expect(M.checksCell(countLines: 0, hasLastPush: false) == M.stateLine, "No checks takes one line")
+        // A column turned off adds nothing to the row's height; the Pull Request column always counts.
+        #expect(M.rowHeight(checked, titleLines: 1, hiding: [.checksAndLastPush]) < M.rowHeight(checked, titleLines: 1))
+        #expect(M.rowHeight(checked, titleLines: 1, hiding: Set(PullRequestTableColumn.allCases))
+                == M.pullRequestCell(titleLines: 1, hasLabels: false) + M.rowPadding * 2)
     }
 
     // MARK: The hard set

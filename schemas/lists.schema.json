@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/lubelski/pr-inspector/schemas/lists.schema.json",
   "title": "pr-inspector lists",
-  "description": "lists.json in the configuration folder (~/Library/Application Support/pr-inspector/config): the lists of the app's navigation list, in its order. Pull Requests, the first row, which matches every open pull request, is built in, always first and not among the lists: its id is pull-requests, its filter and name cannot be changed, and its sort and grouping are pullRequestsList. A folder with no file uses the defaults, Needs my review and Mine. A file that does not validate is not applied, and the app keeps using the last version that worked. Until 2026-11-29 this file was saved-filters.json, with the lists under savedFilters, and this schema was saved-filters.schema.json; the app moves such a file to lists.json once, keeping every key. The keys groupBy, starredOnTop and groupOrder on a list, and everything at the top, are retired: they are accepted and ignored, so a file written before they went still loads. A condition on the retired field repositoryStarred is left out when the file is read. Each list may also have a description, sort levels and a grouping, and pullRequestsList holds the sort and grouping of Pull Requests. A sort or grouping value this app does not have does not refuse the file: that sort level, grouping or order is left out, the rest of the file is used, and the problem is reported. These keys are new and unlike the retired ones on purpose, so an old value is never read as a new setting. The filter object is the one filter language: a layout rule or a search that needs a filter writes the same shape.",
+  "description": "lists.json in the configuration folder (~/Library/Application Support/pr-inspector/config): the lists of the app's navigation list, in its order. Pull Requests, the first row, which matches every open pull request, is built in, always first and not among the lists: its id is pull-requests, its filter and name cannot be changed, and its sort, grouping and columns are pullRequestsList. A folder with no file uses the defaults, Needs my review and Mine. A file that does not validate is not applied, and the app keeps using the last version that worked. Until 2026-11-29 this file was saved-filters.json, with the lists under savedFilters, and this schema was saved-filters.schema.json; the app moves such a file to lists.json once, keeping every key. The keys groupBy, starredOnTop and groupOrder on a list, and everything at the top, are retired: they are accepted and ignored, so a file written before they went still loads. A condition on the retired field repositoryStarred is left out when the file is read. Each list may also have a description, sort levels, a grouping and the columns of its table it turns off, and pullRequestsList holds the sort, grouping and columns of Pull Requests. A sort, grouping or column value this app does not have does not refuse the file: that sort level, grouping, order or column is left out, the rest of the file is used, and the problem is reported. These keys are new and unlike the retired ones on purpose, so an old value is never read as a new setting. The filter object is the one filter language: a layout rule or a search that needs a filter writes the same shape.",
   "type": "object",
   "required": ["formatVersion", "lists"],
   "additionalProperties": false,
@@ -22,7 +22,7 @@
       "items": { "$ref": "#/$defs/list" }
     },
     "pullRequestsList": {
-      "description": "The sort and grouping of Pull Requests, the built-in first row, which is not among the lists. Left out, Pull Requests is in the default order, most recently updated first, and not grouped.",
+      "description": "The sort, grouping and columns of Pull Requests, the built-in first row, which is not among the lists. Left out, Pull Requests is in the default order, most recently updated first, not grouped, and shows every column.",
       "$ref": "#/$defs/arrangement"
     },
     "everything": {
@@ -63,6 +63,11 @@
           "description": "Optional. How the list is grouped. Left out: not grouped.",
           "$ref": "#/$defs/grouping"
         },
+        "hiddenColumns": {
+          "description": "Optional. The columns of the list's table that it turns off, such as [\"size\", \"statusAndMerge\"]. The rest show and take the room. Left out or empty: every column shows, as on a list saved before columns could be turned off. In the app, a right-click on the table's header turns a column on or off, and on a saved list that is a change to try until it is saved, as a sort is.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/column" }
+        },
         "groupBy": {
           "description": "Retired. The app reads it and ignores it, whatever it holds, so a file from when the list could be grouped still loads. The next write leaves it out."
         },
@@ -91,8 +96,18 @@
         "grouping": {
           "description": "How the list is grouped, as a list's grouping.",
           "$ref": "#/$defs/grouping"
+        },
+        "hiddenColumns": {
+          "description": "The columns of the table turned off, as a list's hiddenColumns.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/column" }
         }
       }
+    },
+    "column": {
+      "description": "A column of the list's table that can be turned off. size: Size, lines added and removed. opened: Opened, who opened it and when. reviewers: Reviewers. statusAndMerge: Status · Merge. reviewAndComments: Review · Comments. checksAndLastPush: Checks · Last Push. The Pull Request column, pullRequest, always shows and cannot be turned off. A column this app does not have, or pullRequest, is left out, so it shows, and is reported.",
+      "type": "string",
+      "enum": ["size", "opened", "reviewers", "statusAndMerge", "reviewAndComments", "checksAndLastPush"]
     },
     "sortLevel": {
       "type": "object",

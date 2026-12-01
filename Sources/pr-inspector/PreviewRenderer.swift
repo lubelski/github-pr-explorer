@@ -119,9 +119,10 @@ enum PreviewRenderer {
     }
 
     /// Every state the renderer can draw: the main window's, the pull request window's,
-    /// Settings', then the hard set's.
+    /// Settings', the lists', the columns', then the hard set's.
     static func drawables() -> [SettingsPreviews.State] {
         ListAndDetailsPreviews.states() + PullRequestWindowPreviews.states()
-            + SettingsPreviews.states() + SavedFilterPreviews.states() + HardCasePreviews.states()
+            + SettingsPreviews.states() + SavedFilterPreviews.states() + ListColumnsPreviews.states()
+            + HardCasePreviews.states()
     }
 }

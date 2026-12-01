@@ -116,7 +116,7 @@ final class MCPServer {
                 "protocolVersion": version,
                 "capabilities": ["tools": ["listChanged": false]],
                 "serverInfo": ["name": "pr-inspector", "version": "1"],
-                "instructions": "Configure PR Inspector: its general settings, its lists, its shorthands, its size breakdowns and kinds of file, and their history, and sync its pull requests from GitHub. Call configuration_guide first: it lists the files, every filter field and value, the sort and grouping keys, the settings and their values, and which tool changes each. A list is a row of the main window's navigation list: a filter, a sort, a grouping and a one-line description. Pull Requests, the first row, is built in with the id \(SavedFilter.pullRequestsID); only its sort and grouping can change. Try a filter with filter_evaluate before saving it as a list. Filters use one language: sets joined by OR, each holding conditions joined by AND. To show real pull requests: sync_check, then setting_set pullRequestSource github, then sync_run and sync_status.",
+                "instructions": "Configure PR Inspector: its general settings, its lists, its shorthands, its size breakdowns and kinds of file, and their history, and sync its pull requests from GitHub. Call configuration_guide first: it lists the files, every filter field and value, the sort and grouping keys, the columns a list can turn off, the settings and their values, and which tool changes each. A list is a row of the main window's navigation list: a filter, a sort, a grouping, the table's columns it turns off and a one-line description. Pull Requests, the first row, is built in with the id \(SavedFilter.pullRequestsID); only its sort, grouping and columns can change. Try a filter with filter_evaluate before saving it as a list. Filters use one language: sets joined by OR, each holding conditions joined by AND. To show real pull requests: sync_check, then setting_set pullRequestSource github, then sync_run and sync_status.",
             ]
         case "ping":
             result = [:]
@@ -220,11 +220,11 @@ final class MCPServer {
             do throws(ConfigurationError) {
                 let change = try Self.arrangementChange(arguments)
                 if id == SavedFilter.pullRequestsID {
-                    // Pull Requests is built in: only its sort and grouping change.
+                    // Pull Requests is built in: only its sort, grouping and columns change.
                     if let refused = ["name", "newId", "filter", "description"].first(where: { arguments[$0] != nil }) {
-                        return .failure(.init("Pull Requests is built in: only its sortLevels, groupBy, groupOrder and groupsStartOpen can change, not \(refused)."))
+                        return .failure(.init("Pull Requests is built in: only its sortLevels, groupBy, groupOrder, groupsStartOpen and hiddenColumns can change, not \(refused)."))
                     }
-                    guard !change.isEmpty else { return .failure(.init("Give Pull Requests sortLevels, groupBy, groupOrder or groupsStartOpen to change.")) }
+                    guard !change.isEmpty else { return .failure(.init("Give Pull Requests sortLevels, groupBy, groupOrder, groupsStartOpen or hiddenColumns to change.")) }
                     try store.changeListArrangement(id: id, author: .mcp) { (arrangement) throws(ConfigurationError) in
                         arrangement = try change.applied(to: arrangement)
                     }
@@ -282,8 +282,9 @@ final class MCPServer {
         return .success(text)
     }
 
-    /// The sort and grouping a tool's arguments ask for: `sortLevels`, a list of `{by, direction}`
-    /// (empty goes back to the default), `groupBy`, `groupOrder` and `groupsStartOpen`.
+    /// The sort, grouping and columns a tool's arguments ask for: `sortLevels`, a list of `{by,
+    /// direction}` (empty goes back to the default), `groupBy`, `groupOrder`, `groupsStartOpen`
+    /// and `hiddenColumns`, a list of column names (empty shows every column).
     static func arrangementChange(_ arguments: [String: Any]) throws(ConfigurationError) -> ListArrangement.Change {
         var change = ListArrangement.Change()
         if let value = arguments["sortLevels"] {
@@ -302,10 +303,17 @@ final class MCPServer {
         if let text = arguments["groupBy"] as? String { change.groupBy = try ListArrangement.groupKey(fromArgument: text) }
         if let text = arguments["groupOrder"] as? String { change.groupOrder = try ListArrangement.groupOrder(fromArgument: text) }
         if let open = arguments["groupsStartOpen"] as? Bool { change.groupsStartOpen = open }
+        if let value = arguments["hiddenColumns"] {
+            guard let names = value as? [String] else {
+                throw ConfigurationError("hiddenColumns is a list of column names, such as [\"size\", \"statusAndMerge\"]. Columns: \(PullRequestTableColumn.turnedOffNames). An empty list shows every column.")
+            }
+            change.hiddenColumns = try ListArrangement.hiddenColumns(named: names)
+        }
         return change
     }
 
-    /// The sort and grouping arguments' schemas, built from the types so they cannot drift.
+    /// The sort, grouping and column arguments' schemas, built from the types so they cannot
+    /// drift.
     static var arrangementProperties: [String: Any] { [
         "sortLevels": [
             "type": "array",
@@ -323,6 +331,11 @@ final class MCPServer {
         "groupOrder": ["type": "string", "enum": ListGroupOrder.allCases.map(\.rawValue),
                        "description": "How the groups are put in order. \(ListArrangement.groupOrderExplanation). name is the group's name, count the most pull requests first. Changing groupBy keeps the order when it fits, and otherwise takes the default."],
         "groupsStartOpen": ["type": "boolean", "description": "Whether the groups start open. A person can still open and close each one in the window."],
+        "hiddenColumns": [
+            "type": "array",
+            "items": ["type": "string", "enum": PullRequestTableColumn.canBeTurnedOff.map(\.rawValue)] as [String: Any],
+            "description": "The columns of the list's table to turn off, all of them: the ones left out show. An empty list shows every column. The Pull Request column always shows. Columns: \(ListArrangement.columnExplanation).",
+        ] as [String: Any],
     ] }
 
     /// Reads a filter from a tool's arguments through the same checks a file gets.
@@ -382,10 +395,10 @@ final class MCPServer {
 
     static var tools: [Tool] { configurationTools + [
         Tool(name: "lists_list",
-             description: "Every list in the navigation list's order, Pull Requests first: id, name, description, the filter in plain words and as JSON, its sort levels and grouping as JSON and in plain words, and how many open pull requests match, by status.",
+             description: "Every list in the navigation list's order, Pull Requests first: id, name, description, the filter in plain words and as JSON, its sort levels, grouping and the columns it turns off as JSON and in plain words, and how many open pull requests match, by status.",
              inputSchema: ["type": "object", "properties": [String: Any]()], readOnly: true),
         Tool(name: "list_show",
-             description: "One list by id, with its conditions, description, sort, grouping and counts.",
+             description: "One list by id, with its conditions, description, sort, grouping, the columns it turns off, and counts.",
              inputSchema: ["type": "object", "required": ["id"], "properties": ["id": ["type": "string"]]], readOnly: true),
         Tool(name: "filter_evaluate",
              description: "Run a list's filter by id, or a filter not saved as a list yet, over the open pull requests: the plain-words summary, \"7 of 218 match\" with the count by status, and the matches.",
@@ -395,7 +408,7 @@ final class MCPServer {
                 "limit": ["type": "integer", "minimum": 0, "default": 50, "description": "At most this many matches in the answer."],
              ] as [String: Any]], readOnly: true),
         Tool(name: "list_add",
-             description: "Add a list, last or at a position (1 is first after Pull Requests), optionally with a description, sort levels and a grouping.",
+             description: "Add a list, last or at a position (1 is first after Pull Requests), optionally with a description, sort levels, a grouping and columns turned off.",
              inputSchema: ["type": "object", "required": ["id", "name", "filter"], "properties": [
                 "id": ["type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$", "description": "Lowercase letters, digits and hyphens."],
                 "name": ["type": "string", "minLength": 1],
@@ -404,7 +417,7 @@ final class MCPServer {
                 "description": descriptionSchema,
              ].merging(arrangementProperties) { $1 } as [String: Any]], readOnly: false),
         Tool(name: "list_change",
-             description: "Change a list's name, id, filter, description, sort levels or grouping. Only the fields given change. Pull Requests (id \(SavedFilter.pullRequestsID)), the first row, is built in: only its sortLevels, groupBy, groupOrder and groupsStartOpen can change.",
+             description: "Change a list's name, id, filter, description, sort levels, grouping or the columns it turns off. Only the fields given change. Pull Requests (id \(SavedFilter.pullRequestsID)), the first row, is built in: only its sortLevels, groupBy, groupOrder, groupsStartOpen and hiddenColumns can change.",
              inputSchema: ["type": "object", "required": ["id"], "properties": [
                 "id": ["type": "string", "description": "The list to change."],
                 "newId": ["type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"],

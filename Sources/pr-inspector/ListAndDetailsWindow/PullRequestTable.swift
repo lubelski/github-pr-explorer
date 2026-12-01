@@ -15,6 +15,11 @@ import SwiftUI
 // The things a row names on GitHub are links that a Command-click opens (F.12): the cells mark
 // where they are (`listRowLink`), and the table opens the one under a Command-click before it
 // would add the row to the selection. Every other click is the table's, as before.
+//
+// A right-click on the header is a menu of every column with a check, which turns a column on
+// or off (F.6, cell B). The Pull Request column is in it and always on. The choice is the
+// list's (`ListArrangement.hiddenColumns`), so on a saved list it is a trial until saved, and
+// the columns left take the room (`PullRequestTableView.fitColumns`).
 
 /// One line of the table: a group's heading in a grouped list, or a pull request.
 enum PullRequestTableItem: Hashable, Identifiable {
@@ -58,6 +63,8 @@ struct PullRequestTable: NSViewRepresentable {
     var selectedID: PullRequest.ID?
     /// The list's first sort level, for the header's sort indicator.
     var firstSortLevel: ListSortLevel?
+    /// The columns the list turns off.
+    var hiddenColumns: Set<PullRequestTableColumn> = []
     /// Changes when another list shows: the selection is scrolled to the middle.
     var revealKey: String
     /// For renders, whose window is never in front: draw the selection as in front (true) or
@@ -83,13 +90,16 @@ struct PullRequestTable: NSViewRepresentable {
         var toggleHeading: (String) -> Void
         /// A click on a column's header, for a column that sorts.
         var sortByHeader: (ListSortKey) -> Void
+        /// A column turned on (true) or off (false) from the header's menu.
+        var showColumn: (PullRequestTableColumn, Bool) -> Void
     }
 
     /// Each column's width: its least, where it starts, and its most. The Pull Request column
-    /// takes what the window gives or takes away, down to its least; past that the table
-    /// scrolls sideways. The others start as narrow as their content allows with the header's
-    /// sort indicator beside the title, so all seven fit a laptop's window (1,280 points) beside
-    /// the navigation list.
+    /// takes what the window gives or takes away, between its least and its most; below its
+    /// least the table scrolls sideways, and past its most the other columns shown share what
+    /// is left, each up to its most (`PullRequestTableView.fitColumns`). The others start as
+    /// narrow as their content allows with the header's sort indicator beside the title, so all
+    /// seven fit a laptop's window (1,280 points) beside the navigation list.
     static func widths(_ column: PullRequestTableColumn) -> (least: CGFloat, start: CGFloat, most: CGFloat) {
         switch column {
         case .pullRequest: (240, 400, 900)
@@ -163,6 +173,12 @@ struct PullRequestTable: NSViewRepresentable {
         let menu = NSMenu()
         menu.delegate = coordinator
         table.menu = menu
+        // The header's right-click: the columns, each with a check.
+        let headerMenu = NSMenu()
+        headerMenu.autoenablesItems = false
+        headerMenu.delegate = coordinator
+        table.headerView?.menu = headerMenu
+        coordinator.headerMenu = headerMenu
         coordinator.table = table
         commands?.coordinator = coordinator
 
@@ -187,7 +203,10 @@ struct PullRequestTable: NSViewRepresentable {
     @MainActor
     final class Coordinator: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSMenuDelegate {
         weak var table: PullRequestTableView?
+        /// The header's menu of columns, which `menuNeedsUpdate` tells from the rows' menu.
+        weak var headerMenu: NSMenu?
         private var items: [PullRequestTableItem] = []
+        private(set) var hiddenColumns: Set<PullRequestTableColumn> = []
         private var rowsByID: [PullRequest.ID: Int] = [:]
         private(set) var actions: Actions?
         private var looksFocused: Bool?
@@ -225,6 +244,7 @@ struct PullRequestTable: NSViewRepresentable {
                 showSelection(of: table.selectedID, reselect: false)
             }
             showSort(table.firstSortLevel)
+            showColumns(hiding: table.hiddenColumns)
             if revealKey != table.revealKey {
                 revealKey = table.revealKey
                 // Once the table has its size.
@@ -336,13 +356,56 @@ struct PullRequestTable: NSViewRepresentable {
             actions?.toggleHeading(heading.id)
         }
 
+        // MARK: The columns
+
+        /// Hides the columns the list turns off and shows the rest, then fits them to the
+        /// table's width, so the columns left take the room. A row is as tall as the cells it
+        /// shows, so every row's height is worked out again.
+        private func showColumns(hiding hidden: Set<PullRequestTableColumn>) {
+            guard let tableView = table, hidden != hiddenColumns else { return }
+            hiddenColumns = hidden
+            for tableColumn in tableView.tableColumns {
+                guard let column = PullRequestTableColumn(rawValue: tableColumn.identifier.rawValue) else { continue }
+                tableColumn.isHidden = hidden.contains(column) && column.canBeTurnedOff
+            }
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0
+                tableView.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<items.count))
+            }
+            (tableView.enclosingScrollView as? PullRequestTableScrollView)?.fitAgain()
+        }
+
+        /// The header's menu: every column with a check, the Pull Request column checked and
+        /// turned off (`PullRequestTableColumn.menuItems`).
+        static func columnMenuItems(hidden: Set<PullRequestTableColumn>, target: AnyObject?) -> [NSMenuItem] {
+            PullRequestTableColumn.menuItems(hidden: hidden).map { entry in
+                let item = NSMenuItem(title: entry.title, action: entry.isEnabled ? #selector(Coordinator.chooseColumn(_:)) : nil, keyEquivalent: "")
+                item.target = entry.isEnabled ? target : nil
+                item.state = entry.isShown ? .on : .off
+                item.isEnabled = entry.isEnabled
+                item.toolTip = entry.help
+                item.representedObject = entry.column.rawValue
+                return item
+            }
+        }
+
+        @objc private func chooseColumn(_ item: NSMenuItem) {
+            guard let name = item.representedObject as? String, let column = PullRequestTableColumn(rawValue: name) else { return }
+            actions?.showColumn(column, item.state != .on)
+        }
+
         // MARK: The row's menu
 
         /// A row's right-click menu (F.12): Open in Window and Open on GitHub, with the keys the
         /// File menu answers, then the copy commands, then the other places on GitHub. For
-        /// several pull requests, what is about one is left out (`PullRequestRowMenuItem`).
+        /// several pull requests, what is about one is left out (`PullRequestRowMenuItem`). The
+        /// header's menu is the columns.
         func menuNeedsUpdate(_ menu: NSMenu) {
             menu.removeAllItems()
+            if menu === headerMenu {
+                Self.columnMenuItems(hidden: hiddenColumns, target: self).forEach(menu.addItem)
+                return
+            }
             guard let tableView = table else { return }
             let rows = rows(clicked: tableView.clickedRow)
             for (position, section) in PullRequestRowMenuItem.sections(count: rows.count).enumerated() {
@@ -413,7 +476,7 @@ struct PullRequestTable: NSViewRepresentable {
             switch items[row] {
             case .heading: return PullRequestTableMetrics.headingHeight
             case .row(let pullRequest):
-                return PullRequestTableMetrics.rowHeight(pullRequest, titleLines: layout(pullRequest).titleLines)
+                return PullRequestTableMetrics.rowHeight(pullRequest, titleLines: layout(pullRequest).titleLines, hiding: hiddenColumns)
             }
         }
 
@@ -550,18 +613,25 @@ final class PullRequestTableHeaderCell: NSTableHeaderCell {
     }
 }
 
-/// The table's scroll view. When the window's width changes, the Pull Request column takes the
-/// change, down to its least, before the table scrolls sideways. The table does this as the
-/// window is resized, but not for the width it is first given.
+/// The table's scroll view. When the window's width changes, or a column is turned on or off,
+/// the columns are fitted to the width again (`PullRequestTableView.fitColumns`). The table
+/// fits its first column as the window is resized, but not for the width it is first given, and
+/// it leaves room empty past that column's most.
 final class PullRequestTableScrollView: NSScrollView {
     private var fittedWidth: CGFloat = 0
 
     override func layout() {
         super.layout()
         let width = contentView.bounds.width
-        guard width > 0, width != fittedWidth, let table = documentView as? NSTableView else { return }
+        guard width > 0, width != fittedWidth, let table = documentView as? PullRequestTableView else { return }
         fittedWidth = width
-        table.sizeToFit()
+        table.fitColumns(to: width)
+    }
+
+    /// Fits the columns again at the next layout, as after a column is turned on or off.
+    func fitAgain() {
+        fittedWidth = 0
+        needsLayout = true
     }
 }
 
@@ -592,6 +662,45 @@ final class PullRequestTableView: NSTableView {
     var commandReturnPressed: (() -> Void)?
     var linkClicked: ((URL) -> Void)?
     var keyStateChanged: ((PullRequestTableKeyState) -> Void)?
+
+    // MARK: Fitting the columns
+
+    /// What the last fit gave each column other than the Pull Request column, past the width
+    /// it had, so the next fit can take it back.
+    private var givenRoom: [NSUserInterfaceItemIdentifier: CGFloat] = [:]
+
+    /// Fits the columns shown to `width`, the room the scroll view gives the table. The Pull
+    /// Request column takes what the window gives or takes away, between its least and its
+    /// most, by the table's own rule (`firstColumnOnlyAutoresizingStyle`); below its least the
+    /// table scrolls sideways. Past its most, the other columns shown share what is left, each
+    /// up to its most, so turning columns off never leaves room empty at the trailing edge.
+    /// What an earlier fit gave them is taken back first, so the Pull Request column always
+    /// gives and takes first. A width a person dragged a column to is kept.
+    func fitColumns(to width: CGFloat) {
+        for tableColumn in tableColumns {
+            guard let given = givenRoom[tableColumn.identifier] else { continue }
+            tableColumn.width = max(tableColumn.minWidth, tableColumn.width - given)
+        }
+        givenRoom = [:]
+        sizeToFit()
+
+        let shown = tableColumns.filter { !$0.isHidden }
+        let used = shown.reduce(0) { $0 + $1.width + intercellSpacing.width }
+        var room = floor(width - used)
+        var growing = shown.filter { $0.identifier.rawValue != PullRequestTableColumn.pullRequest.rawValue && $0.width < $0.maxWidth }
+        while room >= 1, !growing.isEmpty {
+            // Whole points, the rest to the last, so a render is the same on every run.
+            let share = max(1, floor(room / CGFloat(growing.count)))
+            for (position, tableColumn) in growing.enumerated() where room >= 1 {
+                let wanted = position == growing.count - 1 ? room : share
+                let given = min(wanted, tableColumn.maxWidth - tableColumn.width)
+                tableColumn.width += given
+                givenRoom[tableColumn.identifier, default: 0] += given
+                room -= given
+            }
+            growing = growing.filter { $0.width < $0.maxWidth }
+        }
+    }
 
     /// The modifier keys that matter here, with Caps Lock and the keypad's left out.
     private static func modifiers(_ flags: NSEvent.ModifierFlags) -> NSEvent.ModifierFlags {

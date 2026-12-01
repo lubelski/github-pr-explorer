@@ -3,9 +3,10 @@ import PRInspectorCore
 import SwiftUI
 
 // The view editor, after Figma row E.8: one large popover that holds everything a list is. Its
-// name and description, its filter's sets of conditions with a live count, its sort levels and
-// its grouping, then a footer with Delete List…, Revert, Save as New List… and Save. On Pull
-// Requests it has no List section and no Delete, and its footer reads Clear and Save List….
+// name and description, its filter's sets of conditions with a live count, its sort levels, its
+// grouping and the columns its table shows, then a footer with Delete List…, Revert, Save as
+// New List… and Save. On Pull Requests it has no List section and no Delete, and its footer
+// reads Clear and Save List….
 //
 // The shape is the app's own; everything in it is a system control used as a Mac app uses it.
 // Every change shows in the list behind it at once, as a trial (`ListFilterState`): the header
@@ -52,8 +53,8 @@ struct ViewEditorButton: View {
             }
         }
         .controlSize(.small)
-        .help(isPullRequests ? "Filter, sort and group the pull requests"
-                             : "Edit this list: its name, description, filter, sort and grouping")
+        .help(isPullRequests ? "Filter, sort and group the pull requests, and choose the columns"
+                             : "Edit this list: its name, description, filter, sort, grouping and columns")
         .accessibilityLabel(isPullRequests ? "Filter, Sort and Group" : "Edit List")
         .popover(isPresented: $model.showsViewEditor, arrowEdge: .bottom) {
             ViewEditor(model: model)
@@ -99,6 +100,8 @@ struct ViewEditor: View {
                     ViewEditorSortSection(model: model)
                     Divider()
                     ViewEditorGroupSection(model: model)
+                    Divider()
+                    ViewEditorColumnsSection(model: model)
                 }
             }
             .scrollBounceBehavior(.basedOnSize)
@@ -354,6 +357,57 @@ struct ViewEditorGroupSection: View {
         var arrangement = model.lists.arrangement
         edit(&arrangement.grouping)
         model.setArrangement(arrangement)
+    }
+}
+
+/// Columns: a checkbox for each column of the list's table, the same as the header's right-click
+/// menu, read down the first column and then the second, in the table's order. The Pull Request
+/// column is checked and turned off: it always shows. A column turned off is tried on the list
+/// at once, as a sort is.
+struct ViewEditorColumnsSection: View {
+    let model: AppModel
+
+    /// Rows of the grid, so the checkboxes read down and then across.
+    static let gridColumns = 2
+
+    private var items: [PullRequestTableColumn.MenuItem] {
+        PullRequestTableColumn.menuItems(hidden: model.lists.arrangement.hiddenColumns)
+    }
+
+    var body: some View {
+        let items = items
+        let rows = Int((Double(items.count) / Double(Self.gridColumns)).rounded(.up))
+        VStack(alignment: .leading, spacing: 8) {
+            ViewEditorSectionHeading(title: "Columns")
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text("Show")
+                    .foregroundStyle(.secondary)
+                    .frame(width: ViewEditorMetrics.labelWidth, alignment: .leading)
+                Grid(alignment: .leading, horizontalSpacing: 24, verticalSpacing: 6) {
+                    ForEach(0..<rows, id: \.self) { row in
+                        GridRow {
+                            ForEach(0..<Self.gridColumns, id: \.self) { column in
+                                let position = column * rows + row
+                                if items.indices.contains(position) {
+                                    checkbox(items[position])
+                                }
+                            }
+                        }
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+        }
+        .modifier(ViewEditorSectionPadding())
+    }
+
+    private func checkbox(_ item: PullRequestTableColumn.MenuItem) -> some View {
+        Toggle(item.title, isOn: Binding(
+            get: { item.isShown },
+            set: { shown in model.setArrangement(model.lists.arrangement.showing(item.column, shown)) }))
+            .toggleStyle(.checkbox)
+            .disabled(!item.isEnabled)
+            .help(item.help ?? "Show the \(item.title) column. A right-click on the list's header does the same.")
     }
 }
 

@@ -1,10 +1,10 @@
 import PRInspectorCore
 import SwiftUI
 
-/// The Changes lens: every folder's files in one scrolling column. Each folder is a card with a
-/// tab for each kind of file it has, and shows the files of the chosen kind. Its controls, the
-/// line counts, the diff's helpers, the size of its code and the diff mode, sit at the end of the
-/// lens bar (`PullRequestWindowChangesControls`), and the Files panel jumps to a file (`jump`).
+/// The Changes lens: every folder's files in one scrolling column, each folder a card. The
+/// Changes toolbar above it (`PullRequestWindowLensToolbar`) filters the files by kind and opens
+/// the diff's settings, and the Files panel jumps to a file (`jump`). What the filter hides says
+/// so on a line above the folders, with a button that shows every kind again (lean 6).
 ///
 /// The diff is drawn as `settings` says (`DiffSettings`, from `settings.json`): whitespace hidden
 /// or not, changed words marked inside one line, unchanged lines gray, line numbers, and the
@@ -17,7 +17,9 @@ struct PullRequestWindowChangesLens: View {
     let diffs: PullRequestWindowDiffs
     let mode: DiffMode
     let settings: DiffSettings
-    @Binding var chosenKinds: [String: String]
+    @Binding var filter: PullRequestKindFilter
+    /// What the filter hides, worked out by the window from the pull request's totals by kind.
+    let hidden: PullRequestKindFilter.Hidden?
     /// A file to scroll to, by path. Cleared once there.
     @Binding var jump: String?
     /// Files whose whitespace shows again while whitespace is hidden, by path. Window state, not
@@ -32,8 +34,12 @@ struct PullRequestWindowChangesLens: View {
             ScrollViewReader { scroller in
                 ScrollView(.vertical) {
                     LazyVStack(alignment: .leading, spacing: 0) {
-                        ForEach(folders) { folder in
-                            folderSection(folder, isFirst: folder.path == folders.first?.path, width: width)
+                        if let hidden {
+                            PullRequestWindowFilterNote(hidden: hidden) { filter = .everything }
+                        }
+                        let shown = folders.filter { !$0.files(shownBy: filter).isEmpty }
+                        ForEach(shown) { folder in
+                            folderSection(folder, isFirst: folder.path == shown.first?.path, width: width)
                         }
                     }
                     .font(DiffRowMetrics(settings: settings).font)
@@ -44,7 +50,7 @@ struct PullRequestWindowChangesLens: View {
                 }
                 .onChange(of: jump) { _, path in
                     guard let path else { return }
-                    // After the folder's tab has changed, so the file is in the column.
+                    // After the filter has shown the file's kind, so the file is in the column.
                     Task { @MainActor in
                         await Task.yield()
                         scroller.scrollTo(path, anchor: .top)
@@ -56,17 +62,12 @@ struct PullRequestWindowChangesLens: View {
         .background(Style.pageBackground)
     }
 
-    private func kind(of folder: PullRequestFileFolder) -> FileKind? {
-        if let chosen = chosenKinds[folder.path], let kind = folder.kinds.first(where: { $0.id == chosen }) { return kind }
-        return folder.firstKind
-    }
-
     @ViewBuilder
     private func folderSection(_ folder: PullRequestFileFolder, isFirst: Bool, width: CGFloat) -> some View {
-        let kind = kind(of: folder)
-        PullRequestWindowFolderHeader(folder: folder, kind: kind) { chosenKinds[folder.path] = $0.id }
+        let files = folder.files(shownBy: filter)
+        PullRequestWindowFolderHeader(folder: folder, shown: files, hidden: folder.files.count - files.count)
             .padding(.top, isFirst ? 0 : 14)
-        ForEach(kind.map { folder.files(of: $0) } ?? [], id: \.path) { file in
+        ForEach(files, id: \.path) { file in
             PullRequestWindowFileHeader(file: file, address: GitHubAddress.file(file, in: pullRequest))
                 .cardSides()
                 .id(file.path)
@@ -135,89 +136,12 @@ struct PullRequestWindowChangesLens: View {
     }
 }
 
-/// The Changes lens's controls at the end of the lens bar: the lines added and removed by kind
-/// of file where they fit, or else in all, then Hide Whitespace and Line Numbers, the Aa button
-/// for the code's size and spacing and the other two helpers, and the diff mode (Figma row
-/// F.14). The helpers and the size are settings: they write `settings.json`, through `change`.
-struct PullRequestWindowChangesControls: View {
-    let pullRequest: PullRequest
-    let kinds: FileKinds
-    @Binding var mode: DiffMode
-    let settings: DiffSettings
-    let change: ((inout DiffSettings) -> Void) -> Void
-
-    var body: some View {
-        // The widest that fits: the totals by kind of file, then the one total, then the helper
-        // buttons as symbols, then without the total.
-        ViewThatFits(in: .horizontal) {
-            row(compact: false) { kindTotals }
-            row(compact: false) { total }
-            row(compact: true) { total }
-            row(compact: true) { EmptyView() }
-        }
-        .controlSize(.small)
-    }
-
-    private func row(compact: Bool, @ViewBuilder _ totals: () -> some View) -> some View {
-        HStack(spacing: 10) {
-            totals()
-            PullRequestWindowDiffHelpers(settings: settings, change: change, compact: compact)
-            Picker("Diff mode", selection: $mode) {
-                Text("Two-up").tag(DiffMode.sideBySide)
-                Text("Inline").tag(DiffMode.inline)
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
-            .help("Show the old and new file side by side, or in one column")
-        }
-        .fixedSize()
-    }
-
-    private var kindTotals: some View {
-        HStack(spacing: 6) {
-            ForEach(PullRequestKindTotal.totals(pullRequest.files, kinds: kinds)) { total in
-                PullRequestWindowKindTotal(total: total)
-            }
-        }
-    }
-
-    private var total: some View {
-        HStack(spacing: 5) {
-            Text(verbatim: "+\(pullRequest.additions)").foregroundStyle(Style.added)
-            Text(verbatim: "\u{2212}\(pullRequest.deletions)").foregroundStyle(Style.removed)
-        }
-        .font(.system(size: 12).monospacedDigit())
-        .fixedSize()
-        .help("\(pullRequest.additions) lines added and \(pullRequest.deletions) removed")
-    }
-}
-
-/// "Code +128 −80": one kind of file's lines added and removed.
-struct PullRequestWindowKindTotal: View {
-    let total: PullRequestKindTotal
-
-    var body: some View {
-        HStack(spacing: 4) {
-            Text(total.kind.name).foregroundStyle(.secondary)
-            Text(verbatim: "+\(total.additions)").foregroundStyle(Style.added)
-            Text(verbatim: "\u{2212}\(total.deletions)").foregroundStyle(Style.removed)
-        }
-        .font(.system(size: 11, weight: .medium).monospacedDigit())
-        .padding(.horizontal, 7)
-        .frame(height: 20)
-        .background(RoundedRectangle(cornerRadius: 5).strokeBorder(Style.hairline, lineWidth: 1))
-        .fixedSize()
-        .help(total.files == 1 ? "1 \(total.kind.name.lowercased()) file" : "\(total.files) \(total.kind.name.lowercased()) files")
-    }
-}
-
-/// A folder's card top: its path, a tab for each kind of file in it with how many, and the
-/// folder's line counts.
+/// A folder's card top: its path, how many of its files show, and how many the filter hides,
+/// and the lines added and removed in the files that show.
 struct PullRequestWindowFolderHeader: View {
     let folder: PullRequestFileFolder
-    let kind: FileKind?
-    let choose: (FileKind) -> Void
+    let shown: [ChangedFile]
+    let hidden: Int
 
     var body: some View {
         HStack(spacing: 8) {
@@ -227,16 +151,15 @@ struct PullRequestWindowFolderHeader: View {
                 .truncationMode(.head)
                 .layoutPriority(1)
                 .textSelection(.enabled)
-            HStack(spacing: 4) {
-                ForEach(folder.kinds) { tab in
-                    PullRequestWindowKindTab(kind: tab, count: folder.count(of: tab), isChosen: tab == kind) { choose(tab) }
-                }
-            }
-            .fixedSize()
+            Text(verbatim: (shown.count == 1 ? "1 file" : "\(shown.count) files") + (hidden > 0 ? ", \(hidden) hidden" : ""))
+                .font(.system(size: 11))
+                .foregroundStyle(.tertiary)
+                .fixedSize()
+                .help(hidden > 0 ? "\(hidden) of this folder\u{2019}s files are of kinds the toolbar hides" : "Files in this folder")
             Spacer(minLength: 8)
             HStack(spacing: 4) {
-                Text(verbatim: "+\(folder.additions)").foregroundStyle(Style.added)
-                Text(verbatim: "−\(folder.deletions)").foregroundStyle(Style.removed)
+                Text(verbatim: "+\(shown.reduce(0) { $0 + $1.additions })").foregroundStyle(Style.added)
+                Text(verbatim: "\u{2212}\(shown.reduce(0) { $0 + $1.deletions })").foregroundStyle(Style.removed)
             }
             .font(.system(size: 12).monospacedDigit())
             .fixedSize()
@@ -254,34 +177,6 @@ struct PullRequestWindowFolderHeader: View {
                 .mask(Rectangle().padding(.bottom, -1))
         )
         .overlay(alignment: .bottom) { Rectangle().fill(Style.hairline).frame(height: 1) }
-    }
-}
-
-/// One kind of file's tab in a folder's card: "Code 4".
-struct PullRequestWindowKindTab: View {
-    let kind: FileKind
-    let count: Int
-    let isChosen: Bool
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 4) {
-                Text(kind.name)
-                Text(verbatim: "\(count)").foregroundStyle(isChosen ? AnyShapeStyle(Style.surface.opacity(0.75)) : AnyShapeStyle(.tertiary))
-            }
-            .font(.system(size: 11, weight: .medium))
-            // The chosen tab is the text color filled in, with the page's color for its words, so it
-            // reads the same in light and dark.
-            .foregroundStyle(isChosen ? AnyShapeStyle(Style.surface) : AnyShapeStyle(.secondary))
-            .padding(.horizontal, 8)
-            .frame(height: 20)
-            .background(Capsule().fill(isChosen ? AnyShapeStyle(Color.primary.opacity(0.82)) : AnyShapeStyle(Color.primary.opacity(0.06))))
-            .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .help("Show the \(kind.name.lowercased()) files in this folder")
-        .accessibilityAddTraits(isChosen ? [.isSelected] : [])
     }
 }
 
@@ -329,6 +224,35 @@ struct PullRequestWindowFileHeader: View {
         .background(Style.surface)
         .overlay(alignment: .bottom) { Rectangle().fill(Style.hairline.opacity(0.6)).frame(height: 1) }
         .help(file.path)
+    }
+}
+
+/// The line above the folders while the toolbar hides a kind of file: which kinds, how many
+/// files and lines, and a button that shows every kind again (lean 6: what is hidden says so).
+struct PullRequestWindowFilterNote: View {
+    let hidden: PullRequestKindFilter.Hidden
+    let showEverything: () -> Void
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "eye.slash")
+                .font(.system(size: 10.5))
+                .foregroundStyle(.tertiary)
+            Text(hidden.text)
+            Text(verbatim: "+\(hidden.additions) \u{2212}\(hidden.deletions)")
+                .monospacedDigit()
+                .foregroundStyle(.tertiary)
+            Button("Show Every Kind", action: showEverything)
+                .buttonStyle(.link)
+                .foregroundStyle(Color.accentColor)
+                .help("Turn every kind of file back on in the toolbar")
+            Spacer(minLength: 0)
+        }
+        .font(.system(size: 11.5))
+        .foregroundStyle(.secondary)
+        .lineLimit(1)
+        .frame(height: 22)
+        .padding(.bottom, 10)
     }
 }
 

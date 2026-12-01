@@ -1,106 +1,250 @@
 import PRInspectorCore
 import SwiftUI
 
-// The Changes lens's controls for its diff's helpers and the size of its code (Figma row F.14),
-// and the note a file shows while whitespace is hidden. Each control writes a setting in
-// `settings.json` (`DiffSettings`), so the command line tool and MCP change the same things.
+// The Changes toolbar (Figma row G.2): the Files toggle at its far left, a toggle for each kind of
+// file that filters the diff, and Aa at its end, which opens the diff's settings in one larger
+// popover. Then the note a file shows while whitespace is hidden. Each of the diff's settings
+// writes `settings.json` (`DiffSettings`), so the command line tool and MCP change the same
+// things. The layout, Two-up or Inline, and the filter are window state.
 
-/// Hide Whitespace and Line Numbers, each a button that stays pressed while it is on, then Aa,
-/// which opens the code's size and spacing and the other two helpers.
-///
-/// Where the lens bar is short of room, `compact` draws the two buttons as symbols, with their
-/// names in their tooltips.
-struct PullRequestWindowDiffHelpers: View {
+/// The bar under the lens bar, the scope of the open lens (G.2: "each band down the window
+/// narrows the scope"). Every lens has it, so the panels and the lens's top stay where they are
+/// when the lens changes (axiom 3, minimize jumpiness). The Files toggle is at its far left in
+/// every lens, since the Files panel shows beside every lens. The kinds of file and Aa belong to
+/// the Changes lens and show only there.
+struct PullRequestWindowLensToolbar: View {
+    let pullRequest: PullRequest
+    let lens: PullRequestWindowLens
+    let kinds: FileKinds
+    @Binding var arrangement: PullRequestWindowArrangement
+    @Binding var filter: PullRequestKindFilter
+    @Binding var mode: DiffMode
     let settings: DiffSettings
     let change: ((inout DiffSettings) -> Void) -> Void
-    var compact = false
-    @State private var showsOptions = false
+
+    static let height: CGFloat = 30
 
     var body: some View {
-        HStack(spacing: 6) {
-            Toggle(isOn: binding(\.hidesWhitespace)) {
-                if compact { Image(systemName: "text.word.spacing") } else { Text("Hide Whitespace") }
+        HStack(spacing: 8) {
+            filesToggle
+            if lens == .changes {
+                Divider().frame(height: 16)
+                PullRequestWindowKindFilters(totals: PullRequestKindTotal.totals(pullRequest.files, kinds: kinds), filter: $filter)
+                    .layoutPriority(1)
+                Spacer(minLength: 8)
+                PullRequestWindowDiffOptionsButton(mode: $mode, settings: settings, change: change)
+            } else {
+                Spacer(minLength: 0)
             }
-            .toggleStyle(.button)
-            .help("Hide Whitespace: show lines that changed only in spaces and tabs as unchanged. Each file says how many changed lines that leaves.")
-            .accessibilityLabel("Hide Whitespace")
-            Toggle(isOn: binding(\.showsLineNumbers)) {
-                if compact { Image(systemName: "list.number") } else { Text("Line Numbers") }
-            }
-            .toggleStyle(.button)
-            .help("Line Numbers: show each line\u{2019}s old and new line numbers")
-            .accessibilityLabel("Line Numbers")
-            Button { showsOptions.toggle() } label: {
-                Text(verbatim: "Aa")
-                    .font(.system(size: 11.5, weight: .medium))
-                    .padding(.horizontal, 1)
-            }
-            .help("The code\u{2019}s size and line spacing, and how changed and unchanged lines are drawn")
-            .accessibilityLabel("Diff text and helpers")
-            .popover(isPresented: $showsOptions, arrowEdge: .bottom) {
-                PullRequestWindowDiffOptions(settings: settings, change: change)
+        }
+        .controlSize(.small)
+        .layoutProbe("window.lens-toolbar")
+        .padding(.horizontal, 10)
+        .frame(height: Self.height)
+        .background(Style.surface)
+    }
+
+    /// The same toggle as the header's sidebar toggle for Description, at the other end.
+    private var filesToggle: some View {
+        PullRequestWindowRegionToggle(panel: .files, symbol: "sidebar.left", arrangement: $arrangement)
+    }
+}
+
+/// A toggle for each kind of file the pull request has, with its file count and its lines added
+/// and removed, small and muted (G.2). The diff shows the kinds that are on. A right-click shows
+/// one kind alone, or every kind again. Where the bar is short of room the lines go, then the row
+/// scrolls.
+struct PullRequestWindowKindFilters: View {
+    let totals: [PullRequestKindTotal]
+    @Binding var filter: PullRequestKindFilter
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            row(showsLines: true)
+            row(showsLines: false)
+            ScrollView(.horizontal, showsIndicators: false) { row(showsLines: false) }
+        }
+    }
+
+    private func row(showsLines: Bool) -> some View {
+        HStack(spacing: 4) {
+            ForEach(totals) { total in
+                PullRequestWindowKindToggle(total: total, isOn: filter.shows(total.kind), showsLines: showsLines) {
+                    filter = filter.toggling(total.kind)
+                }
+                .contextMenu {
+                    Button("Show Only \(total.kind.name)") { filter = filter.showingOnly(total.kind, of: totals) }
+                    Button("Show Every Kind") { filter = .everything }
+                        .disabled(!filter.hidesAny)
+                }
             }
         }
         .fixedSize()
     }
+}
 
-    private func binding(_ keyPath: WritableKeyPath<DiffSettings, Bool>) -> Binding<Bool> {
-        Binding(get: { settings[keyPath: keyPath] }, set: { value in change { $0[keyPath: keyPath] = value } })
+/// One kind's toggle: "Code 3 +1348 −846". On, it is filled faintly; off, its words go lighter.
+/// Its outline and size are the same either way, so nothing beside it moves.
+struct PullRequestWindowKindToggle: View {
+    let total: PullRequestKindTotal
+    let isOn: Bool
+    var showsLines = true
+    let toggle: () -> Void
+
+    var body: some View {
+        Button(action: toggle) {
+            HStack(spacing: 4) {
+                Text(total.kind.name)
+                    .foregroundStyle(isOn ? AnyShapeStyle(.secondary) : AnyShapeStyle(.tertiary))
+                Text(verbatim: "\(total.files)").foregroundStyle(.tertiary)
+                if showsLines {
+                    Text(verbatim: "+\(total.additions)")
+                        .foregroundStyle(isOn ? AnyShapeStyle(Style.added.opacity(0.8)) : AnyShapeStyle(.quaternary))
+                    Text(verbatim: "\u{2212}\(total.deletions)")
+                        .foregroundStyle(isOn ? AnyShapeStyle(Style.removed.opacity(0.8)) : AnyShapeStyle(.quaternary))
+                }
+            }
+            .font(.system(size: 11).monospacedDigit())
+            .padding(.horizontal, 6)
+            .frame(height: 18)
+            .background(RoundedRectangle(cornerRadius: 4).fill(isOn ? Color.primary.opacity(0.07) : .clear))
+            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Style.hairline, lineWidth: 1))
+            .contentShape(RoundedRectangle(cornerRadius: 4))
+        }
+        .buttonStyle(.plain)
+        .fixedSize()
+        .help(help)
+        .accessibilityLabel(total.kind.name)
+        .accessibilityValue(isOn ? "Shown" : "Hidden")
+        .accessibilityAddTraits(.isToggle)
+    }
+
+    private var help: String {
+        let files = total.files == 1 ? "1 \(total.kind.name.lowercased()) file" : "\(total.files) \(total.kind.name.lowercased()) files"
+        let lines = "\(total.additions) lines added and \(total.deletions) removed"
+        return isOn ? "\(files), \(lines). Click to hide them; right-click to show only them."
+            : "\(files), \(lines), hidden. Click to show them."
     }
 }
 
-/// Aa's popover: the code's size and line spacing, and the two helpers that change only how
-/// lines are drawn. Each change is written at once, and every pull request window takes it.
+/// Aa at the toolbar's end, which opens the diff's settings.
+struct PullRequestWindowDiffOptionsButton: View {
+    @Binding var mode: DiffMode
+    let settings: DiffSettings
+    let change: ((inout DiffSettings) -> Void) -> Void
+    @State private var showsOptions = false
+
+    var body: some View {
+        Button { showsOptions.toggle() } label: {
+            HStack(spacing: 3) {
+                Text(verbatim: "Aa").font(.system(size: 11.5, weight: .medium))
+                Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold))
+            }
+            .padding(.horizontal, 1)
+        }
+        .help("How the diff is drawn: its layout, what it shows, and the code\u{2019}s size and spacing")
+        .accessibilityLabel("Diff options")
+        .popover(isPresented: $showsOptions, arrowEdge: .bottom) {
+            PullRequestWindowDiffOptions(mode: $mode, settings: settings, change: change)
+        }
+    }
+}
+
+/// Aa's popover, a carved-out space of Mac controls (G.2, and axiom 2): the layout, Two-up or
+/// Inline; what the diff shows; and the code's size and line spacing. Each setting is written at
+/// once, and every pull request window takes it. The layout is this window's own.
 struct PullRequestWindowDiffOptions: View {
+    @Binding var mode: DiffMode
     let settings: DiffSettings
     let change: ((inout DiffSettings) -> Void) -> Void
 
-    static let width: CGFloat = 400
+    static let width: CGFloat = 300
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 10, verticalSpacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
+            heading("Layout")
+            Picker("Layout", selection: $mode) {
+                Text("Two-up").tag(DiffMode.sideBySide)
+                Text("Inline").tag(DiffMode.inline)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
+            .help("Show the old and new file side by side, or in one column. This window\u{2019}s own; a new window opens as the last was left.")
+
+            heading("Show").padding(.top, 6)
+            VStack(alignment: .leading, spacing: 7) {
+                Toggle("Hide whitespace", isOn: binding(\.hidesWhitespace))
+                    .help("Show lines that changed only in spaces and tabs as unchanged. Each file says how many changed lines that leaves.")
+                Toggle("Line numbers", isOn: binding(\.showsLineNumbers))
+                    .help("Show each line\u{2019}s old and new line numbers")
+                Toggle("Mark changed words", isOn: binding(\.marksChangedWords))
+                    .help("A line where a few words changed shows once, the removed words struck and the added ones marked. Off shows the old line above the new.")
+                Toggle("Gray unchanged lines", isOn: binding(\.graysUnchangedLines))
+                    .help("Draw unchanged lines gray, so the changed ones carry the color")
+            }
+            .toggleStyle(.checkbox)
+
+            heading("Text").padding(.top, 6)
+            Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 8) {
                 GridRow {
-                    Text("Code size:").gridColumnAlignment(.trailing)
-                    Stepper(value: Binding(get: { settings.codeSize }, set: { size in change { $0.codeSize = size } }),
-                            in: DiffSettings.codeSizeRange) {
-                        Text("\(settings.codeSize) pt").monospacedDigit()
-                    }
-                    .help("From \(DiffSettings.codeSizeRange.lowerBound) to \(DiffSettings.codeSizeRange.upperBound) points")
+                    Text("Size")
+                    Text("\(settings.codeSize) pt").monospacedDigit().foregroundStyle(.secondary)
+                    Slider(value: codeSize, in: Double(DiffSettings.codeSizeRange.lowerBound)...Double(DiffSettings.codeSizeRange.upperBound),
+                           step: 1)
+                        .labelsHidden()
+                        .accessibilityLabel("Size")
+                        .accessibilityValue("\(settings.codeSize) points")
+                        .help("From \(DiffSettings.codeSizeRange.lowerBound) to \(DiffSettings.codeSizeRange.upperBound) points")
                 }
                 GridRow {
-                    Text("Line spacing:")
-                    Picker("Line spacing", selection: Binding(get: { settings.lineSpacing },
-                                                              set: { spacing in change { $0.lineSpacing = spacing } })) {
-                        ForEach(DiffLineSpacing.allCases, id: \.self) { spacing in
-                            Text(spacing.title).tag(spacing)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .fixedSize()
-                }
-                GridRow {
-                    Text("Lines:")
-                    VStack(alignment: .leading, spacing: 6) {
-                        Toggle("Mark changed words inside one line", isOn: Binding(
-                            get: { settings.marksChangedWords }, set: { on in change { $0.marksChangedWords = on } }))
-                            .help("A line where a few words changed shows once, the removed words struck and the added ones marked. Off shows the old line above the new.")
-                        Toggle("Gray unchanged lines", isOn: Binding(
-                            get: { settings.graysUnchangedLines }, set: { on in change { $0.graysUnchangedLines = on } }))
-                            .help("Draw unchanged lines gray, so the changed ones carry the color")
-                    }
-                    .toggleStyle(.checkbox)
+                    Text("Line spacing")
+                    Text(settings.lineSpacing.title).foregroundStyle(.secondary)
+                    Slider(value: lineSpacing, in: 0...Double(DiffLineSpacing.allCases.count - 1), step: 1)
+                        .labelsHidden()
+                        .accessibilityLabel("Line spacing")
+                        .accessibilityValue(settings.lineSpacing.title)
+                        .help(DiffLineSpacing.allCases.map(\.title).joined(separator: ", "))
                 }
             }
-            Text("For every pull request window. Also in settings.json, under keys that start with diff.")
+
+            Divider().padding(.vertical, 4)
+            Text("Layout is this window\u{2019}s own. The rest is for every pull request window, in settings.json under keys that start with diff.")
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .font(.system(size: 12.5))
+        .controlSize(.regular)
         .padding(16)
         .frame(width: Self.width, alignment: .leading)
+    }
+
+    private func heading(_ text: String) -> some View {
+        Text(text.uppercased())
+            .font(.system(size: 10, weight: .semibold))
+            .foregroundStyle(.secondary)
+    }
+
+    private func binding(_ keyPath: WritableKeyPath<DiffSettings, Bool>) -> Binding<Bool> {
+        Binding(get: { settings[keyPath: keyPath] }, set: { value in change { $0[keyPath: keyPath] = value } })
+    }
+
+    private var codeSize: Binding<Double> {
+        Binding(get: { Double(settings.codeSize) }, set: { value in
+            let size = Int(value.rounded())
+            guard size != settings.codeSize else { return }
+            change { $0.codeSize = size }
+        })
+    }
+
+    private var lineSpacing: Binding<Double> {
+        let all = DiffLineSpacing.allCases
+        return Binding(get: { Double(all.firstIndex(of: settings.lineSpacing) ?? 0) }, set: { value in
+            let spacing = all[min(max(Int(value.rounded()), 0), all.count - 1)]
+            guard spacing != settings.lineSpacing else { return }
+            change { $0.lineSpacing = spacing }
+        })
     }
 }
 

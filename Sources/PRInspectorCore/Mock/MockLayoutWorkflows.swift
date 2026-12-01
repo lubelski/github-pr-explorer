@@ -37,8 +37,8 @@ public enum LayoutWorkflowStep: Hashable, Sendable {
     case chooseLens(PullRequestWindowLens)
     /// Puts a panel of the pull request window in a place: hidden, docked or floating.
     case placePanel(PullRequestWindowPanel, PullRequestWindowPanelPlace)
-    /// Chooses a kind of file, by its id in the file kinds, such as `tests`, in every folder of
-    /// the pull request window that has it.
+    /// Shows one kind of file alone, by its id in the file kinds, such as `tests`, as the Changes
+    /// toolbar's Show Only does.
     case chooseFileKind(String)
     /// Closes the pull request window opened last.
     case closePullRequestWindow
@@ -62,7 +62,7 @@ public enum LayoutWorkflowStep: Hashable, Sendable {
         case .setDiffMode(let mode): "show the diff \(mode.title.lowercased())"
         case .chooseLens(let lens): "choose the \(lens.title) lens"
         case .placePanel(let panel, let place): "make the \(panel.title) panel \(place.rawValue)"
-        case .chooseFileKind(let kind): "choose \(kind) in every folder"
+        case .chooseFileKind(let kind): "show only \(kind) in the Changes toolbar"
         case .closePullRequestWindow: "close the pull request window"
         }
     }
@@ -172,7 +172,7 @@ public struct LayoutWorkflow: Sendable, Hashable, Identifiable {
                 ]),
             LayoutWorkflow(
                 name: "repeated-edits-by-kind",
-                summary: "The 97 files of repeated edits at the window's least width, its tests and then its docs chosen in every folder",
+                summary: "The 97 files of repeated edits at the window's least width, its tests and then its docs shown alone",
                 steps: [
                     .openPullRequestWindow(MockHardCase.repeatedEditsInTestsAndDocs.reference, width: .least),
                     .chooseLens(.changes),

@@ -2,15 +2,16 @@ import PRInspectorCore
 import Observation
 import SwiftUI
 
-/// The pull request window: one pull request as a set of lenses (Figma rows F.8, F.14, F.16 and
-/// G.4). The title bar names the pull request, centered. The header says where and who in the
-/// list row's words, with what acts on the whole pull request at its right end: Approve with a
+/// The pull request window: one pull request as a set of lenses (Figma rows F.8, F.14, F.16,
+/// G.2 and G.4). The title bar names the pull request, centered. The header says where and who in
+/// the list row's words, with what acts on the whole pull request at its right end: Approve with a
 /// menu that holds View on GitHub and Comment, then the sidebar toggle. Under it a bar of
 /// lenses, Description, Changes, Checks, Conversation and Commits, and the chosen one gets the
-/// room. There is no main one. Two panels, Files and Description, are each hidden, docked beside
-/// the lens, or floating over it: a docked panel has buttons to detach and to close it, a
-/// floating one to pin it and to close it. The sidebar toggle brings Description back, and the
-/// Files toggle at the lens bar's left end brings Files back.
+/// room. There is no main one. Under the lens bar, a toolbar for the open lens: the Files toggle
+/// at its far left, and for Changes the kinds of file as filters and Aa (G.2). Two panels, Files
+/// and Description, are each hidden, docked beside the lens, or floating over it: a docked panel
+/// has buttons to detach and to close it, a floating one to pin it and to close it. The header's
+/// sidebar toggle brings Description back, and the toolbar's Files toggle brings Files back.
 ///
 /// The arrangement, the lens and where the panels are, is window state
 /// (`PullRequestWindowArrangement`), kept as the diff mode is: each window keeps its own, and a
@@ -23,8 +24,9 @@ struct PullRequestWindowView: View {
     let pullRequest: PullRequest
     @State private var diffs: PullRequestWindowDiffs
     @State private var mode: DiffMode
-    /// The tab chosen in each folder, by the folder's path: a kind of file's id.
-    @State private var chosenKinds: [String: String]
+    /// The kinds of file the Changes lens shows, set in its toolbar. Window state that lasts while
+    /// the window is open: every window opens with every kind on (`PullRequestKindFilter`).
+    @State private var kindFilter: PullRequestKindFilter
     @State private var arrangement: PullRequestWindowArrangement
     /// The file last chosen in the Files panel, by path, which the panel marks.
     @State private var chosenFile: String?
@@ -38,7 +40,7 @@ struct PullRequestWindowView: View {
     /// last pull request window was left.
     init(model: AppModel, pullRequest: PullRequest, diffs: PullRequestWindowDiffs = PullRequestWindowDiffs(),
          mode: DiffMode? = nil, arrangement: PullRequestWindowArrangement? = nil, windowState: UserDefaults? = nil,
-         chosenKinds: [String: String] = [:]) {
+         kindFilter: PullRequestKindFilter = .everything) {
         self.model = model
         self.pullRequest = pullRequest
         self.windowState = windowState
@@ -46,7 +48,7 @@ struct PullRequestWindowView: View {
         _mode = State(initialValue: mode ?? windowState.map(DiffMode.remembered(in:)) ?? DiffMode.firstChoice)
         _arrangement = State(initialValue: arrangement ?? windowState.map(PullRequestWindowArrangement.remembered(in:))
                              ?? PullRequestWindowArrangement.firstChoice)
-        _chosenKinds = State(initialValue: chosenKinds)
+        _kindFilter = State(initialValue: kindFilter)
     }
 
     static let minimumSize = CGSize(width: 900, height: 520)
@@ -66,24 +68,17 @@ struct PullRequestWindowView: View {
         let row = PullRequestTableRow(pullRequest: pullRequest, states: model.states(for: pullRequest), now: model.now,
                                       shorthands: model.shorthands)
         let folders = PullRequestFileFolder.group(pullRequest.files, kinds: model.fileKinds)
+        let hidden = kindFilter.hiddenSummary(PullRequestKindTotal.totals(pullRequest.files, kinds: model.fileKinds))
         GeometryReader { proxy in
             VStack(spacing: 0) {
                 PullRequestWindowHeader(row: row) { headerActions }
                 Divider()
-                HStack(spacing: 0) {
-                    // Until the Changes toolbar has its own, the Files panel comes back from here.
-                    PullRequestWindowRegionToggle(panel: .files, symbol: "sidebar.left", arrangement: $arrangement)
-                        .controlSize(.small)
-                        .padding(.leading, 10)
-                    PullRequestWindowLensBar(pullRequest: pullRequest, lens: arrangement.lens,
-                                             choose: { arrangement = arrangement.choosing($0) }) {
-                        if arrangement.lens == .changes {
-                            PullRequestWindowChangesControls(pullRequest: pullRequest, kinds: model.fileKinds, mode: $mode,
-                                                             settings: model.diffSettings) { model.changeDiffSettings($0) }
-                        }
-                    }
-                }
-                .background(Style.surface)
+                PullRequestWindowLensBar(pullRequest: pullRequest, lens: arrangement.lens,
+                                         choose: { arrangement = arrangement.choosing($0) }) { EmptyView() }
+                Divider()
+                PullRequestWindowLensToolbar(pullRequest: pullRequest, lens: arrangement.lens, kinds: model.fileKinds,
+                                             arrangement: $arrangement, filter: $kindFilter, mode: $mode,
+                                             settings: model.diffSettings) { model.changeDiffSettings($0) }
                 Divider()
                 HStack(spacing: 0) {
                     if arrangement.draws(.files), arrangement.place(of: .files) == .docked {
@@ -92,7 +87,7 @@ struct PullRequestWindowView: View {
                             .background(Style.surface)
                         Divider()
                     }
-                    lenses(folders)
+                    lenses(folders, hidden: hidden)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .overlay(alignment: .topLeading) {
                             if arrangement.draws(.files), arrangement.place(of: .files) == .floating {
@@ -142,11 +137,11 @@ struct PullRequestWindowView: View {
     /// The chosen lens. The Changes lens stays under the others while they show, so going back
     /// to it finds the diff where it was left.
     @ViewBuilder
-    private func lenses(_ folders: [PullRequestFileFolder]) -> some View {
+    private func lenses(_ folders: [PullRequestFileFolder], hidden: PullRequestKindFilter.Hidden?) -> some View {
         let lens = arrangement.lens
         ZStack {
             PullRequestWindowChangesLens(pullRequest: pullRequest, folders: folders, diffs: diffs, mode: mode,
-                                         settings: model.diffSettings, chosenKinds: $chosenKinds, jump: $jump)
+                                         settings: model.diffSettings, filter: $kindFilter, hidden: hidden, jump: $jump)
                 .opacity(lens == .changes ? 1 : 0)
                 .allowsHitTesting(lens == .changes)
                 .accessibilityHidden(lens != .changes)
@@ -176,8 +171,8 @@ struct PullRequestWindowView: View {
     private func filesPanel(_ folders: [PullRequestFileFolder]) -> some View {
         PullRequestWindowPanelFrame(panel: .files, count: pullRequest.fileCount, arrangement: $arrangement) {
             PullRequestWindowFilesPanel(folders: folders, chosen: chosenFile) { file in
-                let folder = PullRequestFileFolder.folder(of: file.path)
-                chosenKinds[folder] = model.fileKinds.kind(of: file.path).id
+                // A file of a kind the toolbar hides turns its kind back on, so it can be shown.
+                kindFilter = kindFilter.showing(model.fileKinds.kind(of: file.path))
                 chosenFile = file.path
                 arrangement = arrangement.choosing(.changes)
                 jump = file.path

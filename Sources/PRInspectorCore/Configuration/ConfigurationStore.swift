@@ -448,7 +448,7 @@ public final class ConfigurationStore {
                          form: "repositories written as owner/name, each with = and a size breakdown's id, separated by commas, such as \"acme/api=\(FileKindsFile.codeTestsDocsID), acme/web=\(FileKindsFile.totalOnlyID)\". An empty value gives none a breakdown of its own",
                          defaultValue: "")
         case "diffHidesWhitespace":
-            return .init(key: key, meaning: "In the pull request window's diffs, lines that changed only in spaces and tabs show as unchanged, and each file says how many changed lines that leaves. Off by default, as on GitHub, since indentation can be meaning. The Changes lens's Hide Whitespace button sets it.",
+            return .init(key: key, meaning: "In the pull request window's diffs, lines that changed only in spaces and tabs show as unchanged, and each file says how many changed lines that leaves. Off by default, as on GitHub, since indentation can be meaning. Hide whitespace in the Changes toolbar's Aa popover sets it.",
                          values: flag, defaultValue: String(defaults.diffHidesWhitespace))
         case "diffMarksChangedWords":
             return .init(key: key, meaning: "A line where a few words changed shows once, with the removed words struck and the added ones marked. A line with too much changed to read that way shows the old line above the new one. false always shows the old line above the new.",
@@ -457,11 +457,11 @@ public final class ConfigurationStore {
             return .init(key: key, meaning: "Unchanged lines in a diff are drawn gray, so the changed ones carry the color. false draws them in full color.",
                          values: flag, defaultValue: String(defaults.diffGraysUnchangedLines))
         case "diffShowsLineNumbers":
-            return .init(key: key, meaning: "Each line of a diff shows its old and new line numbers. Off by default. The Changes lens's Line Numbers button sets it.",
+            return .init(key: key, meaning: "Each line of a diff shows its old and new line numbers. Off by default. Line numbers in the Changes toolbar's Aa popover sets it.",
                          values: flag, defaultValue: String(defaults.diffShowsLineNumbers))
         case "diffCodeSize":
             let range = DiffSettings.codeSizeRange
-            return .init(key: key, meaning: "The size of the code in a diff, in points. The Changes lens's Aa button sets it, with the spacing.",
+            return .init(key: key, meaning: "The size of the code in a diff, in points. The Size slider in the Changes toolbar's Aa popover sets it.",
                          form: "a whole number of points from \(range.lowerBound) to \(range.upperBound)", defaultValue: String(defaults.diffCodeSize))
         case "diffLineSpacing":
             return .init(key: key, meaning: "The room between lines of code in a diff: compact, standard or roomy.",

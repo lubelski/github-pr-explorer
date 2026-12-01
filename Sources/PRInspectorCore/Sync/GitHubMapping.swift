@@ -78,6 +78,8 @@ enum GitHubMapping {
         pr.closedAt = node.closedAt
         pr.additions = node.additions
         pr.deletions = node.deletions
+        pr.changedFileCount = node.changedFiles
+        pr.commentCount = node.totalCommentsCount
         pr.labels = node.labels?.items.map { Label(name: $0.name, color: $0.color) } ?? []
         pr.assignees = node.assignees?.items.map(person) ?? []
         let known = Dictionary(pr.reviewRequests.map { ($0.reviewer.handle, $0.requestedAt) }, uniquingKeysWith: { first, _ in first })

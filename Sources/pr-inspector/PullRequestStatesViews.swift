@@ -20,24 +20,27 @@ extension PullRequestStateTone {
 }
 
 /// One state's value: its symbol in its tone's color, then its words. It is never truncated:
-/// whatever sits beside it gives way first.
+/// whatever sits beside it gives way first. In a column of the list, which cannot give way, it
+/// `truncates` its words instead, never its symbol, and the states' hover readout has them whole.
 struct PullRequestStateLabel: View {
     let text: String
     let tone: PullRequestStateTone
     var size: CGFloat = 11
+    var truncates = false
 
     var body: some View {
         HStack(spacing: 3) {
             Text(verbatim: tone.symbol)
                 .font(.system(size: size * 0.75))
                 .foregroundStyle(tone.color)
+                .layoutPriority(1)
                 .accessibilityHidden(true)
             Text(verbatim: text)
                 .font(.system(size: size))
                 .foregroundStyle(tone == .neutral ? Color.secondary : Color.primary)
         }
         .lineLimit(1)
-        .fixedSize()
+        .fixedSize(horizontal: !truncates, vertical: true)
     }
 }
 
@@ -96,7 +99,7 @@ struct PullRequestStatesReadout: View {
             row("Status", PullRequestStateLabel(text: states.statusText, tone: states.status.tone, size: 12),
                 detail: [states.status.meaning, time].compactMap { $0 }.joined(separator: ". "))
             if let merge = states.merge {
-                row("Merge", PullRequestStateLabel(text: ListAndDetailsStatusCard.mergeWords(merge, base: baseBranch), tone: merge.tone, size: 12),
+                row("Merge", PullRequestStateLabel(text: merge.words(base: baseBranch), tone: merge.tone, size: 12),
                     detail: merge.meaning)
             } else {
                 row("Merge", PullRequestStateLabel(text: PullRequestStates.noMergeName, tone: .neutral, size: 12), detail: nil)
@@ -139,7 +142,7 @@ struct PullRequestStatesLine: View {
         PullRequestWindowWrappingRow(spacing: 10) {
             states.statusLabel
             if let merge = states.merge {
-                PullRequestStateLabel(text: ListAndDetailsStatusCard.mergeWords(merge, base: baseBranch), tone: merge.tone)
+                PullRequestStateLabel(text: merge.words(base: baseBranch), tone: merge.tone)
                     .help(merge.meaning)
             }
             PullRequestStateLabel(text: states.reviewWords, tone: states.review.tone)

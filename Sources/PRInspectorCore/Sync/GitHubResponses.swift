@@ -65,6 +65,11 @@ struct GHListPullRequest: Decodable, Sendable {
     var headRefOid: String
     var additions: Int
     var deletions: Int
+    /// GitHub always sends it. Optional so an answer without it still reads.
+    var changedFiles: Int?
+    /// Conversation comments, comments on lines and reviews with a body, as GitHub counts
+    /// them. GitHub may send null.
+    var totalCommentsCount: Int?
     var repository: GHRepository
     var author: GHActor?
     var labels: Connection<GHLabel>?

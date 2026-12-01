@@ -122,8 +122,8 @@ final class AppModel {
         syncSummary = nil
     }
 
-    /// Shows an index from the sync. A pull request no longer in the index keeps its details,
-    /// which say so.
+    /// Shows an index from the sync. A pull request no longer in the index stays selected, and
+    /// shows selected again if it comes back.
     func showGitHub(index: any PullRequestIndex, now: Date, summary: SyncStatusSummary?) {
         replaceIndex(index, now: now)
         syncSummary = summary

@@ -202,12 +202,13 @@ extension ListArrangement {
         return keys.map { PullRequestGroup(id: $0.id, title: $0.title, pullRequests: members[$0] ?? []) }
     }
 
-    /// What a row's second line leaves out because the group's heading says it.
-    public var rowOmits: ListAndDetailsRow.Omitted {
+    /// What a row leaves out because the group's heading says it: in a list grouped by
+    /// repository, the repository before the number. A list grouped by author keeps the Opened
+    /// column whole, since leaving the author out would leave a hole in a column.
+    public var rowOmits: PullRequestTableRow.Omitted {
         switch grouping.by {
         case .repository: .repository
-        case .author: .author
-        case .none, .status, .merge, .review, .checks: .nothing
+        case .none, .author, .status, .merge, .review, .checks: .nothing
         }
     }
 }
@@ -241,7 +242,7 @@ public struct ListGroupDisclosure: Sendable, Hashable {
 
     /// Opens the group that holds the selected pull request when the list shows it closed only
     /// because the list starts its groups closed. A group the person closed themselves stays
-    /// closed: the selection and its details stay as they are, and the row shows again when the
+    /// closed: the selection stays as it is, and the row shows again when the
     /// group is opened. Returns whether it opened one.
     @discardableResult
     public mutating func revealSelection(_ selected: PullRequest.ID?, in arranged: ArrangedPullRequests,

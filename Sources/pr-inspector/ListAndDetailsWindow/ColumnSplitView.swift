@@ -1,11 +1,11 @@
 import AppKit
 import SwiftUI
 
-/// The main window's three columns in the system's split view, `NSSplitViewController`: the
-/// navigation list, the list of pull requests and the details pane. The edges between them are
-/// the system's dividers, so they drag, keep within each column's least and most width, and are
-/// remembered between launches under `autosaveName`. Hiding the navigation list collapses its
-/// column, as the system's sidebars do.
+/// The main window's two columns in the system's split view, `NSSplitViewController`: the
+/// navigation list and the list of pull requests. The edge between them is the system's
+/// divider, so it drags, keeps within each column's least and most width, and is remembered
+/// between launches under `autosaveName`. Hiding the navigation list collapses its column, as
+/// the system's sidebars do. The list takes the rest of the window.
 ///
 /// AppKit, because SwiftUI's split views each fight the window's own title bar
 /// (`StandardTitleBar`): `NavigationSplitView` puts in a toolbar with its own sidebar button and
@@ -17,16 +17,14 @@ struct ColumnSplitView: NSViewControllerRepresentable {
     var autosaveName: String?
     var navigation: AnyView
     var list: AnyView
-    var details: AnyView
     /// Told when the navigation list's column collapses or comes back by a drag of its edge.
     var navigationListCollapsed: (Bool) -> Void
 
-    /// Each column's widths: where it starts, its least, and its most.
+    /// The navigation list's widths: where it starts, its least, and its most; and the least
+    /// the list is given. The list's table scrolls sideways when its columns need more.
     enum Widths {
         static let navigation: (start: CGFloat, least: CGFloat, most: CGFloat) = (200, 160, 360)
-        static let list: (start: CGFloat, least: CGFloat, most: CGFloat) = (420, 320, 720)
-        /// The least the details pane is given: the description beside the rail.
-        static let detailsLeast: CGFloat = 560
+        static let listLeast: CGFloat = 700
     }
 
     func makeNSViewController(context: Context) -> Controller {
@@ -45,10 +43,8 @@ struct ColumnSplitView: NSViewControllerRepresentable {
     final class Controller: NSSplitViewController {
         private let navigationHost = Controller.host()
         private let listHost = Controller.host()
-        private let detailsHost = Controller.host()
         private lazy var navigationItem = NSSplitViewItem(viewController: navigationHost)
         private lazy var listItem = NSSplitViewItem(viewController: listHost)
-        private lazy var detailsItem = NSSplitViewItem(viewController: detailsHost)
         var navigationListCollapsed: ((Bool) -> Void)?
         private var reportedCollapse: Bool?
 
@@ -67,32 +63,24 @@ struct ColumnSplitView: NSViewControllerRepresentable {
             navigationItem.minimumThickness = Widths.navigation.least
             navigationItem.maximumThickness = Widths.navigation.most
             navigationItem.holdingPriority = .init(rawValue: 260)
-            listItem.minimumThickness = Widths.list.least
-            listItem.maximumThickness = Widths.list.most
-            listItem.holdingPriority = .init(rawValue: 255)
-            detailsItem.minimumThickness = Widths.detailsLeast
-            detailsItem.holdingPriority = .defaultLow
+            listItem.minimumThickness = Widths.listLeast
+            listItem.holdingPriority = .defaultLow
             addSplitViewItem(navigationItem)
             addSplitViewItem(listItem)
-            addSplitViewItem(detailsItem)
         }
 
         private var placedStartingWidths = false
 
-        /// The starting widths, the first time the columns are laid out, unless the split view
-        /// remembered widths of its own.
+        /// The navigation list's starting width, the first time the columns are laid out,
+        /// unless the split view remembered one of its own.
         override func viewDidLayout() {
             super.viewDidLayout()
             guard !placedStartingWidths, splitView.bounds.width > 0 else { return }
             placedStartingWidths = true
             if let name = splitView.autosaveName, !name.isEmpty,
                UserDefaults.standard.object(forKey: "NSSplitView Subview Frames \(name)") != nil { return }
-            let divider = splitView.dividerThickness
-            if navigationItem.isCollapsed {
-                splitView.setPosition(Widths.list.start, ofDividerAt: 1)
-            } else {
+            if !navigationItem.isCollapsed {
                 splitView.setPosition(Widths.navigation.start, ofDividerAt: 0)
-                splitView.setPosition(Widths.navigation.start + divider + Widths.list.start, ofDividerAt: 1)
             }
         }
 
@@ -102,7 +90,6 @@ struct ColumnSplitView: NSViewControllerRepresentable {
             _ = view
             navigationHost.rootView = AnyView(columns.navigation.environment(\.self, environment))
             listHost.rootView = AnyView(columns.list.environment(\.self, environment))
-            detailsHost.rootView = AnyView(columns.details.environment(\.self, environment))
             let collapsed = !columns.showsNavigationList
             if navigationItem.isCollapsed != collapsed {
                 reportedCollapse = collapsed

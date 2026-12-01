@@ -151,6 +151,16 @@ public struct PullRequestStates: Sendable, Hashable {
             case .unknown: .neutral
             }
         }
+
+        /// The merge state with the branch it is about: "Conflicts with main", "Behind main",
+        /// "Clean", "Unknown".
+        public func words(base: String) -> String {
+            switch self {
+            case .conflicts: "Conflicts with \(base)"
+            case .behind: "Behind \(base)"
+            case .clean, .unknown: name
+            }
+        }
     }
 
     /// What `merge` is called where nothing can merge any more, as in a group's heading.

@@ -23,6 +23,8 @@ final class SyncModel {
 
     @ObservationIgnored private weak var app: AppModel?
     @ObservationIgnored private let sync: GitHubSync?
+    /// Fetches description images when a description asks, in GitHub mode. Nil in renders.
+    @ObservationIgnored private let imageFetcher: DescriptionImageFetcher?
     @ObservationIgnored private let storage: (any GitHubIndexStorage)?
     @ObservationIgnored private var loop: Task<Void, Never>?
     @ObservationIgnored private var clockTask: Task<Void, Never>?
@@ -37,7 +39,9 @@ final class SyncModel {
         self.storage = storage
         self.indexLocation = storage.location
         self.ghPath = GitHubCLILocator.find()?.path
-        self.sync = GitHubSync(tokenProvider: GitHubCLITokenProvider(), storage: storage)
+        let sync = GitHubSync(tokenProvider: GitHubCLITokenProvider(), storage: storage)
+        self.sync = sync
+        self.imageFetcher = DescriptionImageFetcher(bodyHTML: { id in try await sync.bodyHTML(of: id) })
         // Updates come from the sync's actor and hop to the main actor through this.
         let box = UpdateBox()
         self.boxedSync = box
@@ -49,6 +53,7 @@ final class SyncModel {
     /// For renders: a fixed status, never a sync, never the network.
     init(previewStatus: GitHubSyncStatus?, ghPath: String?, source: PullRequestSource, now: Date) {
         self.sync = nil
+        self.imageFetcher = nil
         self.storage = nil
         // Shown with ~ for the home folder, so a render never shows whose Mac drew it.
         self.indexLocation = FileManager.default.homeDirectoryForCurrentUser
@@ -100,8 +105,9 @@ final class SyncModel {
             status?.phase = .idle
         }
         app.showGitHub(index: saved?.index ?? GitHubIndexSnapshot(savedAt: now).index, now: now, summary: summary)
-        // Images are not fetched from GitHub yet, so they draw as their alt text.
-        app.descriptionImages.use(nil)
+        // A description asks for its images when it shows; they are never fetched in a run.
+        app.descriptionImages.use { [weak self] id, images in self?.fetchImages(images, for: id) }
+        if let saved { pruneImages(keepingThoseIn: saved.index) }
         let box = boxedSync
         let watched = watched, interval = interval
         loop = Task {
@@ -127,6 +133,43 @@ final class SyncModel {
         clockTask = nil
         app?.showMock()
         app?.descriptionImages.useMockPlaceholders()
+    }
+
+    // MARK: Description images
+
+    /// Fetches what a description asked for and hands each image to the library as it is ready.
+    private func fetchImages(_ images: [MarkdownImage], for id: PullRequest.ID) {
+        guard let imageFetcher, let library = app?.descriptionImages else { return }
+        Task { [weak self] in
+            let results = await imageFetcher.fetch(images, pullRequestID: id)
+            for (key, result) in results {
+                let image: DescriptionImage
+                switch result {
+                case .failed(let reason):
+                    image = .failed(reason)
+                case .stored(let file, let width, let height):
+                    if let picture = await DescriptionImageLoading.load(file) {
+                        image = .ready(picture, pixelSize: CGSize(width: width, height: height))
+                    } else {
+                        image = .failed("The stored file could not be read.")
+                    }
+                }
+                // Dropped if the source changed meanwhile, as when switching to mock data.
+                guard self?.source == .github else { return }
+                library.set(image, for: key)
+            }
+        }
+    }
+
+    /// Deletes stored images that no description in the index names, once when GitHub mode
+    /// starts, away from the main thread.
+    private func pruneImages(keepingThoseIn index: some PullRequestIndex) {
+        guard let imageFetcher else { return }
+        let bodies = index.allPullRequests.map(\.body)
+        Task.detached(priority: .utility) {
+            let keys = Set(bodies.flatMap { MarkdownDocument(markdown: $0).images.map(\.key) })
+            await imageFetcher.prune(keeping: keys)
+        }
     }
 
     private func tick() {

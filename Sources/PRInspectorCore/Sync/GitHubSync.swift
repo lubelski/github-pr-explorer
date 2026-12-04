@@ -13,7 +13,8 @@ import Foundation
 /// It keeps to half of GitHub's hourly limits, reads the limit from every answer, waits when
 /// GitHub asks it to, and uses ETags for REST so an unchanged answer costs nothing.
 ///
-/// Requests are sent one at a time, as GitHub asks of clients.
+/// Requests are sent one at a time, as GitHub asks of clients, including those made between
+/// runs, such as `bodyHTML(of:)`.
 public actor GitHubSync {
     public enum RunKind: Sendable, Hashable {
         /// The list pass, then whatever changed or was asked for.
@@ -72,6 +73,9 @@ public actor GitHubSync {
     private var sequence = 0
     /// Pull requests whose mergeability came back unknown, by id. See `mergeabilityRecheckDelays`.
     private var mergeabilityRechecks: [String: MergeabilityRecheck] = [:]
+    /// Whether a request is out now, and who waits to send one. See `takeRequestTurn`.
+    private var requestInFlight = false
+    private var requestWaiters: [CheckedContinuation<Void, Never>] = []
     /// Points spent by this sync in each limit's current window, by resource.
     private var spent: [String: (resetAt: Date, points: Int)] = [:]
 
@@ -318,9 +322,26 @@ public actor GitHubSync {
         }
     }
 
+    /// Waits until no other request is out, so requests go one at a time even when one made
+    /// between runs, such as `bodyHTML(of:)`, meets a run's. The turn passes straight to the
+    /// next in line.
+    private func takeRequestTurn() async {
+        if requestInFlight {
+            await withCheckedContinuation { requestWaiters.append($0) }
+        } else {
+            requestInFlight = true
+        }
+    }
+
+    private func endRequestTurn() {
+        if requestWaiters.isEmpty { requestInFlight = false } else { requestWaiters.removeFirst().resume() }
+    }
+
     private func graphQL<Payload: Decodable & Sendable>(_ query: String, _ variables: [String: GraphQLValue] = [:], token: String,
                                                          as type: Payload.Type) async throws(GitHubRequestError) -> GraphQLAnswer<Payload> {
         try checkBudget("graphql")
+        await takeRequestTurn()
+        defer { endRequestTurn() }
         runCounts.graphQLRequests += 1
         do {
             let answer = try await client.graphQL(query, variables: variables, token: token, as: type)
@@ -337,6 +358,8 @@ public actor GitHubSync {
 
     private func rest(_ path: String, etag: String?, token: String) async throws(GitHubRequestError) -> RESTAnswer {
         try checkBudget("core")
+        await takeRequestTurn()
+        defer { endRequestTurn() }
         runCounts.restRequests += 1
         let (answer, reading) = try await client.rest(path, etag: etag, token: token)
         if case .notModified = answer {
@@ -346,6 +369,31 @@ public actor GitHubSync {
             record(reading, resource: "core", points: 1)
         }
         return answer
+    }
+
+    // MARK: Between runs
+
+    private struct BodyHTMLPayload: Decodable, Sendable {
+        struct Node: Decodable, Sendable { var bodyHTML: String? }
+        var node: Node?
+    }
+
+    /// One pull request's description as GitHub renders it, which names its images by addresses
+    /// they can be fetched from without a token. For `DescriptionImageFetcher`, when a
+    /// description is shown. It is one request, sent in turn with the sync's own and counted
+    /// against the same budget. A problem is thrown, never put in the sync's status.
+    public func bodyHTML(of id: String) async throws -> String {
+        let token: String
+        do {
+            token = try await tokenProvider.token()
+        } catch {
+            throw GitHubRequestError.unauthorized
+        }
+        let answer = try await graphQL(GitHubQueries.bodyHTML, ["id": .string(id)], token: token, as: BodyHTMLPayload.self)
+        guard let html = answer.data.node?.bodyHTML else {
+            throw GitHubRequestError.graphQL(answer.errors.map(\.message).isEmpty ? ["The pull request was not found."] : answer.errors.map(\.message))
+        }
+        return html
     }
 
     // MARK: The viewer

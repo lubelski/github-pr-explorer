@@ -13,6 +13,12 @@ import Foundation
 enum GitHubQueries {
     static let rateLimitFields = "rateLimit { cost remaining limit resetAt }"
 
+    /// One pull request's description as GitHub renders it, for the addresses of its images.
+    /// Asked only when a description with images is shown, never in a sync run.
+    static let bodyHTML = """
+        query($id: ID!) { node(id: $id) { ... on PullRequest { bodyHTML } } \(rateLimitFields) }
+        """
+
     static let actorFields = "__typename login ... on User { name }"
 
     static let viewer = """

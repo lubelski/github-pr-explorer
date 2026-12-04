@@ -16,7 +16,7 @@ final class FakeGitHub: GitHubTransport, @unchecked Sendable {
     }
 
     enum Kind: String, CaseIterable {
-        case viewer, teams, search, repository, detail, computed, codeOwners, files, unknown
+        case viewer, teams, search, repository, detail, computed, codeOwners, files, bodyHTML, unknown
     }
 
     struct Sent {
@@ -53,6 +53,7 @@ final class FakeGitHub: GitHubTransport, @unchecked Sendable {
         let query = request.url?.query() ?? ""
         let kind: Kind
         if path.hasSuffix("/files") { kind = .files }
+        else if body.contains("bodyHTML") { kind = .bodyHTML }
         else if body.contains("CODEOWNERS") { kind = .codeOwners }
         else if body.contains("organizations") { kind = .teams }
         else if body.contains("viewer { login name }") { kind = .viewer }
@@ -100,6 +101,7 @@ final class FakeGitHub: GitHubTransport, @unchecked Sendable {
                     data = Self.fixture(name)
                 }
                 headers["ETag"] = etag
+            case .bodyHTML: data = Data(#"{"data":{"node":{"bodyHTML":"<p>No images.</p>"},"rateLimit":{"cost":1,"remaining":4899,"limit":5000,"resetAt":"2026-11-25T19:00:00Z"}}}"#.utf8)
             case .unknown: (status, data) = (400, Data(#"{"message":"unknown request"}"#.utf8))
             }
         }

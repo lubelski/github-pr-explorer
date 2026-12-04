@@ -43,7 +43,7 @@ struct MarkdownDocumentTests {
         #expect(roles.contains(.code(language: "tsx")))
         #expect(roles.contains(.quote))
         #expect(roles.contains(.tableCell(row: 0, column: 0, rows: 4, columns: 3)))
-        #expect(roles.contains(.image(url: "https://assets.acme.example/pull-requests/reports-header.png")))
+        #expect(roles.contains(.image(MarkdownImage(alt: "The reports table with the sticky header", url: "https://assets.acme.example/pull-requests/reports-header.png"))))
         #expect(roles.contains(.summary))
         #expect(roles.contains(.rule))
         // A table is one block, so its cells share the block index.

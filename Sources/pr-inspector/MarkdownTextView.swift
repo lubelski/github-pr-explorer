@@ -12,6 +12,15 @@ import SwiftUI
 /// text at the width it is offered and never scrolls on its own.
 struct MarkdownTextView: NSViewRepresentable {
     let document: MarkdownDocument
+    /// The images the description has, by `MarkdownImage.key`. One with no entry, or not
+    /// ready, draws as its alt text.
+    var images: [String: DescriptionImage] = [:]
+
+    /// The body and the images it draws, as one value the view rebuilds from.
+    private var content: MarkdownContent {
+        let keys = Set(document.images.map(\.key))
+        return MarkdownContent(document: document, images: images.filter { keys.contains($0.key) })
+    }
 
     func makeNSView(context: Context) -> MarkdownNSTextView {
         let view = MarkdownNSTextView(usingTextLayoutManager: false)
@@ -32,7 +41,7 @@ struct MarkdownTextView: NSViewRepresentable {
     }
 
     func updateNSView(_ view: MarkdownNSTextView, context: Context) {
-        view.show(document, width: view.bounds.width > 0 ? view.bounds.width : (view.builtWidth ?? 1))
+        view.show(content, width: view.bounds.width > 0 ? view.bounds.width : (view.builtWidth ?? 1))
     }
 
     /// Measures without touching what is drawn. SwiftUI asks for sizes at widths the view is
@@ -43,27 +52,27 @@ struct MarkdownTextView: NSViewRepresentable {
     func sizeThatFits(_ proposal: ProposedViewSize, nsView view: MarkdownNSTextView, context: Context) -> CGSize? {
         guard let proposed = proposal.width, proposed.isFinite, proposed > 0 else { return nil }
         let width = floor(proposed)
-        return CGSize(width: width, height: view.height(of: document, at: width))
+        return CGSize(width: width, height: view.height(of: content, at: width))
     }
 }
 
 /// The text view behind `MarkdownTextView`. Copy and drags write the plain text with markers
 /// and tabs as `MarkdownDocument` defines it, instead of the drawn pictures and line breaks.
 final class MarkdownNSTextView: NSTextView {
-    private var document: MarkdownDocument?
+    private var document: MarkdownContent?
     private(set) var builtWidth: CGFloat?
     /// A text system of its own for measuring, so a measurement never lays out the drawn text.
     private let measuring = MarkdownMeasuring()
 
-    private static func hasTable(_ document: MarkdownDocument) -> Bool {
-        document.paragraphs.contains { if case .tableCell = $0.role { true } else { false } }
+    private static func hasTable(_ document: MarkdownContent) -> Bool {
+        document.dependsOnWidth
     }
 
     /// Builds the text again when the body changes, or when the width changes and a table's
     /// column widths depend on it. A selection is kept as far as the new text allows.
-    func show(_ document: MarkdownDocument, width: CGFloat) {
+    func show(_ document: MarkdownContent, width: CGFloat) {
         if document == self.document, builtWidth == width || !Self.hasTable(document) { return }
-        let text = MarkdownTextBuilder(width: width).build(document)
+        let text = MarkdownTextBuilder(width: width, images: document.images).build(document.document)
         let selection = selectedRange()
         textStorage?.setAttributedString(text)
         let start = min(selection.location, text.length)
@@ -74,13 +83,13 @@ final class MarkdownNSTextView: NSTextView {
 
     /// The height `document` takes at `width`, measured apart from the drawn text. A body with
     /// a table is built for that width, since the table's columns depend on it.
-    func height(of document: MarkdownDocument, at width: CGFloat) -> CGFloat {
+    func height(of document: MarkdownContent, at width: CGFloat) -> CGFloat {
         if self.document == nil { show(document, width: width) }
         let text: () -> NSAttributedString = {
             if document == self.document, self.builtWidth == width || !Self.hasTable(document), let storage = self.textStorage {
                 return NSAttributedString(attributedString: storage)
             }
-            return MarkdownTextBuilder(width: width).build(document)
+            return MarkdownTextBuilder(width: width, images: document.images).build(document.document)
         }
         return measuring.height(of: document, at: width, text: text)
     }
@@ -135,7 +144,7 @@ final class MarkdownMeasuring {
     private let storage = NSTextStorage()
     private let layout = NSLayoutManager()
     private let container = NSTextContainer(size: NSSize(width: 1, height: CGFloat.greatestFiniteMagnitude))
-    private var document: MarkdownDocument?
+    private var document: MarkdownContent?
     private var heights: [CGFloat: CGFloat] = [:]
     private var storedWidth: CGFloat?
 
@@ -147,15 +156,14 @@ final class MarkdownMeasuring {
     }
 
     /// The height of the text at `width`. `text` gives the text when it has to be laid out.
-    func height(of document: MarkdownDocument, at width: CGFloat, text: () -> NSAttributedString) -> CGFloat {
+    func height(of document: MarkdownContent, at width: CGFloat, text: () -> NSAttributedString) -> CGFloat {
         if document != self.document {
             self.document = document
             heights = [:]
             storedWidth = nil
         }
         if let known = heights[width] { return known }
-        let hasTable = document.paragraphs.contains { if case .tableCell = $0.role { true } else { false } }
-        if storedWidth == nil || (hasTable && storedWidth != width) {
+        if storedWidth == nil || (document.dependsOnWidth && storedWidth != width) {
             storage.setAttributedString(text())
             storedWidth = width
         }
@@ -178,6 +186,8 @@ struct MarkdownTextBuilder {
     static let copyTextKey = NSAttributedString.Key("prInspector.copyText")
 
     let width: CGFloat
+    /// The description's images, by `MarkdownImage.key`.
+    var images: [String: DescriptionImage] = [:]
     let body = NSFont.systemFont(ofSize: 13)
     let blockSpacing: CGFloat = 8
     let lineSpacing: CGFloat = 2
@@ -290,9 +300,22 @@ struct MarkdownTextBuilder {
                 style.textBlocks = [parts.frame, cell]
                 line = styled(paragraph.text, font: row == 0 ? semibold : body, weight: row == 0 ? .semibold : .regular,
                               color: .labelColor)
-            case .image:
-                line = pictured(paragraph, symbol: "photo", pointSize: 13, weight: .regular, gap: 8,
-                                symbolColor: .secondaryLabelColor, font: body, textColor: .secondaryLabelColor)
+            case .image(let image):
+                switch images[image.key] {
+                case .ready(let picture, let pixelSize):
+                    line = drawnImage(picture, pixelSize: pixelSize, for: image, paragraph: paragraph)
+                case .failed(let reason):
+                    line = pictured(paragraph, symbol: Self.failedImageSymbol, pointSize: 13, weight: .regular, gap: 8,
+                                    symbolColor: .secondaryLabelColor, font: body, textColor: .secondaryLabelColor,
+                                    help: "This image could not be loaded. \(reason)")
+                case .pending:
+                    line = pictured(paragraph, symbol: "photo", pointSize: 13, weight: .regular, gap: 8,
+                                    symbolColor: .tertiaryLabelColor, font: body, textColor: .secondaryLabelColor,
+                                    help: "Loading the image…")
+                case nil:
+                    line = pictured(paragraph, symbol: "photo", pointSize: 13, weight: .regular, gap: 8,
+                                    symbolColor: .secondaryLabelColor, font: body, textColor: .secondaryLabelColor)
+                }
                 style.paragraphSpacing = after
             case .summary:
                 line = pictured(paragraph, symbol: "chevron.down", pointSize: 9, weight: .bold, gap: 4,
@@ -391,10 +414,11 @@ struct MarkdownTextBuilder {
         return NSAttributedString(string: " ", attributes: attributes)
     }
 
-    /// A symbol, a gap, and text, as a SwiftUI `Label` draws it.
+    /// A symbol, a gap, and text, as a SwiftUI `Label` draws it. `help` shows when the pointer
+    /// rests on it.
     private func pictured(_ paragraph: MarkdownDocument.Paragraph, symbol name: String, pointSize: CGFloat,
                           weight: NSFont.Weight, gap: CGFloat, symbolColor: NSColor, font: NSFont,
-                          textColor: NSColor) -> NSMutableAttributedString {
+                          textColor: NSColor, help: String? = nil) -> NSMutableAttributedString {
         let out = NSMutableAttributedString()
         let attachment = symbol(name, pointSize: pointSize, weight: weight, color: symbolColor, font: font, label: nil)
         out.append(NSAttributedString(attachment: attachment, attributes: [
@@ -404,7 +428,52 @@ struct MarkdownTextBuilder {
         out.append(NSAttributedString(string: String(paragraph.text.characters), attributes: [
             .font: font, .foregroundColor: textColor,
         ]))
+        if let help { out.addAttribute(.toolTip, value: help, range: NSRange(location: 0, length: out.length)) }
         return out
+    }
+
+    // MARK: Images
+
+    /// The symbol before an image that could not be loaded.
+    static let failedImageSymbol = NSImage(systemSymbolName: "photo.badge.exclamationmark", accessibilityDescription: nil) == nil
+        ? "exclamationmark.triangle" : "photo.badge.exclamationmark"
+
+    /// The tallest an image is drawn, so one very tall image does not take pages of the
+    /// description. It keeps its shape and draws narrower.
+    static let maximumImageHeight: CGFloat = 900
+
+    /// The room an image takes, in points. As GitHub draws it: one pixel to a point, or the
+    /// size the `<img>` tag asks for, and never wider than the text.
+    static func displaySize(of image: MarkdownImage, pixelSize: CGSize, width: CGFloat) -> CGSize {
+        let pixelWidth = max(pixelSize.width, 1), pixelHeight = max(pixelSize.height, 1)
+        var size: CGSize
+        switch (image.width, image.height) {
+        case let (w?, h?): size = CGSize(width: CGFloat(w), height: CGFloat(h))
+        case let (w?, nil): size = CGSize(width: CGFloat(w), height: CGFloat(w) * pixelHeight / pixelWidth)
+        case let (nil, h?): size = CGSize(width: CGFloat(h) * pixelWidth / pixelHeight, height: CGFloat(h))
+        case (nil, nil): size = CGSize(width: pixelWidth, height: pixelHeight)
+        }
+        if size.width > width, size.width > 0 {
+            size = CGSize(width: width, height: size.height * width / size.width)
+        }
+        if size.height > maximumImageHeight {
+            size = CGSize(width: size.width * maximumImageHeight / size.height, height: maximumImageHeight)
+        }
+        return CGSize(width: max(size.width.rounded(.down), 1), height: max(size.height.rounded(.down), 1))
+    }
+
+    /// An image on a line of its own. It copies as its alt text, and its alt text shows when the
+    /// pointer rests on it.
+    private func drawnImage(_ picture: NSImage, pixelSize: CGSize, for image: MarkdownImage,
+                            paragraph: MarkdownDocument.Paragraph) -> NSMutableAttributedString {
+        let attachment = NSTextAttachment()
+        attachment.image = picture
+        attachment.bounds = CGRect(origin: .zero, size: Self.displaySize(of: image, pixelSize: pixelSize, width: width))
+        var attributes: [NSAttributedString.Key: Any] = [
+            .font: body, Self.copyTextKey: paragraph.textCopyText,
+        ]
+        if !image.alt.isEmpty { attributes[.toolTip] = image.alt }
+        return NSMutableAttributedString(attributedString: NSAttributedString(attachment: attachment, attributes: attributes))
     }
 
     /// An SF Symbol as a text attachment, tinted at draw time so it follows light and dark.
@@ -535,5 +604,23 @@ private final class TableFrameBlock: NSTextBlock {
         let path = NSBezierPath(roundedRect: rect, xRadius: 6, yRadius: 6)
         path.lineWidth = 1
         path.stroke()
+    }
+}
+
+/// A body and the images it draws: what `MarkdownNSTextView` builds its text from, so a change
+/// to either builds it again.
+struct MarkdownContent: Equatable {
+    let document: MarkdownDocument
+    let images: [String: DescriptionImage]
+
+    /// Whether the text changes with the width: a table's columns and a drawn image's size do.
+    var dependsOnWidth: Bool {
+        document.paragraphs.contains { paragraph in
+            switch paragraph.role {
+            case .tableCell: true
+            case .image(let image): if case .ready = images[image.key] { true } else { false }
+            default: false
+            }
+        }
     }
 }

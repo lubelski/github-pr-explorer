@@ -19,6 +19,9 @@ final class AppModel {
     /// Told when the selection changes, so the sync can fetch that pull request sooner. It is
     /// a request to the sync, never a fetch.
     @ObservationIgnored var onSelect: ((PullRequest.ID) -> Void)?
+    /// The images descriptions draw, and where they ask for more. With no source, as in
+    /// renders, nothing is asked and images draw as their alt text. `SyncModel` sets the source.
+    let descriptionImages = DescriptionImageLibrary()
     /// Told when the person picks Sync Now. Set only by the app, so renders never sync.
     @ObservationIgnored var onSyncNow: (() -> Void)?
     /// The short names drawn for repositories and people, from `shorthands.json`. None by

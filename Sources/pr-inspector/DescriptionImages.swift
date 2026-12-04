@@ -26,6 +26,10 @@ enum DescriptionImage: Equatable {
 @Observable
 final class DescriptionImageLibrary {
     private(set) var images: [String: DescriptionImage] = [:]
+    /// What happened to each image, step by step, for the preview's details.
+    private(set) var steps: [String: [String]] = [:]
+    /// Where images come from now, in words: "GitHub", "Mock placeholders" or "None".
+    private(set) var sourceName = "None"
     /// Told which images a pull request's description wants that have no entry.
     @ObservationIgnored private var source: ((PullRequest.ID, [MarkdownImage]) -> Void)?
 
@@ -39,27 +43,34 @@ final class DescriptionImageLibrary {
         guard let source else { return }
         let missing = wanted.filter { images[$0.key] == nil }
         guard !missing.isEmpty else { return }
-        for image in missing { images[image.key] = .pending }
+        let time = Date().formatted(date: .omitted, time: .standard)
+        for image in missing {
+            images[image.key] = .pending
+            steps[image.key] = ["Asked for by the description at \(time), from \(sourceName)."]
+        }
         source(id, missing)
     }
 
-    func set(_ image: DescriptionImage?, for key: String) {
+    func set(_ image: DescriptionImage?, for key: String, steps more: [String] = []) {
         images[key] = image
+        steps[key, default: []].append(contentsOf: more)
     }
 
     /// Changes where images come from, and forgets every image the last source gave.
-    func use(_ source: ((PullRequest.ID, [MarkdownImage]) -> Void)?) {
+    func use(_ source: ((PullRequest.ID, [MarkdownImage]) -> Void)?, named name: String) {
         self.source = source
+        sourceName = source == nil ? "None" : name
         images = [:]
+        steps = [:]
     }
 
     /// The mock world's images: a drawn placeholder for each, at once.
     func useMockPlaceholders() {
-        use { [weak self] _, wanted in
+        use({ [weak self] _, wanted in
             for image in wanted {
-                self?.set(MockDescriptionImages.placeholder(for: image), for: image.key)
+                self?.set(MockDescriptionImages.placeholder(for: image), for: image.key, steps: ["Drew a placeholder: mock data has no image files."])
             }
-        }
+        }, named: "Mock placeholders")
     }
 }
 

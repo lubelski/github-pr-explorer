@@ -43,6 +43,13 @@ public enum DescriptionImageResult: Sendable, Hashable {
     case failed(String)
 }
 
+/// What came of asking for one image, with each step taken on the way, in words a person can
+/// read and pass on. A step names hosts and statuses, never a signed address or a token.
+public struct DescriptionImageReport: Sendable, Hashable {
+    public var result: DescriptionImageResult
+    public var steps: [String]
+}
+
 /// Fetches description images when a description is shown, never during a sync run.
 ///
 /// For the images a pull request's description wants that are not stored, it asks GitHub for
@@ -74,6 +81,12 @@ public actor DescriptionImageFetcher {
     private let now: @Sendable () -> Date
     /// Images being fetched now, by key, so two asks for one image make one fetch.
     private var inFlight: [String: Task<DescriptionImageResult, Never>] = [:]
+    /// The steps taken for each image in its last fetch, by key.
+    private var steps: [String: [String]] = [:]
+
+    private func note(_ key: String, _ step: String) {
+        steps[key, default: []].append(step)
+    }
 
     public init(store: DescriptionImageStore = DescriptionImageStore(),
                 transport: any DescriptionImageTransport = URLSessionDescriptionImageTransport(),
@@ -91,10 +104,12 @@ public actor DescriptionImageFetcher {
         var known: [String: DescriptionImageResult] = [:]
         for image in images {
             switch store.record(for: image.key)?.state {
-            case .stored(let name, let width, let height, _)?:
+            case .stored(let name, let width, let height, let bytes)?:
                 known[image.key] = .stored(file: store.fileURL(name), pixelWidth: width, pixelHeight: height)
-            case .failed(let reason, _, let retryAt)? where retryAt > now():
+                steps[image.key] = ["Found on disk: \(width) × \(height) pixels, \(bytes.formatted(.byteCount(style: .file)))."]
+            case .failed(let reason, let attempts, let retryAt)? where retryAt > now():
                 known[image.key] = .failed(reason)
+                steps[image.key] = ["Failed before (\(attempts == 1 ? "once" : "\(attempts) times")): \(reason) It is tried again after \(retryAt.formatted(date: .omitted, time: .standard))."]
             default:
                 break
             }
@@ -105,6 +120,18 @@ public actor DescriptionImageFetcher {
 
     /// Fetches the images of one pull request's description, and says what came of each.
     public func fetch(_ images: [MarkdownImage], pullRequestID: String) async -> [String: DescriptionImageResult] {
+        await reports(images, pullRequestID: pullRequestID).mapValues(\.result)
+    }
+
+    /// `fetch`, with the steps taken for each image.
+    public func reports(_ images: [MarkdownImage], pullRequestID: String) async -> [String: DescriptionImageReport] {
+        let results = await fetchResults(images, pullRequestID: pullRequestID)
+        var reports: [String: DescriptionImageReport] = [:]
+        for (key, result) in results { reports[key] = DescriptionImageReport(result: result, steps: steps[key] ?? []) }
+        return reports
+    }
+
+    private func fetchResults(_ images: [MarkdownImage], pullRequestID: String) async -> [String: DescriptionImageResult] {
         var results = known(images)
         var missing: [MarkdownImage] = []
         var waiting: [String: Task<DescriptionImageResult, Never>] = [:]
@@ -112,6 +139,7 @@ public actor DescriptionImageFetcher {
             if let task = inFlight[image.key] { waiting[image.key] = task } else if !missing.contains(where: { $0.key == image.key }) { missing.append(image) }
         }
         if !missing.isEmpty {
+            for image in missing { steps[image.key] = [] }
             let batch = Task { await self.fetchMissing(missing, pullRequestID: pullRequestID) }
             for image in missing {
                 let task = Task { await batch.value[image.key] ?? .failed("It was not fetched.") }
@@ -135,15 +163,31 @@ public actor DescriptionImageFetcher {
         var results: [String: DescriptionImageResult] = [:]
         var remaining = images
         for attempt in 0..<2 where !remaining.isEmpty {
+            for image in remaining { note(image.key, "Asked GitHub for the description as HTML (bodyHTML), try \(attempt + 1) of 2.") }
             let html: String
             do {
                 html = try await bodyHTML(pullRequestID)
             } catch {
                 let reason = "GitHub's rendering of the description could not be had: \(Self.describe(error))"
-                for image in remaining { results[image.key] = failure(image, reason) }
+                for image in remaining {
+                    note(image.key, "That request failed: \(Self.describe(error))")
+                    results[image.key] = failure(image, reason)
+                }
                 return results
             }
             let addresses = Self.addresses(in: html)
+            let hosts = addresses.hosts.isEmpty ? "none" : addresses.hosts.joined(separator: ", ")
+            for image in remaining {
+                note(image.key, "The HTML has \(addresses.imageCount) image\(addresses.imageCount == 1 ? "" : "s"), on \(hosts).")
+                if let url = addresses.url(for: image) {
+                    let how = image.assetID.map { addresses.byAssetID[$0] == url ? "by its asset ID" : "by its address" } ?? "by its address"
+                    note(image.key, "Matched \(how) to an address on \(url.host() ?? "an unknown host").")
+                } else {
+                    note(image.key, image.assetID == nil
+                         ? "No image in the HTML has this address as its original (data-canonical-src)."
+                         : "No image in the HTML has this asset ID.")
+                }
+            }
             var expired: [MarkdownImage] = []
             let downloads = await download(remaining, from: addresses)
             for image in remaining {
@@ -151,8 +195,10 @@ public actor DescriptionImageFetcher {
                 case .success(let result)?:
                     results[image.key] = result
                 case .failure(.status(let status))? where (status == 403 || status == 404) && attempt == 0:
+                    note(image.key, "The download answered \(status), which usually means the signed address had expired. Asking for the HTML again.")
                     expired.append(image)
                 case .failure(let error)?:
+                    note(image.key, "The download failed: \(Self.describe(error))")
                     results[image.key] = failure(image, Self.describe(error))
                 case nil:
                     results[image.key] = failure(image, "GitHub's rendering of the description does not show it.")
@@ -198,10 +244,13 @@ public actor DescriptionImageFetcher {
 
     /// Checks a downloaded file and stores it, or notes why not.
     private func keep(_ data: Data, for image: MarkdownImage) -> DescriptionImageResult {
+        note(image.key, "Downloaded \(data.count.formatted(.byteCount(style: .file))).")
         switch Self.check(data) {
         case .failure(let reason):
+            note(image.key, "Refused by the check: \(reason.message)")
             return failure(image, reason.message)
         case .success(let checked):
+            note(image.key, "Checked: \(checked.fileExtension.uppercased()), \(checked.pixelWidth) × \(checked.pixelHeight) pixels. Stored.")
             do {
                 let record = try store.store(data, for: image.key, fileExtension: checked.fileExtension,
                                              pixelWidth: checked.pixelWidth, pixelHeight: checked.pixelHeight, at: now())
@@ -253,6 +302,9 @@ public actor DescriptionImageFetcher {
     struct Addresses: Equatable {
         var byAssetID: [String: URL] = [:]
         var byOriginal: [String: URL] = [:]
+        /// How many `<img>` tags the HTML has, and the hosts they point to, for the steps.
+        var imageCount = 0
+        var hosts: [String] = []
 
         func url(for image: MarkdownImage) -> URL? {
             if let id = image.assetID, let url = byAssetID[id] { return url }
@@ -268,6 +320,8 @@ public actor DescriptionImageFetcher {
             let tag = rest[open.lowerBound...close]
             rest = rest[rest.index(after: close)...]
             guard let image = MarkdownImage.htmlImage(tag), let url = URL(string: image.url) else { continue }
+            addresses.imageCount += 1
+            if let host = url.host(), !addresses.hosts.contains(host) { addresses.hosts.append(host) }
             if let id = image.assetID { addresses.byAssetID[id] = url }
             if let original = MarkdownImage.attribute("data-canonical-src", of: tag) {
                 addresses.byOriginal[original] = url

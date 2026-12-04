@@ -106,7 +106,7 @@ final class SyncModel {
         }
         app.showGitHub(index: saved?.index ?? GitHubIndexSnapshot(savedAt: now).index, now: now, summary: summary)
         // A description asks for its images when it shows; they are never fetched in a run.
-        app.descriptionImages.use { [weak self] id, images in self?.fetchImages(images, for: id) }
+        app.descriptionImages.use({ [weak self] id, images in self?.fetchImages(images, for: id) }, named: "GitHub")
         if let saved { pruneImages(keepingThoseIn: saved.index) }
         let box = boxedSync
         let watched = watched, interval = interval
@@ -141,10 +141,11 @@ final class SyncModel {
     private func fetchImages(_ images: [MarkdownImage], for id: PullRequest.ID) {
         guard let imageFetcher, let library = app?.descriptionImages else { return }
         Task { [weak self] in
-            let results = await imageFetcher.fetch(images, pullRequestID: id)
-            for (key, result) in results {
+            let reports = await imageFetcher.reports(images, pullRequestID: id)
+            for (key, report) in reports {
                 let image: DescriptionImage
-                switch result {
+                var steps = report.steps
+                switch report.result {
                 case .failed(let reason):
                     image = .failed(reason)
                 case .stored(let file, let width, let height):
@@ -152,11 +153,12 @@ final class SyncModel {
                         image = .ready(picture, pixelSize: CGSize(width: width, height: height))
                     } else {
                         image = .failed("The stored file could not be read.")
+                        steps.append("The stored file at \(file.lastPathComponent) could not be read for drawing.")
                     }
                 }
                 // Dropped if the source changed meanwhile, as when switching to mock data.
                 guard self?.source == .github else { return }
-                library.set(image, for: key)
+                library.set(image, for: key, steps: steps)
             }
         }
     }

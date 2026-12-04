@@ -15,6 +15,8 @@ struct MarkdownTextView: NSViewRepresentable {
     /// The images the description has, by `MarkdownImage.key`. One with no entry, or not
     /// ready, draws as its alt text.
     var images: [String: DescriptionImage] = [:]
+    /// Told the key of an image clicked, drawn or shown as its alt text.
+    var onOpenImage: ((String) -> Void)?
 
     /// The body and the images it draws, as one value the view rebuilds from.
     private var content: MarkdownContent {
@@ -41,6 +43,7 @@ struct MarkdownTextView: NSViewRepresentable {
     }
 
     func updateNSView(_ view: MarkdownNSTextView, context: Context) {
+        view.onOpenImage = onOpenImage
         view.show(content, width: view.bounds.width > 0 ? view.bounds.width : (view.builtWidth ?? 1))
     }
 
@@ -63,6 +66,17 @@ final class MarkdownNSTextView: NSTextView {
     private(set) var builtWidth: CGFloat?
     /// A text system of its own for measuring, so a measurement never lays out the drawn text.
     private let measuring = MarkdownMeasuring()
+    /// Told the key of an image clicked.
+    var onOpenImage: ((String) -> Void)?
+
+    /// A click on an image or its alt text opens its preview; any other link opens as before.
+    override func clicked(onLink link: Any, at charIndex: Int) {
+        if let key = MarkdownTextBuilder.imageKey(fromLink: link) {
+            onOpenImage?(key)
+            return
+        }
+        super.clicked(onLink: link, at: charIndex)
+    }
 
     private static func hasTable(_ document: MarkdownContent) -> Bool {
         document.dependsOnWidth
@@ -204,6 +218,7 @@ struct MarkdownTextBuilder {
             kept[.attachment] = nil
             kept[copyTextKey] = nil
             kept[.kern] = nil
+            if MarkdownTextBuilder.imageKey(fromLink: attributes[.link] as Any) != nil { kept[.link] = nil }
             if let style = attributes[.paragraphStyle] as? NSParagraphStyle, !style.textBlocks.isEmpty,
                let plain = style.mutableCopy() as? NSMutableParagraphStyle {
                 plain.textBlocks = []
@@ -316,6 +331,8 @@ struct MarkdownTextBuilder {
                     line = pictured(paragraph, symbol: "photo", pointSize: 13, weight: .regular, gap: 8,
                                     symbolColor: .secondaryLabelColor, font: body, textColor: .secondaryLabelColor)
                 }
+                // A click opens the image's preview, drawn or not.
+                line.addAttribute(.link, value: Self.imageLink(image.key), range: NSRange(location: 0, length: line.length))
                 style.paragraphSpacing = after
             case .summary:
                 line = pictured(paragraph, symbol: "chevron.down", pointSize: 9, weight: .bold, gap: 4,
@@ -433,6 +450,23 @@ struct MarkdownTextBuilder {
     }
 
     // MARK: Images
+
+    /// The link a drawn image and its alt text carry, which opens its preview.
+    static let imageLinkScheme = "pr-inspector-image"
+
+    static func imageLink(_ key: String) -> URL {
+        var parts = URLComponents()
+        parts.scheme = imageLinkScheme
+        parts.host = "open"
+        parts.queryItems = [URLQueryItem(name: "key", value: key)]
+        return parts.url!
+    }
+
+    static func imageKey(fromLink link: Any) -> String? {
+        let url = (link as? URL) ?? (link as? String).flatMap(URL.init(string:))
+        guard let url, url.scheme == imageLinkScheme else { return nil }
+        return URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "key" }?.value
+    }
 
     /// The symbol before an image that could not be loaded.
     static let failedImageSymbol = NSImage(systemSymbolName: "photo.badge.exclamationmark", accessibilityDescription: nil) == nil

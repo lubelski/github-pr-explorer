@@ -135,7 +135,7 @@ struct PullRequestWindowDescriptionContent: View {
                     }
                 }
             }
-            PullRequestDescription(pullRequest: pullRequest, images: model.descriptionImages)
+            PullRequestDescription(pullRequest: pullRequest, images: model.descriptionImages, build: model.build)
                 .font(Style.body)
         }
     }

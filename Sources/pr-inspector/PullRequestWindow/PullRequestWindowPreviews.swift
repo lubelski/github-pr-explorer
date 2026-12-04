@@ -78,6 +78,29 @@ enum PullRequestWindowPreviews {
         add("pull-request-window-description-images-least", pictured, size: HardCasePreviews.pullRequestWindowSize(.least),
             arrangement: swappedImages, images: imageStates(loaded: true))
         add("pull-request-window-description-images-loading", pictured, arrangement: swappedImages, images: imageStates(loaded: false))
+        // The preview a click on an image opens: loaded, failed with the steps its fetch took,
+        // and in a mode where nothing fetches images.
+        let upload = MarkdownImage(alt: "The reports table, before", url: "https://github.com/user-attachments/assets/00000000-0000-4000-8000-000000000001", width: 1440)
+        let build = BuildInfo(version: "0.46.0", build: "106", commit: "abc1234")
+        func preview(_ name: String, _ state: DescriptionImage?, steps: [String], source: String) {
+            states.append(SettingsPreviews.State(name: name, size: DescriptionImagePreview.idealSize) {
+                AnyView(DescriptionImagePreview(image: upload, state: state, steps: steps, sourceName: source, build: build))
+            })
+        }
+        preview("description-image-preview-loaded", MockDescriptionImages.placeholder(for: upload),
+                steps: ["Asked for by the description at 9:41:02 AM, from GitHub.", "Found on disk: 1440 × 810 pixels, 184 KB."], source: "GitHub")
+        preview("description-image-preview-failed", .failed("GitHub answered 404."), steps: [
+            "Asked for by the description at 9:41:02 AM, from GitHub.",
+            "Asked GitHub for the description as HTML (bodyHTML), try 1 of 2.",
+            "The HTML has 2 images, on private-user-images.githubusercontent.com.",
+            "Matched by its asset ID to an address on private-user-images.githubusercontent.com.",
+            "The download answered 404, which usually means the signed address had expired. Asking for the HTML again.",
+            "Asked GitHub for the description as HTML (bodyHTML), try 2 of 2.",
+            "The HTML has 2 images, on private-user-images.githubusercontent.com.",
+            "Matched by its asset ID to an address on private-user-images.githubusercontent.com.",
+            "The download failed: GitHub answered 404.",
+        ], source: "GitHub")
+        preview("description-image-preview-not-fetched", nil, steps: [], source: "None")
         add("pull-request-window-everything-in-sidebar", example,
             arrangement: [PullRequestWindowLens.checks, .conversation, .commits].reduce(first) { $0.moving($1, to: .sidebar) ?? $0 })
         // Checks being dragged into the sidebar, after Description, as G.4 draws it: the ghost

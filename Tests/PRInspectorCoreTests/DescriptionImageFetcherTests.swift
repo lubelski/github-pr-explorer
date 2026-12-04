@@ -71,6 +71,21 @@ import UniformTypeIdentifiers
         #expect(html.calls == 2)
     }
 
+    @Test func theStepsSayWhatHappenedAndNeverHoldASignedAddress() async {
+        let transport = FakeImageTransport()
+        transport.statuses[Self.signed(Self.assetA, "stale")] = 404
+        transport.files[Self.signed(Self.assetA, "fresh")] = png(width: 20, height: 10)
+        let html = HTMLSource([#"<img src="\#(Self.signed(Self.assetA, "stale"))">"#, #"<img src="\#(Self.signed(Self.assetA, "fresh"))">"#])
+        let reports = await fetcher(transport, html: html).reports([Self.uploadA, Self.badge], pullRequestID: "PR_1")
+        let steps = reports[Self.assetA]?.steps ?? []
+        #expect(steps.contains { $0.contains("try 1 of 2") } && steps.contains { $0.contains("try 2 of 2") })
+        #expect(steps.contains { $0.contains("answered 404") })
+        #expect(steps.contains { $0.contains("private-user-images.githubusercontent.com") })
+        #expect(steps.last?.hasPrefix("Checked: PNG, 20 × 10 pixels") == true)
+        #expect(reports[Self.badge.key]?.steps.contains("No image in the HTML has this address as its original (data-canonical-src).") == true)
+        #expect(!reports.values.flatMap(\.steps).contains { $0.contains("jwt") })
+    }
+
     @Test func aSecondExpiryFailsAndWaitsBeforeTryingAgain() async {
         let transport = FakeImageTransport()
         transport.statuses[Self.signed(Self.assetA)] = 403

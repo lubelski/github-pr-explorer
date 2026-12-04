@@ -21,7 +21,7 @@ public enum ListSortKey: String, Codable, Sendable, Hashable, CaseIterable, Iden
     case created
     /// Lines added plus lines removed.
     case size
-    /// The status, in its values' order: draft, open, in merge queue, merged, closed.
+    /// The status, in its values' order: open, in merge queue, draft, merged, closed.
     case status
     /// Whether it can merge, in its values' order: clean, conflicts, behind, unknown, then
     /// merged and closed pull requests, which have none.
@@ -85,7 +85,7 @@ public enum ListSortKey: String, Codable, Sendable, Hashable, CaseIterable, Iden
     /// otherwise.
     public static let defaultDirection = ListSortDirection.descending
 
-    /// "newest first", "smallest first", "draft first".
+    /// "newest first", "smallest first", "open first".
     public func words(_ direction: ListSortDirection) -> String {
         if let ends = stateEnds {
             return "\((direction == .descending ? ends.first : ends.last).lowercased()) first"
@@ -117,7 +117,7 @@ public struct ListSortLevel: Codable, Sendable, Hashable {
         self.direction = direction
     }
 
-    /// "Status, draft first".
+    /// "Status, open first".
     public var words: String { "\(by.title), \(by.words(direction))" }
 
     enum CodingKeys: String, CodingKey { case by, direction }
@@ -192,7 +192,7 @@ public enum ListGroupOrder: String, Codable, Sendable, Hashable, CaseIterable, I
     case name
     /// The groups with the most pull requests first. Ties go in name order.
     case count
-    /// The state's values in their own order, such as draft, open, in merge queue, merged,
+    /// The state's values in their own order, such as open, in merge queue, draft, merged,
     /// closed for the status. Only for grouping by one of the four states. Until 2026-11-30 it
     /// was `status`, the order of urgency of the one status badge, which still reads as this
     /// (`formerNames`).
@@ -660,7 +660,7 @@ extension ListArrangement {
 
 extension ListSortKey {
     /// The direction's title in the view editor's pop-up button, fitted to the key: "Newest on
-    /// Top", "Smallest on Top", "Draft on Top".
+    /// Top", "Smallest on Top", "Open on Top".
     public func directionTitle(_ direction: ListSortDirection) -> String {
         if let ends = stateEnds {
             return "\((direction == .descending ? ends.first : ends.last).capitalized) on Top"

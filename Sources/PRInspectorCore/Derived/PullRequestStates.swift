@@ -61,9 +61,9 @@ public struct PullRequestStates: Sendable, Hashable {
 
     /// Where the pull request is in its life. One of these, always.
     public enum Status: String, Codable, Sendable, Hashable, CaseIterable, Identifiable {
-        case draft
         case open
         case inMergeQueue
+        case draft
         case merged
         /// Closed without merging.
         case closed

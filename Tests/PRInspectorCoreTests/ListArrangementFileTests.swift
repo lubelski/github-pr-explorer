@@ -187,7 +187,7 @@ import Testing
         #expect(changed.isPullRequests && changed.arrangement.grouping.by == .repository)
         #expect(config.store.snapshot.filters[0].arrangement == changed.arrangement)
         #expect(try config.read(ListsFile.fileName).contains("\"pullRequestsList\""))
-        #expect(try config.versions().first?.summary == "Pull Requests: sorted it by Status, draft first, grouped it by Repository, in name order, starting open")
+        #expect(try config.versions().first?.summary == "Pull Requests: sorted it by Status, open first, grouped it by Repository, in name order, starting open")
         // A change to another list keeps it.
         try config.store.changeSavedFilter(id: "mine", author: .commandLine) { $0.description = "Mine" }
         try config.store.moveSavedFilter(id: "mine", to: 1, author: .commandLine)

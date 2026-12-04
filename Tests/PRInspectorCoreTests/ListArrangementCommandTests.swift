@@ -15,18 +15,18 @@ import Testing
     @Test func setShowAndClearOnASavedList() throws {
         var result = run("lists", "change", "mine", "--description", "What I opened", "--sort", "status,updated:ascending")
         #expect(result.exitCode == 0, "\(result.errorOutput)")
-        #expect(result.output == "List Mine: gave it a description, sorted it by Status, draft first, then Updated, oldest first.\n")
+        #expect(result.output == "List Mine: gave it a description, sorted it by Status, open first, then Updated, oldest first.\n")
 
         result = run("lists", "change", "mine", "--group-by", "repository", "--group-order", "count", "--groups-start", "closed")
         #expect(result.output == "List Mine: grouped it by Repository, the most pull requests first, starting closed.\n")
 
         result = run("lists", "show", "mine")
         #expect(result.output.contains("Description: What I opened\n"))
-        #expect(result.output.contains("Sorted by Status, draft first, then Updated, oldest first. Grouped by Repository, the most pull requests first, starting closed.\n"))
+        #expect(result.output.contains("Sorted by Status, open first, then Updated, oldest first. Grouped by Repository, the most pull requests first, starting closed.\n"))
 
         result = run("lists", "list")
         let mine = try #require(result.output.split(separator: "\n").first { $0.hasPrefix("mine\t") })
-        #expect(mine.hasSuffix("\tBy me. Sorted by Status, draft first, then Updated, oldest first. Grouped by Repository, the most pull requests first, starting closed. Description: \u{201C}What I opened\u{201D}"))
+        #expect(mine.hasSuffix("\tBy me. Sorted by Status, open first, then Updated, oldest first. Grouped by Repository, the most pull requests first, starting closed. Description: \u{201C}What I opened\u{201D}"))
         // A list with none of them reads as before.
         #expect(result.output.contains("needs-my-review\t53\tNeeds my review\tReview requested from me.\n"))
 
@@ -149,7 +149,7 @@ import Testing
         #expect(report.description == "What I opened")
         #expect(report.sortLevels == [ListSortLevel(.status), ListSortLevel(.updated, .ascending)])
         #expect(report.grouping == ListGrouping(by: .author, order: .count, startsOpen: false))
-        #expect(report.arrangement == "Sorted by Status, draft first, then Updated, oldest first. Grouped by Author, the most pull requests first, starting closed.")
+        #expect(report.arrangement == "Sorted by Status, open first, then Updated, oldest first. Grouped by Author, the most pull requests first, starting closed.")
         #expect(try config.versions().first?.author == "MCP")
 
         answer = try call("list_change", ["id": "pull-requests", "groupBy": "repository"])

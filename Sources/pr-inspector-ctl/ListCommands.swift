@@ -98,7 +98,7 @@ extension ControlCommand {
         /// The table's columns the list turns off, by name, in the table's order. Empty when
         /// every column shows.
         var hiddenColumns: [String]
-        /// "Sorted by Status, draft first. Grouped by Repository, in name order, starting open.",
+        /// "Sorted by Status, open first. Grouped by Repository, in name order, starting open.",
         /// then "Columns turned off: Size." when any are.
         var arrangement: String
         /// Missing when the index could not be read.

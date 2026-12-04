@@ -1,4 +1,5 @@
 import AppKit
+import ImageIO
 import Observation
 import PRInspectorCore
 
@@ -134,5 +135,25 @@ enum MockDescriptionImages {
         let image = NSImage(size: NSSize(width: w, height: h))
         image.addRepresentation(bitmap)
         return image
+    }
+}
+
+/// Reads a stored image for drawing, off the main thread. A large file is read at most
+/// `maxPixels` on its longer side, which is more than a description's column needs on a Retina
+/// display, so a very large screenshot does not hold its full size in memory.
+enum DescriptionImageLoading {
+    static let maxPixels = 3000
+
+    static func load(_ file: URL) async -> NSImage? {
+        await Task.detached(priority: .userInitiated) { () -> NSImage? in
+            guard let source = CGImageSourceCreateWithURL(file as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary),
+                  let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                      kCGImageSourceCreateThumbnailFromImageAlways: true,
+                      kCGImageSourceCreateThumbnailWithTransform: true,
+                      kCGImageSourceThumbnailMaxPixelSize: maxPixels,
+                  ] as CFDictionary)
+            else { return nil }
+            return NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height))
+        }.value
     }
 }

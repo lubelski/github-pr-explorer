@@ -104,6 +104,11 @@ extension MarkdownImage {
                              height: attributes["height"].flatMap { Int($0) })
     }
 
+    /// One attribute of an HTML tag, such as `data-canonical-src`, or nil.
+    static func attribute(_ name: String, of tag: Substring) -> String? {
+        attributes(of: tag)[name.lowercased()]
+    }
+
     /// Tags that may stand around images on a line without making it text.
     private static func isWrapper(_ tag: Substring) -> Bool {
         let name = tag.dropFirst().drop { $0 == "/" }.prefix { $0.isLetter }.lowercased()

@@ -29,14 +29,15 @@ enum PullRequestWindowPreviews {
         func add(_ name: String, _ pullRequest: PullRequest?, size: CGSize = size, mode: DiffMode = .sideBySide,
                  kindsHidden: Set<String> = [], onlyTests: Bool = false, arrangement: PullRequestWindowArrangement = .firstChoice,
                  diff: DiffSettings = .standard, world: MockWorld = .standard, showsDiffOptions: Bool = false,
-                 folds: PullRequestWindowFolds = PullRequestWindowFolds(), tabDrag: PullRequestWindowTabDrag? = nil) {
+                 folds: PullRequestWindowFolds = PullRequestWindowFolds(), tabDrag: PullRequestWindowTabDrag? = nil,
+                 images: [String: DescriptionImage] = [:]) {
             guard let pullRequest else {
                 FileHandle.standardError.write(Data("No mock pull request for \(name)\n".utf8))
                 return
             }
             states.append(SettingsPreviews.State(name: name, size: size) {
                 window(pullRequest, mode: mode, kindsHidden: kindsHidden, onlyTests: onlyTests, world: world, arrangement: arrangement, diff: diff,
-                       showsDiffOptions: showsDiffOptions, folds: folds, tabDrag: tabDrag)
+                       showsDiffOptions: showsDiffOptions, folds: folds, tabDrag: tabDrag, images: images)
             })
         }
         add("pull-request-window-small", small)
@@ -68,6 +69,15 @@ enum PullRequestWindowPreviews {
         add("pull-request-window-files-shown-least", example, size: HardCasePreviews.pullRequestWindowSize(.least),
             arrangement: first.showingFiles(true))
         add("pull-request-window-sidebar-wide", example, arrangement: first.withSidebarWidth(720))
+        // Images in the description: drawn, in the main area and in the sidebar, and then
+        // still loading or failed, where each draws as its alt text.
+        let pictured = example.map(withImages)
+        let swappedImages = first.moving(.changes, to: .sidebar)?.moving(.description, to: .main, at: 0) ?? first
+        add("pull-request-window-description-images", pictured, arrangement: swappedImages, images: imageStates(loaded: true))
+        add("pull-request-window-description-images-sidebar", pictured, images: imageStates(loaded: true))
+        add("pull-request-window-description-images-least", pictured, size: HardCasePreviews.pullRequestWindowSize(.least),
+            arrangement: swappedImages, images: imageStates(loaded: true))
+        add("pull-request-window-description-images-loading", pictured, arrangement: swappedImages, images: imageStates(loaded: false))
         add("pull-request-window-everything-in-sidebar", example,
             arrangement: [PullRequestWindowLens.checks, .conversation, .commits].reduce(first) { $0.moving($1, to: .sidebar) ?? $0 })
         // Checks being dragged into the sidebar, after Description, as G.4 draws it: the ghost
@@ -283,8 +293,9 @@ enum PullRequestWindowPreviews {
                        world: MockWorld = .standard,
                        arrangement: PullRequestWindowArrangement = .firstChoice, diff: DiffSettings = .standard,
                        showsDiffOptions: Bool = false, folds: PullRequestWindowFolds = PullRequestWindowFolds(),
-                       tabDrag: PullRequestWindowTabDrag? = nil) -> AnyView {
+                       tabDrag: PullRequestWindowTabDrag? = nil, images: [String: DescriptionImage] = [:]) -> AnyView {
         let model = AppModel(index: world.index, now: world.now, build: .preview)
+        for (key, image) in images { model.descriptionImages.set(image, for: key) }
         model.diffSettings = diff
         let diffs = PullRequestWindowDiffs()
         diffs.buildNow(pullRequest)
@@ -307,6 +318,51 @@ enum PullRequestWindowPreviews {
     /// Where Aa's popover is drawn: its trailing edge from the window's, and its top.
     static let diffOptionsTrailing: CGFloat = 10
     static let diffOptionsTop: CGFloat = 152
+
+    /// The pull request given a description of images: an upload as GitHub writes it, a
+    /// before-and-after pair, a very tall one, a very wide one, one still loading and one that
+    /// failed. For renders only, as `large` is.
+    static func withImages(_ pullRequest: PullRequest) -> PullRequest {
+        var pictured = pullRequest
+        pictured.body = """
+            ## Before and after
+            The header now stays put while the table scrolls.
+
+            <img width="1440" alt="The reports table, before" src="https://github.com/user-attachments/assets/00000000-0000-4000-8000-000000000001">
+            ![The reports table, after](https://assets.acme.example/pull-requests/reports-after.png)
+
+            ### The whole settings page
+            <img width="400" height="1600" alt="The settings page, top to bottom" src="https://assets.acme.example/pull-requests/settings-tall.png">
+
+            ### A year of the timeline
+            <img width="2400" height="300" alt="The timeline across a year" src="https://assets.acme.example/pull-requests/timeline-wide.png">
+
+            ![The export dialog](https://assets.acme.example/pull-requests/export-dialog.png)
+            ![The empty state](https://assets.acme.example/pull-requests/empty-state.png)
+
+            The totals row is a follow-up.
+            """
+        return pictured
+    }
+
+    /// The images of `withImages`: drawn placeholders when `loaded`, except one still loading
+    /// and one that failed, and every one loading otherwise.
+    static func imageStates(loaded: Bool) -> [String: DescriptionImage] {
+        let document = MarkdownDocument(markdown: withImages(MockWorld.standard.pullRequests[0]).body)
+        var states: [String: DescriptionImage] = [:]
+        for image in document.images {
+            if !loaded {
+                states[image.key] = .pending
+            } else if image.url.hasSuffix("export-dialog.png") {
+                states[image.key] = .pending
+            } else if image.url.hasSuffix("empty-state.png") {
+                states[image.key] = .failed("GitHub answered 404, twice.")
+            } else {
+                states[image.key] = MockDescriptionImages.placeholder(for: image)
+            }
+        }
+        return states
+    }
 
     /// The pull request with the most files, given a long description: the mock world's longest
     /// bodies one after another, images and all. The mock world has no one pull request with

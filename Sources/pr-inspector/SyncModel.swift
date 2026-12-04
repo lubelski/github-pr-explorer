@@ -42,6 +42,8 @@ final class SyncModel {
         let box = UpdateBox()
         self.boxedSync = box
         box.model = self
+        // The app starts in mock mode, whose images are drawn placeholders.
+        app.descriptionImages.useMockPlaceholders()
     }
 
     /// For renders: a fixed status, never a sync, never the network.
@@ -98,6 +100,8 @@ final class SyncModel {
             status?.phase = .idle
         }
         app.showGitHub(index: saved?.index ?? GitHubIndexSnapshot(savedAt: now).index, now: now, summary: summary)
+        // Images are not fetched from GitHub yet, so they draw as their alt text.
+        app.descriptionImages.use(nil)
         let box = boxedSync
         let watched = watched, interval = interval
         loop = Task {
@@ -122,6 +126,7 @@ final class SyncModel {
         clockTask?.cancel()
         clockTask = nil
         app?.showMock()
+        app?.descriptionImages.useMockPlaceholders()
     }
 
     private func tick() {

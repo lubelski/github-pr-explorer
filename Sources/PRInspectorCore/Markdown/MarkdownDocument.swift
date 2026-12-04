@@ -39,7 +39,7 @@ public struct MarkdownDocument: Sendable, Equatable {
         /// One cell of a table. Row 0 is the header. Every row has `columns` cells: a short row
         /// is padded with empty cells.
         case tableCell(row: Int, column: Int, rows: Int, columns: Int)
-        case image(url: String)
+        case image(MarkdownImage)
         case summary
         case rule
     }
@@ -116,8 +116,8 @@ public struct MarkdownDocument: Sendable, Equatable {
                         add(.tableCell(row: row, column: column, rows: rows.count, columns: columns), Self.inline(cell))
                     }
                 }
-            case .image(let alt, let url):
-                add(.image(url: url), AttributedString(alt.isEmpty ? "Image" : alt), marker: .image)
+            case .image(let image):
+                add(.image(image), AttributedString(image.alt.isEmpty ? "Image" : image.alt), marker: .image)
             case .summary(let text):
                 add(.summary, AttributedString(text), marker: .summary)
             case .rule:
@@ -129,6 +129,15 @@ public struct MarkdownDocument: Sendable, Equatable {
 
     public init(markdown: String) {
         self.init(blocks: MarkdownBlock.parse(markdown))
+    }
+
+    /// The images on lines of their own, in order, each once.
+    public var images: [MarkdownImage] {
+        var seen: Set<String> = []
+        return paragraphs.compactMap { paragraph in
+            guard case .image(let image) = paragraph.role, seen.insert(image.key).inserted else { return nil }
+            return image
+        }
     }
 
     /// The whole body as Copy gives it after Select All.

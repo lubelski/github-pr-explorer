@@ -6,7 +6,8 @@ import Foundation
 /// drops block structure: list bullets, checkboxes, headings and code blocks run together. So
 /// this splits the body into blocks and leaves each block's inline text as markdown for
 /// `AttributedString`. It covers what GitHub bodies use most. HTML is not drawn: a
-/// `<details>` block shows its summary and contents, and other tags are dropped.
+/// `<details>` block shows its summary and contents, an `<img>` is an image, and other tags
+/// are dropped.
 public enum MarkdownBlock: Sendable, Hashable {
     case heading(level: Int, text: String)
     case paragraph(String)
@@ -17,8 +18,9 @@ public enum MarkdownBlock: Sendable, Hashable {
     case quote(String)
     /// A table, kept as rows of cells. The separator row is left out.
     case table(rows: [[String]])
-    /// An image, shown as its alt text and address. Images are not loaded.
-    case image(alt: String, url: String)
+    /// An image on a line of its own, from `![alt](url)` or `<img>`. A line of several
+    /// images, with nothing else on it, is one block for each.
+    case image(MarkdownImage)
     /// The title line of a `<details>` block.
     case summary(String)
     case rule
@@ -76,9 +78,9 @@ public enum MarkdownBlock: Sendable, Hashable {
                 blocks.append(.table(rows: rows))
                 continue
             }
-            if line.hasPrefix("!["), let image = image(line) {
+            if line.hasPrefix("![") || line.hasPrefix("<"), let images = MarkdownImage.onlyImages(in: line) {
                 flushParagraph()
-                blocks.append(image)
+                blocks.append(contentsOf: images.map(MarkdownBlock.image))
                 continue
             }
             if line.hasPrefix(">") {
@@ -121,13 +123,6 @@ public enum MarkdownBlock: Sendable, Hashable {
         if parts.first == "" { parts.removeFirst() }
         if parts.last == "" { parts.removeLast() }
         return parts
-    }
-
-    private static func image(_ line: String) -> MarkdownBlock? {
-        guard let altEnd = line.range(of: "]("), line.hasSuffix(")") else { return nil }
-        let alt = String(line[line.index(line.startIndex, offsetBy: 2)..<altEnd.lowerBound])
-        let url = String(line[altEnd.upperBound..<line.index(before: line.endIndex)])
-        return .image(alt: alt, url: url)
     }
 
     private static func tagContents(_ line: String, tag: String) -> String? {

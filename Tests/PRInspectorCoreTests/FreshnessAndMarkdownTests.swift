@@ -44,8 +44,8 @@ import Testing
             ["Column", "Before", "After"], ["Date", "Fixed width", "Fits content"],
             ["Amount", "Left aligned", "Right aligned"], ["Status", "Text", "Badge"],
         ])))
-        #expect(blocks.contains(.image(alt: "The reports table with the sticky header",
-                                       url: "https://assets.acme.example/pull-requests/reports-header.png")))
+        #expect(blocks.contains(.image(MarkdownImage(alt: "The reports table with the sticky header",
+                                                    url: "https://assets.acme.example/pull-requests/reports-header.png"))))
         #expect(blocks.contains(.summary("Why not a CSS-only fix")))
         #expect(blocks.contains(.code(language: "tsx", text: "<ReportsTable columns={columns} rows={rows} stickyHeader />")))
         #expect(!blocks.contains { if case .paragraph(let text) = $0 { text.contains("<details>") } else { false } })

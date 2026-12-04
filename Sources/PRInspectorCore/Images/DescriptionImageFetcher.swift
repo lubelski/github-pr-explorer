@@ -200,6 +200,9 @@ public actor DescriptionImageFetcher {
                 case .failure(let error)?:
                     note(image.key, "The download failed: \(Self.describe(error))")
                     results[image.key] = failure(image, Self.describe(error))
+                case nil where addresses.url(for: image) != nil:
+                    note(image.key, "No download was made for it.")
+                    results[image.key] = failure(image, "It was found in GitHub's rendering but not downloaded.")
                 case nil:
                     results[image.key] = failure(image, "GitHub's rendering of the description does not show it.")
                 }
@@ -215,31 +218,35 @@ public actor DescriptionImageFetcher {
         let jobs: [(MarkdownImage, URL)] = images.compactMap { image in addresses.url(for: image).map { (image, $0) } }
         var results: [String: Result<DescriptionImageResult, DescriptionImageDownloadError>] = [:]
         let transport = transport
+        // A plain iterator, not a local function that captures the group and an index: built
+        // for release, that form sometimes started no downloads at all.
+        var queue = jobs.makeIterator()
         await withTaskGroup(of: (MarkdownImage, Result<Data, DescriptionImageDownloadError>).self) { group in
-            var next = 0
-            func start() {
-                guard next < jobs.count else { return }
-                let (image, url) = jobs[next]
-                next += 1
-                group.addTask {
-                    guard DescriptionImageHosts.allows(url) else { return (image, .failure(.hostNotAllowed(url.host() ?? "?"))) }
-                    do throws(DescriptionImageDownloadError) {
-                        return (image, .success(try await transport.download(url, maxBytes: Self.maxBytes)))
-                    } catch {
-                        return (image, .failure(error))
-                    }
-                }
+            for _ in 0..<Self.concurrentDownloads {
+                guard let job = queue.next() else { break }
+                group.addTask { (job.0, await Self.download(job.1, with: transport)) }
             }
-            for _ in 0..<Self.concurrentDownloads { start() }
-            for await (image, outcome) in group {
+            while let (image, outcome) = await group.next() {
                 switch outcome {
                 case .success(let data): results[image.key] = .success(keep(data, for: image))
                 case .failure(let error): results[image.key] = .failure(error)
                 }
-                start()
+                if let job = queue.next() {
+                    group.addTask { (job.0, await Self.download(job.1, with: transport)) }
+                }
             }
         }
         return results
+    }
+
+    private static func download(_ url: URL, with transport: any DescriptionImageTransport)
+        async -> Result<Data, DescriptionImageDownloadError> {
+        guard DescriptionImageHosts.allows(url) else { return .failure(.hostNotAllowed(url.host() ?? "?")) }
+        do throws(DescriptionImageDownloadError) {
+            return .success(try await transport.download(url, maxBytes: maxBytes))
+        } catch {
+            return .failure(error)
+        }
     }
 
     /// Checks a downloaded file and stores it, or notes why not.

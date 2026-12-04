@@ -216,6 +216,31 @@ import UniformTypeIdentifiers
     }
 }
 
+/// More images than run at once, finishing out of order. Built for release, the first version
+/// of the download loop sometimes started none of them; run this suite with
+/// `swift test -c release -Xswiftc -enable-testing` to check that build.
+@Suite struct DescriptionImageDownloadQueueTests {
+    struct UnevenTransport: DescriptionImageTransport {
+        func download(_ url: URL, maxBytes: Int) async throws(DescriptionImageDownloadError) -> Data {
+            try? await Task.sleep(for: .milliseconds(Int.random(in: 5...60)))
+            return png(width: 4, height: 4)
+        }
+    }
+
+    @Test(arguments: 1...10) func everyMatchedImageIsDownloaded(_ run: Int) async {
+        let ids = (1...5).map { "00000000-0000-4000-8000-00000000000\($0)" }
+        let images = ids.map { MarkdownImage(alt: "Shot", url: "https://github.com/user-attachments/assets/\($0)") }
+        let html = ids.map { #"<p><a href="x"><img src="\#(DescriptionImageFetcherTests.signed($0))"></a></p>"# }.joined()
+        let folder = FileManager.default.temporaryDirectory.appending(path: "description-images-\(UUID().uuidString)")
+        let fetcher = DescriptionImageFetcher(store: DescriptionImageStore(folder: folder), transport: UnevenTransport(),
+                                              bodyHTML: { _ in html })
+        let results = await fetcher.fetch(images, pullRequestID: "PR_1")
+        for id in ids {
+            guard case .stored? = results[id] else { Issue.record("run \(run), \(id): \(String(describing: results[id]))"); continue }
+        }
+    }
+}
+
 // MARK: Helpers
 
 func png(width: Int, height: Int) -> Data {

@@ -27,7 +27,7 @@ import Foundation
 /// `values(of:context:)`, its check in `FilterCondition.problem`, and its words in
 /// `FilterSummary`. Nothing else changes.
 public enum FilterField: String, Codable, Sendable, Hashable, CaseIterable, Identifiable {
-    /// Where it is in its life: `draft`, `open`, `inMergeQueue`, `merged`, `closed`.
+    /// Where it is in its life: `open`, `inMergeQueue`, `draft`, `merged`, `closed`.
     case status
     /// Whether it can merge: `clean`, `conflicts`, `behind`, `unknown`. A merged or closed pull
     /// request has none of them.
@@ -194,7 +194,7 @@ public enum FilterValues {
 
 extension FilterValues {
     /// Every field's values in one paragraph, built from the definitions so it cannot fall
-    /// behind them, for MCP's tool descriptions: "status: draft, open, … merge: …".
+    /// behind them, for MCP's tool descriptions: "status: open, inMergeQueue, … merge: …".
     public static var description: String {
         let fixedFields = FilterField.allCases.compactMap { field in
             fixed(for: field).map { "\(field.rawValue): \($0.joined(separator: ", "))" }

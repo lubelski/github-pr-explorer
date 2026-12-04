@@ -267,7 +267,7 @@ import Testing
         #expect(ListSortKey.created.directionTitle(.ascending) == "Oldest on Top")
         #expect(ListSortKey.size.directionTitle(.descending) == "Largest on Top")
         #expect(ListSortKey.size.directionTitle(.ascending) == "Smallest on Top")
-        #expect(ListSortKey.status.directionTitle(.descending) == "Draft on Top")
+        #expect(ListSortKey.status.directionTitle(.descending) == "Open on Top")
         #expect(ListSortKey.status.directionTitle(.ascending) == "Closed on Top")
         for key in ListSortKey.allCases {
             #expect(Set(ListSortDirection.allCases.map(key.directionTitle)).count == ListSortDirection.allCases.count)

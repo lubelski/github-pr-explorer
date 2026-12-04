@@ -64,10 +64,10 @@ import Testing
         // Size: a and c tie at 40 and fall back to updated (equal) then reference: acme/api#1, #3.
         #expect(numbers(ListArrangement(sortLevels: [ListSortLevel(.size)])) == [5, 2, 1, 3, 4])
         #expect(numbers(ListArrangement(sortLevels: [ListSortLevel(.size, .ascending)])) == [4, 1, 3, 2, 5])
-        // Each state in the order of its values, ties falling back to updated: the draft before
-        // the open ones for status.
-        #expect(numbers(ListArrangement(sortLevels: [ListSortLevel(.status)])) == [4, 1, 3, 2, 5])
-        #expect(numbers(ListArrangement(sortLevels: [ListSortLevel(.status, .ascending)])) == [1, 3, 2, 5, 4])
+        // Each state in the order of its values, ties falling back to updated: the open ones
+        // before the draft for status.
+        #expect(numbers(ListArrangement(sortLevels: [ListSortLevel(.status)])) == [1, 3, 2, 5, 4])
+        #expect(numbers(ListArrangement(sortLevels: [ListSortLevel(.status, .ascending)])) == [4, 1, 3, 2, 5])
         // Merge: clean, conflicts, behind.
         #expect(numbers(ListArrangement(sortLevels: [ListSortLevel(.merge)])) == [4, 1, 3, 2, 5])
         #expect(numbers(ListArrangement(sortLevels: [ListSortLevel(.merge, .ascending)])) == [5, 2, 4, 1, 3])
@@ -141,8 +141,8 @@ import Testing
     }
 
     @Test func byEachState() {
-        #expect(groups(ListGrouping(by: .status)).map(\.0) == ["Draft", "Open"])
-        #expect(groups(ListGrouping(by: .status)).map(\.1) == [[4], [1, 3, 2, 5]])
+        #expect(groups(ListGrouping(by: .status)).map(\.0) == ["Open", "Draft"])
+        #expect(groups(ListGrouping(by: .status)).map(\.1) == [[1, 3, 2, 5], [4]])
         let merge = groups(ListGrouping(by: .merge))
         #expect(merge.map(\.0) == ["Clean", "Conflicts", "Behind"])
         #expect(merge[0].1 == [4, 1, 3])
@@ -228,7 +228,7 @@ import Testing
         #expect(ListArrangement.standard.words == "Sorted most recently updated first. Not grouped.")
         let arranged = ListArrangement(sortLevels: [ListSortLevel(.status), ListSortLevel(.updated, .ascending)],
                                        grouping: ListGrouping(by: .repository, order: .count, startsOpen: false))
-        #expect(arranged.words == "Sorted by Status, draft first, then Updated, oldest first. Grouped by Repository, the most pull requests first, starting closed.")
+        #expect(arranged.words == "Sorted by Status, open first, then Updated, oldest first. Grouped by Repository, the most pull requests first, starting closed.")
         #expect(ListSortLevel(.size).words == "Size of Change, largest first")
         #expect(ListSortLevel(.size, .ascending).words == "Size of Change, smallest first")
         #expect(ListSortLevel(.created).words == "Created, newest first")
